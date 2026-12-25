@@ -94,9 +94,9 @@ pub const GGV4_BMW_M1_PROCAR: GgvTable = GgvTable {
 /// `bmw-m6-gt3` on V4, on the GT3 hard.
 pub const GGV4_BMW_M6_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.644, 1.714, 1.79, 1.886, 1.997, 2.129, 2.247, 2.358],
-    brake_g: &[1.483, 1.6, 1.689, 1.806, 1.866, 1.925, 1.99, 2.081],
-    accel_g: &[0.757, 0.7, 0.523, 0.381, 0.254, 0.137, 0.025, -0.073],
+    lat_g: &[1.586, 1.654, 1.733, 1.829, 1.936, 2.064, 2.181, 2.293],
+    brake_g: &[1.483, 1.6, 1.688, 1.806, 1.866, 1.925, 1.99, 2.081],
+    accel_g: &[0.757, 0.7, 0.523, 0.381, 0.254, 0.137, 0.026, -0.073],
     compression_gain: 1.0,
     lock_road_deg: 283.0 / 15.0,
     wheelbase_m: 2.9,
@@ -455,7 +455,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("aston-vantage-gte", "1184b1c84220aab7"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
-    ("bmw-m6-gt3", "3c73ddb2d4b7f752"),
+    ("bmw-m6-gt3", "174d334a7894851c"),
     ("cat04", "2a9d71c6afe8c1da"),
     ("chaparral-2d", "b47cf9f80f2a6ac7"),
     ("chaparral-2d-67", "1c447b0dccbed0bd"),

@@ -7,7 +7,7 @@
     "aston-vantage-gte": {"circuit":"spielberg","key":"038d138234f2dfb9","kgPerKm":0.4156,"kmh":173.0,"laps":3},
     "audi-r8-hit": {"circuit":"spielberg","key":"e802b66db236f2af","kgPerKm":0.3628,"kmh":191.4,"laps":3},
     "bmw-m1-procar": {"circuit":"spielberg","key":"84dac2ab6bc5e275","kgPerKm":0.3418,"kmh":156.3,"laps":3},
-    "bmw-m6-gt3": {"circuit":"spielberg","key":"560d21cdaaa46cd7","kgPerKm":0.4501,"kmh":173.2,"laps":3},
+    "bmw-m6-gt3": {"circuit":"spielberg","key":"ec2a39123804bb50","kgPerKm":0.4491,"kmh":172.1,"laps":3},
     "cat04": {"circuit":"istanbul_park","key":"a9c54f8a74397559","kgPerKm":0.0527,"kmh":112.2,"laps":3},
     "chaparral-2d": {"circuit":"rwanda_official","key":"802ebf840b2c4552","kgPerKm":0.2586,"kmh":147.5,"laps":3},
     "chaparral-2d-67": {"circuit":"spielberg","key":"4b0a77ec9d181798","kgPerKm":0.2859,"kmh":148.7,"laps":3},

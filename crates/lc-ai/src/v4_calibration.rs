@@ -62,7 +62,7 @@
 //! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
-//! | bmw-m6-gt3 | ×1.15 | ×1.00 | 4600 | 4046 |
+//! | bmw-m6-gt3 | ×1.115 | ×1.00 | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
 //! | f1-2007 | config's | config's | 5000 | 4200 |
 //! | ligier-jsp4 | config's | config's | 4726 | 3045 |
@@ -960,10 +960,10 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // 2.4 % quick, which grip does not move. The longitudinal scale moved neither. This model's own fit
         "lc-lmdh" => (0.95, 1.00),
         // A GT3 in the AMG's field: its config's dry tyre peaks 16–17 % under the AMG's GT3 compound across (8 % along),
-        // where both raced one control tyre. 15 % more across puts its limit lap against the real GTD Pro qualifying
-        // poles (IMSA 2022–24, dry, the AMG's) about 0.7 % under them on the mean, at its real weight, beside the AMG's
-        // 0.8 %; the brake torque carries its braking
-        "bmw-m6-gt3" => (1.15, 1.00),
+        // where both raced one control tyre. 11.5 % more across puts its limit lap 0.3 % ahead of the AMG's, on the mean of
+        // the four circuits; in the four IMSA qualifying sessions of 2019 (GTD, https://imsa.results.alkamelcloud.com) the real
+        // two were within 0.7 % of each other, either way. At 15 % it was over 1 % ahead. The brake torque carries its braking
+        "bmw-m6-gt3" => (1.115, 1.00),
         _ => return None,
     };
     Some(GripScale { lateral, longitudinal })
