@@ -90,7 +90,7 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     assert_eq!(base.chassis.ffb_reference_nm, None);
     // Lateral, longitudinal, brake torque (none: the config's)
     let cars = [
-        ("ferrari-488-gte", 1.25, 0.95, Some(4940.0)),
+        ("ferrari-488-gte", 1.25, 0.95, None),
         ("porsche-911-rsr", 1.13, 0.90, None),
         ("aston-vantage-gte", 1.15, 0.92, Some(5700.0)),
         ("bmw-m6-gt3", 1.15, 1.00, Some(4600.0)),
@@ -134,6 +134,10 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     assert_eq!(spawned_config(SimWorld::on_flat_ground(), "ferrari-488"), (unlisted.clone(), ffb));
     // The Oreca keeps its mass; its tyres, brakes and kit are its own tests
     assert_eq!(chassis_mass_kg("oreca-07"), None);
+    // The Ferrari alone runs less power than its data's (its class's straight-line speed)
+    assert_eq!([power_scale("ferrari-488-gte"), power_scale("porsche-911-rsr"), power_scale("aston-vantage-gte"), power_scale("bmw-m6-gt3")], [Some(0.92), None, None, None]);
+    let (f, _) = spawned_config(SimWorld::on_flat_ground(), "ferrari-488-gte");
+    assert_eq!(f.engine.power_curve, unlisted.engine.power_curve.iter().map(|p| [p[0], p[1] * 0.92]).collect::<Vec<_>>());
     // The Ferrari, the Vantage and the M6 at their real weights; the RSR's config already has it
     assert_eq!(
         [chassis_mass_kg("ferrari-488-gte"), chassis_mass_kg("aston-vantage-gte"), chassis_mass_kg("bmw-m6-gt3"), chassis_mass_kg("porsche-911-rsr")],

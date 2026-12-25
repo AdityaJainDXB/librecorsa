@@ -182,9 +182,9 @@ pub const GGV4_F12026_CAR: GgvTable = GgvTable {
 /// `ferrari-488-gte` on V4, on the GT3 hard.
 pub const GGV4_FERRARI_488_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.672, 1.774, 1.869, 1.981, 2.121, 2.308, 2.514, 2.63],
-    brake_g: &[1.549, 1.639, 1.746, 1.913, 2.12, 2.247, 2.325, 2.401],
-    accel_g: &[0.986, 0.717, 0.594, 0.437, 0.305, 0.189, 0.079, -0.046],
+    lat_g: &[1.671, 1.775, 1.869, 1.978, 2.121, 2.31, 2.512, 2.631],
+    brake_g: &[1.541, 1.596, 1.664, 1.71, 1.752, 1.806, 1.873, 1.942],
+    accel_g: &[0.907, 0.676, 0.546, 0.396, 0.271, 0.16, 0.053, -0.05],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.9,
     wheelbase_m: 2.7,
@@ -463,7 +463,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("euronascar", "17484ce4c2a90cfe"),
     ("f1-2007", "4be55ebf612e86d6"),
     ("f12026-car", "21d98af34f851141"),
-    ("ferrari-488-gte", "b6da05ed27b674a6"),
+    ("ferrari-488-gte", "f32ca9f0b05ee8bf"),
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),

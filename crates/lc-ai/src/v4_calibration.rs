@@ -58,7 +58,7 @@
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
-//! | ferrari-488-gte | ×1.25 | ×0.95 | 4940 | 3800 |
+//! | ferrari-488-gte | ×1.25 | ×0.95 | config's | 3800 |
 //! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.15 | ×0.92 | 5700 | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
@@ -245,6 +245,7 @@
 //! | ligier-jsp4 | ×1.045 | 283.2 (385 hp, the maker's) | config's | 271.0 kW |
 //! | ka100 | ×1.096 | 16.2 (22 hp, dealers and press) | config's | 14.8 kW |
 //! | chaparral-2d | ×1.108 | 313.2 (420 hp, the car's museum) | config's | 282.7 kW |
+//! | ferrari-488-gte | ×0.92 | 378.5 [derived: its class's straight-line speed, and the 911 RSR's power for its weight] | config's | 411.4 kW |
 //! | oreca-07 | ×0.959 | 400.0 (the ACO and FIA's LMP2 limit since 2021) | config's | 417.0 kW |
 //! | nissan-r32-jtcc | ×1.048 | 397.2 at 7600 (the maker's 405 kW at 7600 and 490 Nm at 6000 disagree; split) | config's | 379.0 kW at 7600 |
 //! | mx5-cup | crank torque data, ×0.92 | 135.1 (Mazda's 181 hp at the crank is 135.0) | config's | 146.9 kW |
@@ -940,8 +941,8 @@ pub struct GripScale {
 pub fn grip_scale(car_id: &str) -> Option<GripScale> {
     let (lateral, longitudinal) = match physics_model(car_id) {
         // A limit lap against the real GTLM qualifying poles (IMSA 2019/2021, dry: Sebring, Watkins Glen, Road America,
-        // VIR) lands about 1 % under them on the mean, at its real weight. The pole binds before an 8 % cornering edge
-        // over the AMG
+        // VIR) lands about 1 % under them on the mean, at its real weight, on its data's brakes and its V4 power
+        // ([`power_scale`]). The pole binds before an 8 % cornering edge over the AMG
         "ferrari-488-gte" => (1.25, 0.95),
         // The same poles: about 0.8 % under them on the mean, on its data's brakes. It holds 2.1 to 2.3 g from 189 to
         // 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g (press release,
@@ -1035,15 +1036,15 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
         // 2.06 g at 216 km/h, under the 2.11 g its reference logs reach there with the ABS at its slip (lower bounds,
         // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h
         "amg-gt3" => Some(5600.0),
-        // 5 % under P6-A4b's, with the longitudinal scale's 5 %, so the full stops stay shorter than the AMG's by about
-        // the class's braking edge at the AMG's real weight
-        "ferrari-488-gte" => Some(4940.0),
-        // The porsche-911-rsr runs its data's 3900 Nm (no source publishes a GTE's torque): it has no ABS, and with 4940 it
-        // locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On its data's torque and front share
-        // ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears lock first, as a driver of the real
-        // one reports (Auto Hebdo, 16 Aug 2019,
-        // https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
-        // stops it from 200 to 60 km/h in 82 m, not 107
+        // The GTEs run their data's torque: no source publishes one, and they have no ABS, so what the tyres can't hold
+        // locks a wheel.
+        //  - porsche-911-rsr, 3900 Nm: with 4940 it locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On
+        //    its data's torque and front share ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears
+        //    lock first, as a driver of the real one reports (Auto Hebdo, 16 Aug 2019,
+        //    https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
+        //    stops it from 200 to 60 km/h in 82 m, not 107
+        //  - ferrari-488-gte, 3800 Nm: with 4940 a full pedal locked a wheel from 200 km/h down, the rears first at 100; now
+        //    none, by a little at 100 km/h. 200 to 60 km/h in 83 m, not 108
         // The Vantage at its real weight: full stops from 280, 200 and 120 km/h 8–9 % shorter than the AMG's
         "aston-vantage-gte" => Some(5700.0),
         // The AMG's torque for its mass, over the M6's mass and tyre radius: the config's 4046 Nm stopped it 0.2 g short of
@@ -1556,6 +1557,14 @@ pub fn power_scale(car_id: &str) -> Option<f64> {
         // Museum, whose Chaparral Gallery keeps the car, https://petroleummuseum.org/?p=788; Wikipedia's 420 hp at
         // 6800 agrees), so 313.2 kW, against its data's 282.7 kW peak at 6750 (278.9 at 6500)
         "chaparral-2d" => Some(1.108),
+        // [derived] Its data's 411.4 kW peak at 6500 rpm is 10 % more for its weight than the 911 RSR's 373 kW, in a class
+        // balanced to one pace, and its limit lap is faster than the whole real GTLM field at IMSA's speed traps: 268 km/h
+        // against 259–260 at Sebring and 277 against 268–273 at Watkins Glen (2019 qualifying,
+        // https://imsa.results.alkamelcloud.com). ×0.92, 378.5 kW, is the 911 RSR's power for its weight, and gives 260 and
+        // 269 km/h. The traps fix power over drag, not which of the two is off; no power under the balance of performance is
+        // published. At Le Mans the real two were level (299.7 and 300.1 km/h, 2023 qualifying, the FIA WEC's timing); these
+        // are too, 286 and 284 at 2 km in their low-drag package, both held short by their gears
+        "ferrari-488-gte" => Some(0.92),
         // 400 kW, the LMP2 class's Gibson GK428 since 2021, down from 450 kW (FIA, "WEC: LMP2 performance level
         // refined", https://www.fia.com/news/wec-lmp2-performance-level-refined; ACO, the same statement,
         // https://lemans.org/en/news/aco/lmp2-performance-level-refined-54970), against its data's 417.0 kW peak at

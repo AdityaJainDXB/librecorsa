@@ -15,7 +15,7 @@
     "euronascar": {"circuit":"spielberg","key":"ae85430d51dd7485","kgPerKm":0.3351,"kmh":152.7,"laps":3},
     "f1-2007": {"circuit":"spielberg","key":"9c52a388c4d97354","kgPerKm":0.5148,"kmh":218.9,"laps":3},
     "f12026-car": {"circuit":"rwanda_official","key":"933f4829a2fc14ee","kgPerKm":0.2578,"kmh":216.0,"laps":3},
-    "ferrari-488-gte": {"circuit":"spielberg","key":"a566b049a1275a1c","kgPerKm":0.4508,"kmh":179.0,"laps":3},
+    "ferrari-488-gte": {"circuit":"spielberg","key":"1f096b1f63cc4780","kgPerKm":0.4232,"kmh":176.0,"laps":3},
     "fr35-2014": {"circuit":"spielberg","key":"080f0d07eb05476e","kgPerKm":0.3837,"kmh":188.8,"laps":3},
     "lamborghini-diablo-se30-jota": {"circuit":"rwanda_official","key":"ff4343f3d80777ea","kgPerKm":0.409,"kmh":142.9,"laps":3},
     "lc-gt3": {"circuit":"spielberg","key":"1989793d3af0fe6a","kgPerKm":0.4447,"kmh":173.9,"laps":3},

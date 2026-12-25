@@ -22,7 +22,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "euronascar": { free: 0.274, from: 0.779, lock: 0.883, bias: 0.68, front: 0.573, rear: 0.341 },
   "f1-2007": { free: 0.207, from: 0.415, lock: 0.803, bias: 0.59, front: 0.343, rear: 0.293 },
   "f12026-car": { free: 0.274, from: 0.582, lock: 0.924, bias: 0.57, front: 0.45, rear: 0.381 },
-  "ferrari-488-gte": { free: 0.273, from: 0.712, lock: 0.953, bias: 0.61, front: 0.526, rear: 0.361 },
+  "ferrari-488-gte": { free: 0.498, from: 0.923, lock: 0.992, bias: 0.61, front: 0.638, rear: 0.446 },
   "fr35-2014": { free: 0.177, from: 0.407, lock: 0.772, bias: 0.57, front: 0.32, rear: 0.247 },
   "ka100": { free: 0.819, from: 0.887, lock: 0.973, bias: 0.001, front: null, rear: 0.972 },
   "lamborghini-diablo-se30-jota": { free: 0.74, from: 0.906, lock: 0.999, bias: 0.628, front: 0.629, rear: 0.483 },
