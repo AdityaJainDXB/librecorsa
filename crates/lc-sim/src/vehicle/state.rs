@@ -732,6 +732,9 @@ pub struct VehiclePhysics {
     /// V4: what the control unit lets the clutch pass on an up-shift until the engine turns with the new gear (N·m);
     /// `None` keeps it home. V3 ignores it.
     pub v4_upshift_clutch_nm: Option<f64>,
+    /// V4: how long a dog box's control unit takes to give the drive back after an up-shift's cut (s;
+    /// [`crate::v4::driveline_v4::UPSHIFT_RAMP_S`]). V3 ignores it.
+    pub v4_upshift_ramp_s: f64,
     /// V4: the engine's swept volume (L), which sets its drag with the throttle open and the spark cut
     /// ([`crate::v4::driveline_v4::open_throttle_drag_nm`]) in a car with a dog box; `None` where it isn't known. V3
     /// ignores it.
@@ -1376,6 +1379,7 @@ impl VehiclePhysics {
             v4_dirty_air: None,
             v4_inerters_banned: false,
             v4_upshift_clutch_nm: None,
+            v4_upshift_ramp_s: crate::v4::driveline_v4::UPSHIFT_RAMP_S,
             v4_engine_size_l: None,
             v4_diff_share: [1.0; 2],
             v4_mass_figures: MassFigures::default(),

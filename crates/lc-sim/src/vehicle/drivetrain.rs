@@ -79,6 +79,17 @@ impl VehiclePhysics {
         self.model == PhysicsModel::V4 && gb.upshift_neutral_s.is_some() && gb.upshift_cut_lift != Some(true)
     }
 
+    /// The share of the drive a dog box's control unit gives on an up-shift: none until the cut is over and the gear is
+    /// in, then all of it over [`Self::v4_upshift_ramp_s`]. 1 in every other car, out of neutral and after a down-shift.
+    fn v4_upshift_share(&self) -> f64 {
+        if !self.v4_dog_box() || self.gear < 2 || self.since_downshift_s < self.since_upshift_s {
+            return 1.0;
+        }
+        let gb = &self.config.gearbox;
+        let from_s = js::max(gb.upshift_cut_s.unwrap_or(0.0), gb.upshift_neutral_s.unwrap_or(0.0));
+        clamp((self.since_upshift_s - from_s) / js::max(1e-6, self.v4_upshift_ramp_s), 0.0, 1.0)
+    }
+
     /// `gearForSpeed`: the lowest gear that keeps the road rpm under the upshift point.
     #[must_use]
     pub fn gear_for_speed(&self, speed_ms: f64) -> i32 {
@@ -501,6 +512,10 @@ impl VehiclePhysics {
             };
             motor_share = self.mgu_share_filtered;
         }
+        // V4: after an up-shift a dog box's drive comes back over a ramp, the engine's and the motor's together
+        let back = self.v4_upshift_share();
+        spark_share = js::min(spark_share, back);
+        motor_share = js::min(motor_share, back);
         // Turbo lag
         let mut boost_share = 1.0;
         let mut lag_share = 0.0;

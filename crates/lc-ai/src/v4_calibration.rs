@@ -220,9 +220,13 @@
 //! from 3rd to 4th, against peaks of 600 and more without it (Development of Gearbox Control during Honda Formula One
 //! Third Era, Figures 8 and 9, https://global.honda/en/technical-review/PDF/F1-SP2/F1-SP_190e.pdf). [analogue: another
 //! maker's car under the same rules; in every gear, where the paper shows one] When it lets go is this model's own
-//! [est]: Honda stopped the slip at that same point, some 20 ms on, by also taking the engine's torque back, which
-//! this doesn't. The data's 20 ms gap stays, though Honda's box had none by then. No other car has it: nothing was found
-//! for the mclaren-mp4-13's year.
+//! [est]: Honda stopped the slip at that same point. The data's 20 ms gap stays, though Honda's box had none by then. No
+//! other car has it: nothing was found for the mclaren-mp4-13's year.
+//!
+//! **Up-shift ramp** ([`upshift_ramp_s`], [`lc_sim::vehicle::VehiclePhysics::v4_upshift_ramp_s`]): a dog box's control
+//! unit gives the drive back over [`lc_sim::v4::driveline_v4::UPSHIFT_RAMP_S`] once the cut is over, the same [est] for
+//! every car. The f1-2007 does it in 20 ms, about as long as Honda took the engine's torque back in the same paper
+//! [analogue].
 //!
 //! **Inerters** ([`inerters_banned`], [`lc_sim::vehicle::VehiclePhysics::ban_v4_inerters`]): V4 gives an axle with a
 //! heave spring an inerter, and the garage can turn it up or down. These cars' rules ban them, so they have none and the
@@ -727,6 +731,8 @@ pub struct AppliedCalibration {
     pub engine_size_l: Option<f64>,
     /// What the clutch passes on an up-shift until the engine meets the gear (N·m; [`upshift_clutch_nm`]).
     pub upshift_clutch_nm: Option<f64>,
+    /// How long the drive takes to come back after an up-shift's cut, where it isn't the default (s; [`upshift_ramp_s`]).
+    pub upshift_ramp_s: Option<f64>,
     /// What the config's balance and inertias are of ([`mass_figures`]); every identified car has one, so it is no value
     /// applied.
     pub mass_figures: Option<MassFigures>,
@@ -807,6 +813,7 @@ impl AppliedCalibration {
                 diff_share: diff_share(id),
                 engine_size_l: engine_size_l(id),
                 upshift_clutch_nm: upshift_clutch_nm(id),
+                upshift_ramp_s: upshift_ramp_s(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
                 load_curve: tyre_load_curve(id),
@@ -858,6 +865,7 @@ impl AppliedCalibration {
             || self.fuel_tank_ahead_m.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
+            || self.upshift_ramp_s.is_some()
             || self.disc_geometry.is_some()
     }
 
@@ -865,7 +873,7 @@ impl AppliedCalibration {
     /// brakeTorqueNm, brakeDiscMaterial, brakeFrontShare, relaxationLengthY: [front, rear], tyreDxCurve, cureCompounds, fuelFlow, liftScale, dragScale, aeroKit: {clA, cdA, frontShare}, powerScale,
     /// crankTorqueData,
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
-    /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
+    /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
@@ -923,6 +931,8 @@ impl AppliedCalibration {
             "rearHardpoints": self.rear_hardpoints,
             "tsParity": self.ts_parity,
         });
+        // Set apart: one more key in the macro above passes its recursion limit
+        json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
         }
@@ -1505,6 +1515,16 @@ pub fn engine_size_l(car_id: &str) -> Option<f64> {
 pub fn upshift_clutch_nm(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "f1-2007" => Some(400.0),
+        _ => None,
+    }
+}
+
+/// How long car `car_id`'s control unit takes to give the drive back after an up-shift's cut (s; see the module's text);
+/// `None`: [`lc_sim::v4::driveline_v4::UPSHIFT_RAMP_S`].
+#[must_use]
+pub fn upshift_ramp_s(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "f1-2007" => Some(0.02),
         _ => None,
     }
 }

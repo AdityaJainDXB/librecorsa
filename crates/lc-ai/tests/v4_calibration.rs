@@ -994,19 +994,22 @@ fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
 }
 
 #[test]
-fn a_car_gets_its_engines_size_and_its_upshift_clutch() {
+fn a_car_gets_its_engines_size_its_upshift_clutch_and_its_ramp() {
     let at = |id: &str| {
         let mut w = SimWorld::on_flat_ground();
         let cfg = builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json;
         w.register_car_config_json(70, &format!(r#"{{"config": {cfg}, "carId": "{id}"}}"#)).unwrap();
         w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
         let v = &w.cars()[0].vehicle;
-        (v.v4_engine_size_l, v.v4_upshift_clutch_nm)
+        (v.v4_engine_size_l, v.v4_upshift_clutch_nm, v.v4_upshift_ramp_s)
     };
     assert_eq!((at("mclaren-mp4-13").0, at("cat04").0, at("bmw-m4-gt3").0), (Some(3.0), Some(0.6), Some(6.2)));
     assert_eq!((at("zonda-c12r").0, at("a-mod").0), (None, None));
     // The one car whose control unit slips its clutch on an up-shift
     assert_eq!((at("f1-2007").1, at("mclaren-mp4-13").1, at("lc26").1), (Some(400.0), None, None));
+    // and gives the drive back in the 20 ms its rivals took; every other car in the one estimate
+    let ramp = lc_sim::v4::driveline_v4::UPSHIFT_RAMP_S;
+    assert_eq!((at("f1-2007").2, at("mclaren-mp4-13").2, at("a-mod").2), (0.02, ramp, ramp));
 }
 
 #[test]

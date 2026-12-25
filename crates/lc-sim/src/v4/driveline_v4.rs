@@ -33,6 +33,12 @@ pub const PUMPING_PA: f64 = 1.0e5;
 /// whose size is, each at its limiter (0.09 to 0.61).
 pub const PUMPING_SHARE: f64 = 0.22;
 
+/// How long a dog box's control unit takes to give the engine's whole torque back once an up-shift's cut is over (s)
+/// [est]. No source gives a figure for any of the cars. Race control units take "10 to 100ms"
+/// (https://support.haltech.com/portal/en/kb/articles/torque-reduction-elite), 50 to 100 ms by a tuner's account
+/// (https://www.hpacademy.com/forum/webinar-questions/show/gear-shift-with-ignition-cut/).
+pub const UPSHIFT_RAMP_S: f64 = 0.08;
+
 /// What an engine drags with its throttle open and its spark off (N·m at the crank): its closed-throttle drag less the
 /// pumping past a shut throttle, one [`PUMPING_PA`] over its swept volume (L) each two turns.
 #[must_use]
