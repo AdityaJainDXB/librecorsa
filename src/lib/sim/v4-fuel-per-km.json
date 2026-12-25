@@ -18,7 +18,7 @@
     "ferrari-488-gte": {"circuit":"spielberg","key":"1f096b1f63cc4780","kgPerKm":0.4232,"kmh":176.0,"laps":3},
     "fr35-2014": {"circuit":"spielberg","key":"080f0d07eb05476e","kgPerKm":0.3837,"kmh":188.8,"laps":3},
     "lamborghini-diablo-se30-jota": {"circuit":"rwanda_official","key":"ff4343f3d80777ea","kgPerKm":0.409,"kmh":142.9,"laps":3},
-    "lc-gt3": {"circuit":"spielberg","key":"1989793d3af0fe6a","kgPerKm":0.4447,"kmh":173.9,"laps":3},
+    "lc-gt3": {"circuit":"spielberg","key":"a0156aa18fbd15fc","kgPerKm":0.4586,"kmh":171.1,"laps":3},
     "lc-lmdh": {"circuit":"spielberg","key":"dcabfaacfd7482a6","kgPerKm":0.3783,"kmh":193.0,"laps":3},
     "lc25": {"circuit":"rwanda_official","key":"383f4b31f3aeafba","kgPerKm":0.3388,"kmh":233.9,"laps":3},
     "lc26": {"circuit":"istanbul_park","key":"ea5e46425c6fc897","kgPerKm":0.2687,"kmh":220.5,"laps":3},

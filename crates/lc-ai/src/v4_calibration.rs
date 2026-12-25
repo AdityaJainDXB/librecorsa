@@ -58,6 +58,7 @@
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
+//! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
 //! | ferrari-488-gte | ×1.25 | ×0.95 | config's | 3800 |
 //! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
@@ -71,7 +72,7 @@
 //! | copa-montana | config's | config's | 4240 | 2221 |
 //! | zonda-c12r | config's | config's | 6330 | 5000 |
 //!
-//! The scales put each car's limit lap 0.5–1.5 % under the real IMSA qualifying pole of its class, on the mean of
+//! The scales put each car's limit lap 0.8–1.5 % under the real IMSA qualifying pole of its class, on the mean of
 //! Sebring, Watkins Glen, Road America and VIR. The Oreca's is fitted to its lap ratio to the AMG instead (below).
 //!
 //! **Tyre load curve** ([`tyre_load_curve`], applied by [`apply_grip_and_brakes`] before the grip scale): every dry
@@ -91,6 +92,7 @@
 //! | Car | Mass (kg) | Config's |
 //! |---|---|---|
 //! | amg-gt3 | 1470 | 1365 |
+//! | lc-gt3 | 1470 (parity with the AMG) | 1365 |
 //! | ferrari-488-gte | 1335 | 1315 |
 //! | aston-vantage-gte | 1330 | 1265 |
 //! | bmw-m6-gt3 | 1405 | 1395 |
@@ -211,7 +213,7 @@
 //! | Car | Drag | Low-drag package CdA (m², ρ 1.20, terminal) |
 //! |---|---|---|
 //! | lc-lmdh | ×0.88 | 0.874, config's 0.993 |
-//! | amg-gt3 (and the BMW M4 GT3 on its physics) | ×1.07 | 1.066, config's 0.997 (default package 1.156, 1.080) |
+//! | amg-gt3 (and the BMW M4 GT3 on its physics), lc-gt3 | ×1.07 | 1.066, config's 0.997 (default package 1.156, 1.080) |
 //! | liana | ×1.09 | 0.863 (the body; it has no wings), config's 0.792 |
 //! | vw-scirocco-gtx | ×2.02 | 0.669 (body and its two small wings; the published 0.66–0.68), config's 0.331 |
 //! | zonda-c12r | ×1.049 | 0.906 (its wings and floor; the class analogue's, the module's **Zonda aero**), config's 0.864 |
@@ -1036,8 +1038,15 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         // At its real weight the config's 4850 Nm stopped it on torque, not grip, from about 200 km/h: full pedal gave
         // 2.06 g at 216 km/h, under the 2.11 g its reference logs reach there with the ABS at its slip (lower bounds,
-        // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h
+        // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h. Those logs'
+        // origin isn't known, so they don't carry it alone: Brembo gives IMSA's GTD cars 2 g into Daytona's first corner
+        // (https://zendogtcollective.com/2025/03/12/brembo-unveils-the-secrets-of-imsa-braking/), from the top speed of the
+        // lap, and a GT3's torque has to reach its ABS
         "amg-gt3" => Some(5600.0),
+        // [parity with the AMG, not evidence: no real car] The AMG's, which its brakes are, at the AMG's weight
+        // ([`chassis_mass_kg`]); the config's 4850 Nm was the AMG's until that car took its real weight. Its ABS stops it from
+        // 200 to 60 km/h in 78 m, the AMG in 79
+        "lc-gt3" => Some(5600.0),
         // The GTEs run their data's torque: no source publishes one, and they have no ABS, so what the tyres can't hold
         // locks a wheel.
         //  - porsche-911-rsr, 3900 Nm: with 4940 it locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On
@@ -1264,6 +1273,11 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
         // IMSA's GTD and GTD Pro balance-of-performance weight for the car, 1390 kg without the driver and fuel
         // (2024; 1375 at Daytona), and 80 kg for the driver in race kit, as the LMDh's data allows
         "amg-gt3" => Some(1390.0 + 80.0),
+        // [parity with the AMG, not evidence: no real car] Its config runs "the endurance balance-of-performance weight the
+        // other GT3s run", 1365 kg, which the others left for their real ones. No GT3 raced that light at Le Mans in 2025:
+        // the lightest 1315 kg without the driver (FIA decision D30, 3 June 2025,
+        // https://www.fia.com/sites/default/files/wec_2025_d30_lmgt3_bop_03062025.pdf), so 1395 with the same 80 kg
+        "lc-gt3" => Some(1390.0 + 80.0),
         // IMSA's GTLM weight for the car at Sebring 2019, 1255 kg without the driver and fuel, and the same 80 kg
         "ferrari-488-gte" => Some(1255.0 + 80.0),
         // The WEC's LMGTE Pro weight for the Vantage AMR in 2019–20, 1246–1257 kg without the driver and fuel (the ACO's
@@ -1517,6 +1531,8 @@ pub fn drag_scale(car_id: &str) -> Option<f64> {
         // https://imsa.results.alkamelcloud.com). ×1.07 gives 254, 261 and 261; ×1.10 would meet them, but where the traps
         // stand isn't published, so the smaller step
         "amg-gt3" => Some(1.07),
+        // The AMG's, whose body drag and wings its config has [parity]
+        "lc-gt3" => Some(1.07),
         // 175 km/h in 5th, its published top speed, at its crank torque's power ([`crank_torque_data`]); no Cd is
         // published. Part of its fit (the module's **Power and shift point**); this model's own
         "liana" => Some(1.09),

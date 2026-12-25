@@ -221,6 +221,20 @@ fn the_amg_runs_at_its_real_weight_on_v4_only() {
     assert_eq!(w.cars()[0].vehicle.config.chassis, base.chassis);
 }
 
+#[test]
+fn the_lc_gt3_runs_the_amgs_weight_brakes_and_drag_on_v4_only() {
+    let id = "lc-gt3";
+    assert_eq!([chassis_mass_kg(id), brake_torque_nm(id), drag_scale(id)], [chassis_mass_kg("amg-gt3"), brake_torque_nm("amg-gt3"), drag_scale("amg-gt3")]);
+    assert_eq!((grip_scale(id), power_scale(id), brake_front_share(id)), (None, None, None));
+    let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0;
+    let c = spawned_config(SimWorld::on_flat_ground(), id).0;
+    let k = AMG_MASS_KG / plain.chassis.total_mass_kg;
+    assert_eq!((c.chassis.total_mass_kg, c.brakes.max_torque_nm, c.aero.drag), (AMG_MASS_KG, 5600.0, plain.aero.drag * 1.07));
+    let (i, p) = (&c.chassis.inertia, &plain.chassis.inertia);
+    assert_eq!([i.pitch, i.roll, i.yaw], [p.pitch * k, p.roll * k, p.yaw * k], "the inertias scale with the mass");
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "V3 keeps the config the TS sim has");
+}
+
 /// Grid place 0's state digest after `carId` `id` (none: `None`) is registered on the AMG's envelope and driven for 2 s
 /// (flat out, then braking into a turn), and its calibration readout.
 fn driven(id: Option<&str>) -> (String, String) {

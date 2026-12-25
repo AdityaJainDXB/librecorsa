@@ -226,9 +226,9 @@ pub const GGV4_LAMBORGHINI_DIABLO_SE30_JOTA: GgvTable = GgvTable {
 /// `lc-gt3` on V4, on the GT3 medium.
 pub const GGV4_LC_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.599, 1.679, 1.789, 1.919, 2.064, 2.236, 2.408, 2.509],
-    brake_g: &[1.582, 1.665, 1.748, 1.863, 2.029, 2.196, 2.274, 2.332],
-    accel_g: &[0.803, 0.663, 0.478, 0.391, 0.267, 0.155, 0.049, -0.039],
+    lat_g: &[1.58, 1.656, 1.755, 1.873, 2.005, 2.162, 2.309, 2.403],
+    brake_g: &[1.559, 1.638, 1.714, 1.825, 1.968, 2.147, 2.315, 2.404],
+    accel_g: &[0.749, 0.635, 0.473, 0.361, 0.241, 0.133, 0.03, -0.054],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
     wheelbase_m: 2.7,
@@ -467,7 +467,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
-    ("lc-gt3", "91eff0131ea96b23"),
+    ("lc-gt3", "e3431bbb4fbbea2a"),
     ("lc-lmdh", "ec64fd3bc3ce048e"),
     ("lc25", "93ddf5a9b3cefbbf"),
     ("lc26", "7fac97b3909bea2f"),
