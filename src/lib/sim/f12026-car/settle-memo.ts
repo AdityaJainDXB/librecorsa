@@ -16,7 +16,8 @@
  * A car another sim drives ({@link followedCar}: the page's copies of a V4 race's cars) is also given its rest back when
  * it returns to a spot, which the rule above never allows: it comes with what it was last shown doing, and with the
  * race's weather. There the copy is the rest of the race's first start, not of this one: see {@link SESSION} and
- * {@link LEFTOVER} for the only values that may differ between the two.
+ * {@link LEFTOVER} for the only values that may differ between the two. The session's own car, which V4 drives too, is
+ * given its rest the same way when a race is run again, by a stricter match ({@link placeFollowed}).
  */
 
 /**
@@ -373,21 +374,51 @@ export const LEFTOVER: Without = {
 };
 const OWN: Without = { car: new Set(SESSION), wheel: new Set() };
 
+/** What of {@link SESSION} only records what the car was last doing: a settle's result holds none of it */
+const LAST_DRIVEN = ['lastInputs', 'followInputs', 'lastStepTimeS'];
+/**
+ * The match of the session's own car ({@link placeFollowed}). Unlike {@link LEFTOVER}, the race's air, track and wake
+ * have to be equal too: changed, it settles again. Left out besides, what a placement works out from the tyres the car
+ * last had (it is fuelled, and its hubs' static travel found, before its tyres are made fresh): that travel and the
+ * height it is seated at. Where it stands is in the settle's own inputs. What the setup says of those tyres goes with
+ * the placement instead (`also`)
+ */
+export const SESSION_CAR_LEFTOVER: Without = {
+  car: new Set([...[...LEFTOVER.car].filter((k) => !SESSION.includes(k) || LAST_DRIVEN.includes(k)), 'position']),
+  wheel: new Set([...LEFTOVER.wheel, 'staticHubDist']),
+};
+
 /** The rests followed cars came to, by the state they were put down in ({@link LEFTOVER} left out); the oldest goes first */
 const rests = new Map<string, { before: StateWalk; after: StateWalk }>();
-const followed = new WeakSet<object>();
+/** How each followed car is matched: what is left out of its walk, and values that have to be equal besides */
+const followed = new WeakMap<object, { without: Without; also: readonly number[] }>();
 
 /**
  * From now on `car` (a `VehiclePhysics`) is one another sim drives: this one only places it, and shows it where the other
  * has it. Put down again on a spot where a car like it stood, it is given that car's rest
  */
 export function followedCar(car: object): void {
-  followed.add(car);
+  followed.set(car, { without: LEFTOVER, also: [] });
+}
+
+/**
+ * Puts the session's own car (a `VehiclePhysics`) on a race's grid with `place`, followed for that one placement: V4
+ * drives it, so a race run again with the car as it was is given, to the last bit, the rest it came to there at an
+ * earlier start. `also`: what the settle depends on that the car's state does not show when it starts (the setup's cold
+ * pressures, put on after it). Every other placement of it settles as any car's does
+ */
+export function placeFollowed(car: object, also: readonly number[], place: () => void): void {
+  followed.set(car, { without: SESSION_CAR_LEFTOVER, also });
+  try {
+    place();
+  } finally {
+    followed.delete(car);
+  }
 }
 
 /** The rest of a followed car about to settle: `give` it, if one is known, or `keep` the one it has come to */
-function followedRest(car: object, opaque: ReadonlySet<object>, inputs: readonly number[]): { give(): boolean; keep(): void } | null {
-  const before = read(car, opaque, inputs, LEFTOVER);
+function followedRest(car: object, opaque: ReadonlySet<object>, inputs: readonly number[], without: Without): { give(): boolean; keep(): void } | null {
+  const before = read(car, opaque, inputs, without);
   if (!before) return null;
   const key = keyOf(before);
   const known = rests.get(key);
@@ -503,7 +534,8 @@ export function beginSettle(car: object, opaque: ReadonlySet<object>, inputs: re
   }
   const key = keyOf(before);
   const hit = memo.get(key);
-  const rest = followed.has(car) && !puttingOff ? followedRest(car, opaque, inputs) : null;
+  const follow = puttingOff ? undefined : followed.get(car);
+  const rest = follow ? followedRest(car, opaque, [...inputs, ...follow.also], follow.without) : null;
   if (hit && sameWalk(hit.before, before)) {
     // The car's graph was just read as the same shape as the stored settle's, so this walk lines up value for value
     const w = new Walker(opaque, hit.after);

@@ -3125,11 +3125,12 @@ export class DriveSession {
       const drivers = driversNow(raceSetupNow().opponents);
       const cars = drivers.map((_, i) => V4FieldCar.of(base, i + 1, link));
       // The player's place is V4's car 0; the car the player drives goes where the field puts it, and V4's car with it
+      // (V4 drives the session's car, so a race run again gives it the rest it came to at the first start: `base.vehicle`)
       const player = V4FieldPlayerCar.ofPlayer(base, link, car, () => {
         v4Play?.respawn();
         v4PitLane.respawned();
         v4Lap?.restart();
-      });
+      }, base.vehicle);
       return new V4AiField(link, track, player, drivers, getTrackEnv(), cars, aiSkillNow(), console, aiSeedParam);
     };
     this.takeAiField = () => {

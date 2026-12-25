@@ -18,7 +18,7 @@ import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import { type CarSimProfile, F12026CarSim } from "./f12026-car/F12026CarSim";
 import type { SimulatorCar } from "./simulator-car";
-import { followedCar } from "./f12026-car/settle-memo";
+import { followedCar, placeFollowed } from "./f12026-car/settle-memo";
 import type { FollowedPose } from "./f12026-car/VehiclePhysics";
 import { v4CapToSend, v4PlanBrakingMs2 } from "./v4-cap-limits";
 import { isRainCompound } from "./wet-tyres";
@@ -232,7 +232,9 @@ export class V4FieldPlayerCar extends V4FieldCar {
     profile: CarSimProfile,
     port: V4FieldPort,
     private readonly player: SimulatorCar,
-    private readonly respawn: () => void
+    private readonly respawn: () => void,
+    /** `player`'s physics, to be given its first rest again by a race run again (`placeFollowed`); absent: it settles */
+    private readonly playerPhysics?: object
   ) {
     super(track, root, profile, 0, port);
   }
@@ -243,8 +245,8 @@ export class V4FieldPlayerCar extends V4FieldCar {
   }
 
   /** The stand-in for `player` (whose profile `base` has) on the field's port */
-  static ofPlayer(base: F12026CarSim, port: V4FieldPort, player: SimulatorCar, respawn: () => void): V4FieldPlayerCar {
-    return base.createAiPeerCarOf((track, root, profile) => new V4FieldPlayerCar(track, root, profile, port, player, respawn));
+  static ofPlayer(base: F12026CarSim, port: V4FieldPort, player: SimulatorCar, respawn: () => void, playerPhysics?: object): V4FieldPlayerCar {
+    return base.createAiPeerCarOf((track, root, profile) => new V4FieldPlayerCar(track, root, profile, port, player, respawn, playerPhysics));
   }
 
   /**
@@ -264,7 +266,11 @@ export class V4FieldPlayerCar extends V4FieldCar {
     super.resetToStartGrid(flyingStart, gridSlot, fieldSize, raceStart, fairStart);
     // (not from the TS car's constructor, before this car has the player's)
     if (!this.player) return;
-    this.player.resetToStartGrid(flyingStart, gridSlot, fieldSize, raceStart, fairStart);
+    const place = () => this.player.resetToStartGrid(flyingStart, gridSlot, fieldSize, raceStart, fairStart);
+    if (raceStart && this.playerPhysics) {
+      const { fl, fr, rl, rr } = this.player.getTyreSetup().coldPressurePsi;
+      placeFollowed(this.playerPhysics, [fl, fr, rl, rr], place);
+    } else place();
     this.respawn();
   }
 
