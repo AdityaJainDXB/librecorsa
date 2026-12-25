@@ -81,6 +81,8 @@ export interface V4VisualBase {
   maxSteerAngleRad: number;
   /** The wheels the engine drives (sim order: 0/1 the front pair, 2/3 the rear); the rear pair when not given */
   drivenWheels?: readonly [number, number];
+  /** The car's mass without fuel (kg), from its config: with V4's fuel, the mass the braking guide allows for */
+  dryMassKg?: number;
 }
 
 /**
@@ -100,6 +102,8 @@ export type V4HudReadings = Pick<CarTelemetry, "mgukPowerKw" | "ersBatteryPercen
       | "suspensionTravelMm"
       | "engineStalled"
       | "lapInvalid"
+      | "tireGrainLevel"
+      | "tireBlisterLevel"
       | "trackDistanceM"
       | "trackProgress"
       | "lateralOffsetM"
@@ -752,6 +756,8 @@ export class V4VisualBridge {
   /** What the HUD frame carries: g, the tyres' slip and load, suspension travel and rate, the lap, the driven wheels */
   private hudFields(t: CarTelemetry, base: V4VisualBase, hud: V4HudReadings | null, raw: V4HudRaw | null): void {
     if (hud) {
+      const mass = base.dryMassKg !== undefined && hud.fuelKg !== undefined ? base.dryMassKg + hud.fuelKg : NaN;
+      if (Number.isFinite(mass)) t.guideMassKg = mass;
       // (+ turning right, as the TS car's: the HUD runtime turns the sim's, + toward the car's left)
       if (hud.lateralG !== undefined && Number.isFinite(hud.lateralG)) t.lateralG = hud.lateralG;
       if (hud.longitudinalG !== undefined && Number.isFinite(hud.longitudinalG)) t.longitudinalG = hud.longitudinalG;
@@ -806,6 +812,9 @@ export class V4VisualBridge {
     if (hud.tireBandTempsC) t.tireBandTempsC = hud.tireBandTempsC;
     if (hud.tireWearPct) t.tireWearPct = hud.tireWearPct;
     if (hud.tirePressuresPsi) t.tirePressuresPsi = hud.tirePressuresPsi;
+    // (the drawn tyres' look reads these)
+    if (hud.tireGrainLevel) t.tireGrainLevel = hud.tireGrainLevel;
+    if (hud.tireBlisterLevel) t.tireBlisterLevel = hud.tireBlisterLevel;
     if (hud.lapCount !== undefined) t.lapCount = hud.lapCount;
     if (hud.currentLapTimeMs !== undefined && Number.isFinite(hud.currentLapTimeMs)) t.currentLapTimeMs = hud.currentLapTimeMs;
     // (number | null: stored only when it changes, about once a lap, as the HUD runtime does: a store boxes a number)

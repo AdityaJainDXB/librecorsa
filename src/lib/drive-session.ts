@@ -209,6 +209,7 @@ import { padBrakePedal } from "@/lib/input/pad-brake";
 import { CarBrakeCurve } from "@/lib/input/v4-brake-map";
 import { V4_BRAKE_DEFAULTS, v4BrakeTrial } from "@/lib/input/v4-brake-trial";
 import { V4DrawWait, v4DrawWaitWanted } from "@/lib/v4-draw-wait";
+import { headingErrorRad } from "@/lib/v4-readers";
 import { noAssistStickRange, V4_PAD_STEER_DEFAULT, v4PadSteerVariant } from "@/lib/input/v4-pad-steer";
 import { V4HudWait } from "@/lib/v4-hud-wait";
 import { V4PitLane } from "@/lib/v4-pit-lane";
@@ -6015,7 +6016,8 @@ export class DriveSession {
           ).slice(-6);
           if (slashCommandBuffer === "/boost") {
             // Latches on (never off), and only when the car grants the override
-            if (physics.activateBoostOverride()) setLatch(true);
+            // (V4's car grants it from its own store as it runs; the TS car's judges its own)
+            if (v4Reads() ? drivenTel().ersBatteryPercent > 0 : physics.activateBoostOverride()) setLatch(true);
             slashCommandBuffer = "";
             return;
           }
@@ -10852,12 +10854,13 @@ export class DriveSession {
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
         // the planned car's; on a wet road the weather is the same for both, and that is most of the reading)
         const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : t.guideGrip;
-        shownGuide = liveGuide.update(own, { grip: guideGrip, massKg: t.guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
+        shownGuide = liveGuide.update(own, { grip: guideGrip, massKg: drivenTel().guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
         if (shownGuide && (shownGuide !== own || v4Reads()) && !replaying) {
           const L = track.totalLengthM;
           const s = playerLapS();
           t.brakingUrgency = evaluateDynamicBrakingUrgency(track, s, drivenSpeedMs(), (s + 25) % L, shownGuide);
-          if (!t.aiAutopilot) t.targetCornerSpeedKmh = Math.round(sampleProfile(shownGuide.speedMs, s, L) * 3.6);
+          // (on autopilot the TS car's own step writes it, for where the TS car is: not for V4's)
+          if (!t.aiAutopilot || v4Reads()) t.targetCornerSpeedKmh = Math.round(sampleProfile(shownGuide.speedMs, s, L) * 3.6);
         }
       }
 
@@ -11778,6 +11781,7 @@ export class DriveSession {
           v4CarTel.currentTurnNumber = here.turnNumber;
           v4CarTel.currentTurnName = here.turnName;
           v4CarTel.bankingDeg = here.bankingRad * (180 / Math.PI);
+          v4CarTel.headingErrorRad = headingErrorRad(v4Quat, here.tangent, here.binormal);
           v4CarTel.slopePercent = here.slopeSin * 100;
           v4CarTel.pitLane = v4PitLane.pitLane;
           if (v4CarTel.lapCount !== v4TopLap || v4CarTel.runId !== v4TopRun) {

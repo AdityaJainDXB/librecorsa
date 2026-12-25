@@ -453,7 +453,7 @@ export class V4PlaySession {
   private fxReady = false;
   private drawnTel: V4VisualBase["telemetry"] | null = null;
   /** What `drawnVisuals` hands the bridge: the TS car's corners and telemetry, the driven wheels of the car V4 runs */
-  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number] } = {
+  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; dryMassKg?: number } = {
     telemetry: null as unknown as V4VisualBase["telemetry"],
     tyreVisuals: undefined,
     maxSteerAngleRad: 0,
@@ -1177,6 +1177,7 @@ export class V4PlaySession {
     vb.maxSteerAngleRad = base.maxSteerAngleRad;
     const config = this.spawnedVehicle !== null ? CAR_CONFIGS[this.spawnedVehicle] : undefined;
     vb.drivenWheels = config?.drivenAxle === "front" ? DRIVEN_FRONT : DRIVEN_REAR;
+    vb.dryMassKg = config?.chassis.totalMassKg;
     const tyres = this.visual.update(p, pos, quat, vb, ground, dtS, this.hudReadings(), this.drive.sabHud?.raw ?? null);
     this.drawnTel = this.visual.telemetry;
     if (this.drawnTel) this.hudTold?.setBrakeSlip(worstBrakingSlip(this.drawnTel, V4_BRAKE_PEAKS));
