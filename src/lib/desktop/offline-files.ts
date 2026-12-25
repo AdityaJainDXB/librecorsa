@@ -12,7 +12,7 @@
 import { MUSIC_TRACKS, musicUrl } from "@/lib/audio/music-catalog";
 import { CARS, carById, carLiveryThumbUrl, carSkinBaseUrl, carSkinThumbUrl, carThumbUrl, type CarDefinition, type CarId } from "@/lib/cars/car-registry";
 import carLiveries from "@/lib/home/car-liveries.json";
-import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
+import { ktx2HiresModelUrl, ktx2ModelUrl, ktx2SceneryUrl } from "@/lib/ktx2-models";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
 import { modelBuildUrl } from "@/lib/model-builds";
 import { CIRCUIT_SCREENS } from "@/lib/render/circuit-screens";
@@ -95,7 +95,7 @@ const circuit = (dataUrl: string): Manifest => ({
   url: dataUrl,
   named: (json) => {
     const mesh = (json as { metadata?: { mesh?: { url?: string; scenery?: string[] } } } | null)?.metadata?.mesh;
-    const out = [...(mesh?.scenery ?? [])];
+    const out = (mesh?.scenery ?? []).map((file) => ktx2SceneryUrl(file) ?? file);
     const url = mesh?.url;
     if (url) {
       const ktx2 = ktx2ModelUrl(url);

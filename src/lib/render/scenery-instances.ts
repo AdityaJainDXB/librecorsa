@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { setStaticShadowLevelSource } from "./static-shadow-epoch";
 import { withBasePath } from "@/lib/base-path";
+import { ktx2SceneryUrl } from "@/lib/ktx2-models";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { acquireKtx2Loader, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
 import { DETAIL_LAYER, SHADOW_PROXY_LAYER } from "@/lib/render/layers";
@@ -114,24 +115,24 @@ const KTX2_FILE = /\.ktx2\.glb$/;
  * meshopt-compresses the props and stands (scripts/tracks/compress-track-glb.mjs), so the loader takes both kinds.
  */
 export async function loadSceneryInstances(url: string, onProgress?: (event: ProgressEvent) => void): Promise<THREE.Object3D | null> {
-  if (KTX2_FILE.test(url)) {
-    if (acquireKtx2Loader()) {
-      try {
-        const [gltf] = await Promise.all([createGltfLoader().loadAsync(withBasePath(url), onProgress), ktx2Ready()]);
-        return gltf.scene;
-      } catch (err) {
-        console.warn("[scenery] %s did not load; trying its WebP file:", url, err);
-      } finally {
-        releaseKtx2Loader();
-      }
+  // Listed in ktx2-models.ts, or named `.ktx2.glb` by the track data itself
+  const ktx2 = ktx2SceneryUrl(url) ?? (KTX2_FILE.test(url) ? url : undefined);
+  if (ktx2 && acquireKtx2Loader()) {
+    try {
+      const [gltf] = await Promise.all([createGltfLoader().loadAsync(withBasePath(ktx2), onProgress), ktx2Ready()]);
+      return gltf.scene;
+    } catch (err) {
+      console.warn("[scenery] %s did not load; trying its WebP file:", ktx2, err);
+    } finally {
+      releaseKtx2Loader();
     }
-    return loadSceneryInstances(url.replace(KTX2_FILE, ".glb"), onProgress);
   }
+  const plain = url.replace(KTX2_FILE, ".glb");
   try {
-    const gltf = await createGltfLoader().loadAsync(withBasePath(url), onProgress);
+    const gltf = await createGltfLoader().loadAsync(withBasePath(plain), onProgress);
     return gltf.scene;
   } catch (err) {
-    console.warn("[scenery] %s did not load; keeping the circuit's own scenery it replaces:", url, err);
+    console.warn("[scenery] %s did not load; keeping the circuit's own scenery it replaces:", plain, err);
     return null;
   }
 }

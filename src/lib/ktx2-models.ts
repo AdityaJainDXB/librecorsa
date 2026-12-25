@@ -17,6 +17,9 @@
  * `/tracks/<id>/<id>.ktx2-4k.<build>.glb`. Desktops on High or Ultra load it first, then the standard conversion.
  *
  * The layouts of a venue with a shared model are not listed here: venue-models.ts names their KTX2 pair (`ktx2Build`).
+ *
+ * A circuit's scenery files (track data `mesh.scenery`) are listed apart (KTX2_SCENERY), on the same terms: the
+ * conversion is `<name>.ktx2.<build>.glb` beside the WebP file, which stays the fallback and what track data names.
  */
 
 export interface Ktx2Model {
@@ -61,4 +64,12 @@ export function ktx2HiresModelUrl(model: string | undefined): string | undefined
   if (!model) return undefined;
   const entry = KTX2_MODELS.find((m) => m.model === model);
   return entry?.hires ? model.replace(/\.glb$/, `.ktx2-4k.${entry.hires}.glb`) : undefined;
+}
+
+export const KTX2_SCENERY: readonly Ktx2Model[] = [];
+
+/** The KTX2 file that stands in for a scenery file, if it has one (relative to the base path) */
+export function ktx2SceneryUrl(file: string): string | undefined {
+  const entry = KTX2_SCENERY.find((m) => m.model === file);
+  return entry ? file.replace(/\.glb$/, `.ktx2.${entry.build}.glb`) : undefined;
 }

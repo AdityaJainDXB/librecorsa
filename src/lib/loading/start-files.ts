@@ -2,7 +2,7 @@ import { withBasePath } from "@/lib/base-path";
 import { carById, portedSkinFor } from "@/lib/cars/car-registry";
 import { carSkinFor } from "@/lib/cars/car-skins";
 import { hasDriveLink } from "@/lib/home/drive-link";
-import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
+import { ktx2HiresModelUrl, ktx2ModelUrl, ktx2SceneryUrl } from "@/lib/ktx2-models";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
 import { fetchEarly } from "@/lib/loading/early-files";
 import { modelBuildUrl } from "@/lib/model-builds";
@@ -29,8 +29,9 @@ function circuitFiles(): string[] {
   if (!url) return [];
   const quality = loadPlayerSettings().graphics.quality;
   const split = venueModelFiles(ACTIVE_TRACK_ID);
-  const scenery = mesh?.scenery ?? [];
-  if (ktx2Expected()) {
+  const ktx2 = ktx2Expected();
+  const scenery = (mesh?.scenery ?? []).map((file) => (ktx2 ? ktx2SceneryUrl(file) : undefined) ?? file);
+  if (ktx2) {
     const one = (quality === "high" || quality === "ultra" ? ktx2HiresModelUrl(url) : undefined) ?? ktx2ModelUrl(url);
     if (one) return [one, ...scenery];
     if (split?.ktx2) return [split.ktx2.layoutUrl, split.ktx2.sharedUrl, ...scenery];
