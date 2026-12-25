@@ -22,7 +22,7 @@ use crate::lut::Lut;
 use crate::stall_controller::{StallStepInput, clutch_pedal_engagement, stall_speed_rpm};
 use crate::v4::PhysicsModel;
 use crate::v4::brake_by_wire_v4::{SpinInput, abs_hold, rear_disc_nm};
-use crate::v4::driveline_v4::{DrivelineV4Input, DrivelineV4Params, solve as solve_driveline_v4_rows};
+use crate::v4::driveline_v4::{DrivelineV4Input, DrivelineV4Params, open_throttle_drag_nm, solve as solve_driveline_v4_rows};
 use super::config_ext::{turbo_boost_asked, turbo_steady_boost};
 
 /// The longest an automatic's clutch waits for the engine to meet a lower gear (s) [est]: a turbo engine off its boost
@@ -69,6 +69,14 @@ impl VehiclePhysics {
     pub fn driven_omega(&self) -> f64 {
         let [dl, dr] = self.driven_wheels;
         0.5 * (self.wheels[dl].omega + self.wheels[dr].omega)
+    }
+
+    /// V4: the car shifts up through a gap between its gears with the pedal down, its control unit cutting the spark. Not
+    /// a seamless box, which has no gap, nor a car whose driver lifts, whose shut throttle drags already.
+    #[must_use]
+    pub fn v4_dog_box(&self) -> bool {
+        let gb = &self.config.gearbox;
+        self.model == PhysicsModel::V4 && gb.upshift_neutral_s.is_some() && gb.upshift_cut_lift != Some(true)
     }
 
     /// `gearForSpeed`: the lowest gear that keeps the road rpm under the upshift point.
@@ -586,14 +594,21 @@ impl VehiclePhysics {
         let t_combustion = t_combustion_full * spark_share;
         let coast_spin_scale = if stalled { clamp(self.engine_omega / 30.0, 0.0, 1.0) } else { 1.0 };
         let mode = self.config.performance_modes.get(self.performance_mode);
-        let t_coast = js::max(1.0 - plate, limiter_overrun)
-            * self.luts.coast.evaluate(rpm)
-            * mode.coast_torque_scale
-            * self.engine_braking_scale
-            * coast_spin_scale;
-        let mut t_ice = t_combustion * boost_share - t_coast;
+        let coast_nm = self.luts.coast.evaluate(rpm);
+        let t_coast =
+            js::max(1.0 - plate, limiter_overrun) * coast_nm * mode.coast_torque_scale * self.engine_braking_scale * coast_spin_scale;
+        // V4's dog boxes: the open plate's cylinders that don't fire (a shift's or the traction control's cut, the
+        // limiter's) drag too, past what the overrun over the limiter already takes. The power curve holds the firing
+        // ones' drag. No mode or dial changes it: those work on a shut throttle
+        let unfired_nm = if self.v4_dog_box() {
+            let overrun_nm = (js::max(1.0 - plate, limiter_overrun) - (1.0 - plate)) * coast_nm;
+            js::max(0.0, plate * open_throttle_drag_nm(coast_nm, self.v4_engine_size_l) - overrun_nm) * coast_spin_scale
+        } else {
+            0.0
+        };
+        let mut t_ice = t_combustion * boost_share - t_coast - unfired_nm * (1.0 - limiter_share * spark_share);
         // The same at the full spark, for the next step's spark-first split
-        let mut t_ice_uncut = t_combustion_full * boost_share - t_coast;
+        let mut t_ice_uncut = t_combustion_full * boost_share - t_coast - unfired_nm * (1.0 - limiter_share);
         // Crank torque the lag costs, which the MGU-K may fill below
         let mut turbo_deficit = t_combustion * lag_share;
         let shift_torque_fraction = self.config.gearbox.shift_torque_fraction;

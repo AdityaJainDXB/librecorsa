@@ -994,6 +994,19 @@ fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
 }
 
 #[test]
+fn a_car_drags_by_its_engines_size_where_its_data_gives_one() {
+    let at = |id: &str| {
+        let mut w = SimWorld::on_flat_ground();
+        let cfg = builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json;
+        w.register_car_config_json(70, &format!(r#"{{"config": {cfg}, "carId": "{id}"}}"#)).unwrap();
+        w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        w.cars()[0].vehicle.v4_engine_size_l
+    };
+    assert_eq!((at("mclaren-mp4-13"), at("cat04"), at("bmw-m4-gt3")), (Some(3.0), Some(0.6), Some(6.2)));
+    assert_eq!((at("zonda-c12r"), at("a-mod")), (None, None));
+}
+
+#[test]
 fn the_cars_whose_data_gives_the_full_difference() {
     assert_eq!(diff_share("lc-lmdh"), Some([0.5, 0.5]));
     for id in [

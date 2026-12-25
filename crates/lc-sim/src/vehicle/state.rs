@@ -727,6 +727,10 @@ pub struct VehiclePhysics {
     pub v4_dirty_air: Option<crate::v4::wake_v4::DirtyAirV4>,
     /// V4: the car's rules ban inerters ([`Self::ban_v4_inerters`]).
     pub v4_inerters_banned: bool,
+    /// V4: the engine's swept volume (L), which sets its drag with the throttle open and the spark cut
+    /// ([`crate::v4::driveline_v4::open_throttle_drag_nm`]) in a car with a dog box; `None` where it isn't known. V3
+    /// ignores it.
+    pub v4_engine_size_l: Option<f64>,
     /// V4: the differential's ramps' and preload's share of the config's ([`Self::set_v4_diff_share`]).
     pub v4_diff_share: [f64; 2],
     /// V4: what the config's balance and inertias are of.
@@ -1366,6 +1370,7 @@ impl VehiclePhysics {
             v4_underside: None,
             v4_dirty_air: None,
             v4_inerters_banned: false,
+            v4_engine_size_l: None,
             v4_diff_share: [1.0; 2],
             v4_mass_figures: MassFigures::default(),
             v4_mass: MassV4::default(),

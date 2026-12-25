@@ -182,6 +182,38 @@
 //!
 //! Every other car's data doesn't say which it is, and keeps the config's.
 //!
+//! **Engine size** ([`engine_size_l`], [`lc_sim::v4::driveline_v4::open_throttle_drag_nm`]): what an engine drags with its
+//! throttle open and its spark cut (an up-shift, the traction control, the limiter) is its closed-throttle drag, the
+//! data's coast torque, less the pumping past a shut throttle: about one bar on its swept volume, 8 N·m a litre. Only a
+//! car with a dog box drags so ([`lc_sim::vehicle::VehiclePhysics::v4_dog_box`]); the seamless boxes and the cars whose
+//! driver lifts keep what they had. The size is the one the car's own data and card give:
+//!
+//! | L | Cars |
+//! |---|---|
+//! | 0.6 | cat04 |
+//! | 1.6 | lc26, f12026-car and lc25 (their rules'), liana |
+//! | 1.8 | vw-scirocco-gtx |
+//! | 2.0 | mx5-gt4, mx5-cup |
+//! | 2.1 | audi-r8-hit |
+//! | 2.4 | f1-2007 |
+//! | 2.6 | nissan-r32-jtcc |
+//! | 3.0 | mclaren-mp4-13, porsche-934-rsr |
+//! | 3.4 | fr35-2014 |
+//! | 3.5 | bmw-m1-procar |
+//! | 3.9 | ferrari-488-gte |
+//! | 4.0 | porsche-911-rsr, mtr-496r |
+//! | 4.4 | bmw-m6-gt3 |
+//! | 4.6 | lc-lmdh |
+//! | 5.4 | lc-gt3, chaparral-2d |
+//! | 5.6 | nissan-gtr-gt1 |
+//! | 5.7 | lamborghini-diablo-se30-jota |
+//! | 6.2 | amg-gt3 |
+//! | 7.0 | chaparral-2d-67 |
+//!
+//! The aston-vantage-gte, zonda-c12r, ligier-jsp4, oreca-07, vanwall-680, nissan-r33-jgtc, copa-montana, euronascar and
+//! legends-car state none: 22 % of their closed-throttle drag is taken for pumping
+//! ([`lc_sim::v4::driveline_v4::PUMPING_SHARE`]).
+//!
 //! **Inerters** ([`inerters_banned`], [`lc_sim::vehicle::VehiclePhysics::ban_v4_inerters`]): V4 gives an axle with a
 //! heave spring an inerter, and the garage can turn it up or down. These cars' rules ban them, so they have none and the
 //! dial does nothing: lc26 and f12026-car (FIA F1 2026 Art. C10.2.6 a), lc25 (FIA F1 2025 Art. 10.2.6 a), oreca-07 (LMP2
@@ -681,6 +713,8 @@ pub struct AppliedCalibration {
     pub inerters_banned: bool,
     /// The differential's ramps' and preload's share of the config's ([`diff_share`]).
     pub diff_share: Option<[f64; 2]>,
+    /// The engine's swept volume (L; [`engine_size_l`]). The size of the real engine, so it is no value applied.
+    pub engine_size_l: Option<f64>,
     /// What the config's balance and inertias are of ([`mass_figures`]); every identified car has one, so it is no value
     /// applied.
     pub mass_figures: Option<MassFigures>,
@@ -759,6 +793,7 @@ impl AppliedCalibration {
                 dirty_air: dirty_air(id),
                 inerters_banned: inerters_banned(id),
                 diff_share: diff_share(id),
+                engine_size_l: engine_size_l(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
                 load_curve: tyre_load_curve(id),
@@ -812,7 +847,7 @@ impl AppliedCalibration {
             || self.disc_geometry.is_some()
     }
 
-    /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
+    /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
     /// brakeTorqueNm, brakeDiscMaterial, brakeFrontShare, relaxationLengthY: [front, rear], tyreDxCurve, cureCompounds, fuelFlow, liftScale, dragScale, aeroKit: {clA, cdA, frontShare}, powerScale,
     /// crankTorqueData,
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
@@ -839,6 +874,7 @@ impl AppliedCalibration {
             "wholeCarInertiaKgM2": self.whole_car_inertia_kg_m2,
             "fuelTankAheadM": self.fuel_tank_ahead_m,
             "diffShare": self.diff_share,
+            "engineSizeL": self.engine_size_l,
             "inertersBanned": self.inerters_banned,
             "dirtyAir": self.dirty_air.map(|d| lc_sim::serde_json::json!({"loss10m": d.loss_10m, "decayM": d.decay_m})),
             "massFigures": self.mass_figures.map(|m| lc_sim::serde_json::json!({
@@ -1419,6 +1455,33 @@ pub fn diff_share(car_id: &str) -> Option<[f64; 2]> {
         | "oreca-07" | "porsche-911-rsr" | "vanwall-680" | "legends-car" => Some([0.5, 1.0]),
         _ => None,
     }
+}
+
+/// Car `car_id`'s engine's swept volume (L), where its data gives one (see the module's table).
+#[must_use]
+pub fn engine_size_l(car_id: &str) -> Option<f64> {
+    Some(match physics_model(car_id) {
+        "cat04" => 0.6,
+        "lc26" | "f12026-car" | "lc25" | "liana" => 1.6,
+        "vw-scirocco-gtx" => 1.8,
+        "mx5-gt4" | "mx5-cup" => 2.0,
+        "audi-r8-hit" => 2.1,
+        "f1-2007" => 2.4,
+        "nissan-r32-jtcc" => 2.6,
+        "mclaren-mp4-13" | "porsche-934-rsr" => 3.0,
+        "fr35-2014" => 3.4,
+        "bmw-m1-procar" => 3.5,
+        "ferrari-488-gte" => 3.9,
+        "porsche-911-rsr" | "mtr-496r" => 4.0,
+        "bmw-m6-gt3" => 4.4,
+        "lc-lmdh" => 4.6,
+        "lc-gt3" | "chaparral-2d" => 5.4,
+        "nissan-gtr-gt1" => 5.6,
+        "lamborghini-diablo-se30-jota" => 5.7,
+        "amg-gt3" => 6.2,
+        "chaparral-2d-67" => 7.0,
+        _ => return None,
+    })
 }
 
 /// How far ahead of the centre of gravity car `car_id`'s fuel tank is on V4 (m; see the module's text).
