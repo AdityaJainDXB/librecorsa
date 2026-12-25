@@ -58,6 +58,12 @@ console.log("1. the bridge");
   );
   const plain = drawn(new V4VisualBridge(), record(), undefined);
   check("without the car's dry mass the mass is the record's, not a guess", plain.guideMassKg === 1234, String(plain.guideMassKg));
+  // The loads of a car standing on its weight: 1 g by V4's mass, not by the record's
+  const weight = (842 * 9.81) / 4;
+  const loaded = { ...hud, wheelLoadsN: [weight, weight, weight, weight] } as V4HudReadings;
+  const g = new V4VisualBridge();
+  g.update(pose, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { telemetry: record(), maxSteerAngleRad: 0.4, dryMassKg: 800 }, null, 1 / 60, loaded, raw);
+  check("the vertical g is the loads over V4's weight", Math.abs(g.telemetry!.verticalG - 1) < 1e-3, String(g.telemetry!.verticalG));
 }
 
 // ---- 2. the heading against the road

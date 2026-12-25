@@ -765,7 +765,7 @@ export class V4VisualBridge {
       if (hud.wheelSlipAnglesDeg) t.wheelSlipAnglesDeg = hud.wheelSlipAnglesDeg;
       if (hud.wheelLoadsN) {
         t.wheelLoadsN = hud.wheelLoadsN;
-        this.loadG(hud.wheelLoadsN, base.telemetry, raw);
+        this.loadG(hud.wheelLoadsN, t, raw);
       }
       if (hud.engineStalled !== undefined) t.engineStalled = hud.engineStalled;
       if (hud.lapInvalid !== undefined) t.lapInvalid = hud.lapInvalid;
@@ -849,14 +849,14 @@ export class V4VisualBridge {
   }
 
   /**
-   * The vertical g's from V4's wheel loads over the car's weight (the TS car's mass, `guideMassKg`), by the sim's clock:
+   * The vertical g's from V4's wheel loads over the car's weight (`tel.guideMassKg`: its dry mass and V4's fuel), by the sim's clock:
    * `verticalG` as the TS car's (1 + downforce / weight, no bumps in it) is the ratio slowly followed; `chassisVerticalG`
    * (the tub's accelerometer: 1 g at a steady speed however hard downforce presses it, more over a bump, less over a
    * crest) is 1 plus what the ratio is above that, low-passed at 20 Hz as the TS car's (chassis-g.ts)
    */
-  private loadG(loads: ArrayLike<number>, baseTel: CarTelemetry, raw: V4HudRaw | null): void {
+  private loadG(loads: ArrayLike<number>, tel: CarTelemetry, raw: V4HudRaw | null): void {
     // (the clock read only once `raw` is known: `raw ? raw.simTimeS : NaN` boxed a double each frame)
-    const massKg = baseTel.guideMassKg;
+    const massKg = tel.guideMassKg;
     if (raw === null || !(massKg !== undefined && massKg > 0)) return;
     const now = raw.simTimeS;
     const c = this.clock;
