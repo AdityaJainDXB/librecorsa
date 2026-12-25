@@ -10387,8 +10387,9 @@ export class DriveSession {
         }
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
-        // In an AI race, which V4 runs, the session's own car follows V4's and is never integrated (v4-session-car.ts)
-        if (raceInWorker || carStepped) advanceSessionCar(physics, aiField instanceof V4AiField ? v4FollowPose : null, carDtS, coolDown.active ? coolDown.inputs() : inputs);
+        // Where V4 drives (practice, online and AI races) the session's own car follows V4's and is never integrated
+        // (v4-session-car.ts)
+        if (raceInWorker || carStepped) advanceSessionCar(physics, v4Requested ? v4FollowPose : null, carDtS, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
@@ -10415,12 +10416,13 @@ export class DriveSession {
       // (a car not driven this frame takes them all the same)
       heldContacts.release(physics);
       // The worker drives the car in practice, online and in an AI race it runs; another race (one qualifying ran on the
-      // page for) steps it here, with the field around it
+      // page for) steps it here, with the field around it. Never under V4: the page's car only follows V4's, so there is
+      // nothing for the worker to step
       if (simHost) {
         const was = simHost.remote;
         // On any device, a steering wheel included unless WebHID plays its force (a race that started in the worker
         // stays there)
-        simHost.endFrame(raceInWorker || ((raceNow().kind === "practice" || mpRace !== null) && !hidPlaysForce(settingsNow)));
+        simHost.endFrame(!v4Requested && (raceInWorker || ((raceNow().kind === "practice" || mpRace !== null) && !hidPlaysForce(settingsNow))));
         if (simHost.remote !== was) console.info(simHost.remote ? "[sim] the worker drives the car" : "[sim] the page drives the car");
         // The worker fell behind the frames and some were held back: said at most every 10 s
         const held = simHost.lockstepFrames.held;

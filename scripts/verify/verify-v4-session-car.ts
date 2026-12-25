@@ -4,12 +4,17 @@
  *   node scripts/verify/run-verify.mjs v4-session-car
  *
  * `advanceSessionCar` (v4-session-car.ts) is what drive-session.ts calls each frame; here it runs a real car on a flat
- * road, with every entry into the car's integrator counted. The page's own wiring is checked in its source.
+ * road, and then behind the simulation worker's stand-in as practice and online hold it, with every entry into the car's
+ * integrator counted (the worker's run here too). The page's own wiring is checked in its source.
  */
 import { readFileSync } from "node:fs";
 import { createFlatTestTrack } from "../lib/flat-track";
+import { loadCircuit } from "../lib/room-race-harness";
 import { vehicleModelSpec } from "../../src/lib/cars/vehicle-models";
 import { VehiclePhysics, type FollowedPose } from "../../src/lib/sim/f12026-car/VehiclePhysics";
+import { createSimHost, type SimTransport } from "../../src/lib/sim/runtime/sim-host";
+import { commandTransfer, eventTransfer, type SimEvent } from "../../src/lib/sim/runtime/sim-protocol";
+import { SimRuntime } from "../../src/lib/sim/runtime/sim-runtime";
 import { followPlacements } from "../../src/lib/sim/v4-field-car";
 import { advanceSessionCar } from "../../src/lib/v4-session-car";
 
@@ -151,14 +156,92 @@ console.log("\n== A followed car places nothing");
   check("control: the same car stepping itself there places itself, which respawned V4's", placed > 0, `${placed}`);
 }
 
+console.log("\n== Practice and online: the worker's stand-in, handed nothing");
+{
+  const circuit = loadCircuit("rwanda_official_short");
+  if (!circuit) check("the local circuit is here (npm run fetch-dev-content)", false);
+  else {
+    /** 120 frames as drive-session.ts runs them, V4's car going down the road; `follow` false: as before this step */
+    const drive = (follow: boolean) => {
+      let wallMs = 0;
+      let queue: SimEvent[] = [];
+      const posted = new Set<string>();
+      const listeners = new Set<(event: SimEvent) => void>();
+      const runtime = new SimRuntime((event) => {
+        if (event.type === "state" && event.wallMs === 0) event.wallMs = wallMs;
+        const transfer = eventTransfer(event);
+        queue.push(transfer ? structuredClone(event, { transfer }) : structuredClone(event));
+      }, null);
+      const transport: SimTransport = {
+        shared: null,
+        post: (command) => {
+          posted.add(command.type);
+          const transfer = commandTransfer(command);
+          runtime.handle(transfer ? structuredClone(command, { transfer }) : structuredClone(command));
+        },
+        listen: (listener) => {
+          listeners.add(listener);
+          return () => listeners.delete(listener);
+        },
+        dispose: () => listeners.clear(),
+      };
+      const host = createSimHost(transport, () => wallMs);
+      const car = host.adopt(vehicleModelSpec("lc26").createSim(circuit.track, circuit.root), "lc26", circuit.root);
+      car.resetToStartGrid?.(false);
+      const deliver = () => {
+        const events = queue;
+        queue = [];
+        for (const event of events) for (const listener of listeners) listener(event);
+      };
+      // (a frame on the grid before the first step, as the page's: the worker takes a car that has not moved yet)
+      deliver();
+      host.endFrame(!follow);
+      integrations = 0;
+      let remoteFrames = 0;
+      let s = car.sMeters;
+      let at = car.worldPosition.clone();
+      for (let frame = 0; frame < 120; frame++) {
+        deliver();
+        s += SPEED * DT;
+        const { position, tangent } = circuit.track.getSampleAtDistance(s);
+        const yaw = Math.atan2(tangent.x, tangent.z);
+        const pose: FollowedPose = {
+          ...poseAt(0),
+          pos: [position.x, position.y, position.z],
+          quat: [0, Math.sin(yaw / 2), 0, Math.cos(yaw / 2)],
+          vel: [SPEED * Math.sin(yaw), 0, SPEED * Math.cos(yaw)],
+          wheelHubY: [position.y + HUB_Y, position.y + HUB_Y, position.y + HUB_Y, position.y + HUB_Y],
+        };
+        at = position.clone();
+        advanceSessionCar(car, follow ? () => pose : null, DT, { throttle: 1 });
+        host.endFrame(!follow);
+        if (host.remote) remoteFrames++;
+        // (the worker's own timer between the frames: its clock runs the car it drives, sim-worker.ts)
+        runtime.advance(DT);
+        wallMs += DT * 1000;
+      }
+      const off = Math.hypot(car.worldPosition.x - at.x, car.worldPosition.z - at.z);
+      host.dispose();
+      return { entries: integrations, remoteFrames, posted, off };
+    };
+    const before = drive(false);
+    check("control: handed the car, the worker takes it and integrates it", before.remoteFrames > 100 && before.entries > 100 && before.posted.has("inputs"), `${before.remoteFrames} frames, ${before.entries} entries`);
+    const after = drive(true);
+    check("followed: not one entry into the integrator, on the page or in the worker", after.entries === 0, `${after.entries}`);
+    check("…the worker is never given the car, nor a frame's controls", after.remoteFrames === 0 && !after.posted.has("inputs"), [...after.posted].join(", "));
+    check("…and the page's car is where V4's is (within 5 cm)", after.off < 0.05, `${after.off.toFixed(4)} m`);
+  }
+}
+
 console.log("\n== The page's wiring");
 {
   const page = readFileSync("src/lib/drive-session.ts", "utf8");
   check("drive-session never steps the session's car itself", !/\bphysics\.step\(/.test(page));
   check(
-    "in an AI race V4 runs, the car follows V4's pose",
-    /if \(raceInWorker \|\| carStepped\) advanceSessionCar\(physics, aiField instanceof V4AiField \? v4FollowPose : null, carDtS,/.test(page)
+    "in every V4 drive (practice, online, an AI race) the car follows V4's pose",
+    /if \(raceInWorker \|\| carStepped\) advanceSessionCar\(physics, v4Requested \? v4FollowPose : null, carDtS,/.test(page) && /const v4Requested = v4PhysicsRequested\(/.test(page)
   );
+  check("under V4 the worker is never handed the car", /simHost\.endFrame\(!v4Requested && /.test(page) && page.split("simHost.endFrame(").length === 2);
   const records = [...page.matchAll(/lapRecorder\.update\(\{\s*telemetry: ([^,\n]+),/g)].map((m) => m[1]);
   check("every lap the recorder takes is V4's telemetry", records.length > 0 && records.every((r) => r === "v4CarTel!") && records.length === page.split("lapRecorder.update(").length - 1, records.join(", "));
 }
