@@ -45,7 +45,7 @@ import { isBuiltinVehicleCode, vehicleCodeOf } from "./sim/transport/vehicle-cod
 import { serializeCarConfigEnvelopeJson } from "./v4-aids-serializer";
 import { newV4SessionState, V4SessionSync, type V4DamageLevel, type V4SessionState } from "./v4-session-inputs";
 import type { V4SessionInput } from "./sim/transport/session-inputs";
-import type { V4DriveController } from "./v4-drive-controller";
+import { PLAYER_LINE_ID, type V4DriveController } from "./v4-drive-controller";
 import type { FieldCallResult } from "./sim/transport/wasm-worker-transport";
 
 /** What the link needs of the V4 session (`V4PlaySession`) */
@@ -64,10 +64,8 @@ export interface V4FieldSession {
 
 /** The spacing of the AI line sent to V4 (m), as the TS AI track's (`AI_TRACK_DS`) */
 const LINE_DS_M = 5;
-/** The line every AI car drives (`load_ai_line`'s id; 0 is V4's built-in centre line) */
+/** The line every AI car drives (`load_ai_line`'s id; 0 is V4's built-in centre line). The player's car's, a field or none, is `PLAYER_LINE_ID` */
 const FIELD_LINE_ID = 1;
-/** The line V4's driver takes the player's own car round on (`drivePlayer`): the car's class line, a field or none */
-const PLAYER_LINE_ID = 2;
 /** The player's car's driver: its pace on the Autopilot key, and round to the pits after the flag (the slowest there is) */
 const PLAYER_SKILL = 0.97;
 const PLAYER_COOL_DOWN_SKILL = 0.85;
@@ -1165,9 +1163,21 @@ export function aiTrackJson(track: BuiltTrackData): string {
 /**
  * The field's racing line for V4's driver (`load_ai_line`): `[s0, n0, s1, n1, …]`, m along the lap and m right of the
  * centre of V4's AI track (`aiTrackJson`). Where the circuit's line asks too much of a car on V4, it is moved
- * (v4-line-moves.ts); where the drawn road is cut short, the line is moved inside it, the move eased in and out
+ * (v4-line-moves.ts); where the drawn road is cut short, the line is moved inside it, the move eased in and out.
+ * Worked out once for each circuit and line (every car sends its own, and a cut road takes tens of milliseconds): the
+ * same array each time, to be read only
  */
 export function fieldLine(track: BuiltTrackData, line: RacingLineId): Float64Array {
+  let lines = fieldLines.get(track);
+  if (!lines) fieldLines.set(track, (lines = new Map()));
+  let out = lines.get(line);
+  if (!out) lines.set(line, (out = workOutFieldLine(track, line)));
+  return out;
+}
+
+const fieldLines = new WeakMap<BuiltTrackData, Map<RacingLineId, Float64Array>>();
+
+function workOutFieldLine(track: BuiltTrackData, line: RacingLineId): Float64Array {
   const L = track.totalLengthM;
   const n = Math.max(16, Math.round(L / LINE_DS_M));
   const cuts = drawnRoadCuts(track, n);
