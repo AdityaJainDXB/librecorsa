@@ -160,7 +160,7 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
 #[test]
 fn the_lmdh_runs_less_drag_on_v4_only() {
     assert_eq!(drag_scale("lc-lmdh"), Some(0.88));
-    for id in ["amg-gt3", "oreca-07", "ferrari-488-gte", "porsche-911-rsr", "aston-vantage-gte", "bmw-m6-gt3", "lc26", "unlisted"] {
+    for id in ["oreca-07", "ferrari-488-gte", "porsche-911-rsr", "aston-vantage-gte", "bmw-m6-gt3", "lc26", "unlisted"] {
         assert_eq!(drag_scale(id), None, "{id}");
     }
     // Registered on the AMG's envelope as `lc-lmdh`: the body's drag and every wing's drag table × 0.88, nothing else
@@ -179,6 +179,24 @@ fn the_lmdh_runs_less_drag_on_v4_only() {
     assert_eq!((&a.cooling, a.tow_drag_mult, a.front_lift, a.rear_lift), (&b.cooling, b.tow_drag_mult, b.front_lift, b.rear_lift));
     // V3 keeps the config the TS sim has
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "lc-lmdh").0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero);
+}
+
+#[test]
+fn the_amg_and_the_cars_on_its_physics_run_more_drag_on_v4_only() {
+    // The AMG under its own id and the BMW M4 GT3's, which drives on its physics: the body's drag and every wing's × 1.07, the
+    // lift, the cooling openings and the tow the config's
+    let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0.aero;
+    for id in ["amg-gt3", "bmw-m4-gt3"] {
+        assert_eq!(drag_scale(id), Some(1.07), "{id}");
+        let a = spawned_config(SimWorld::on_flat_ground(), id).0.aero;
+        assert_eq!(a.drag, plain.drag * 1.07, "{id}");
+        for (w, o) in a.wings.iter().zip(&plain.wings) {
+            assert_eq!(w.lut_aoa_cd, o.lut_aoa_cd.iter().map(|p| [p[0], p[1] * 1.07]).collect::<Vec<_>>(), "{id} {:?}", w.name);
+            assert_eq!((&w.lut_aoa_cl, w.area, w.angle_deg), (&o.lut_aoa_cl, o.area, o.angle_deg), "{id} {:?}", w.name);
+        }
+        assert_eq!((&a.cooling, a.tow_drag_mult, a.front_lift, a.rear_lift), (&plain.cooling, plain.tow_drag_mult, plain.front_lift, plain.rear_lift), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero, "{id} on V3");
+    }
 }
 
 #[test]

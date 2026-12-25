@@ -211,6 +211,7 @@
 //! | Car | Drag | Low-drag package CdA (m², ρ 1.20, terminal) |
 //! |---|---|---|
 //! | lc-lmdh | ×0.88 | 0.874, config's 0.993 |
+//! | amg-gt3 (and the BMW M4 GT3 on its physics) | ×1.07 | 1.066, config's 0.997 (default package 1.156, 1.080) |
 //! | liana | ×1.09 | 0.863 (the body; it has no wings), config's 0.792 |
 //! | vw-scirocco-gtx | ×2.02 | 0.669 (body and its two small wings; the published 0.66–0.68), config's 0.331 |
 //! | zonda-c12r | ×1.049 | 0.906 (its wings and floor; the class analogue's, the module's **Zonda aero**), config's 0.864 |
@@ -1510,6 +1511,12 @@ pub fn drag_scale(car_id: &str) -> Option<f64> {
         // is this model's own fit between the circuits (×0.86 lands Daytona qualifying, ×0.90 the test), not a figure
         // the car's makers publish
         "lc-lmdh" => Some(0.88),
+        // [derived] No drag of the car is published, and its config's is this model's own estimate (C_D ≈ 0.45 for the body),
+        // on which its limit lap ran 5 to 7 km/h over the real car at IMSA's speed traps: 257 km/h against 250 and 251 at
+        // Sebring (qualifying, 2019 and 2026), 265 against 260 at Watkins Glen (2019), 264 against 257 at VIR (2026;
+        // https://imsa.results.alkamelcloud.com). ×1.07 gives 254, 261 and 261; ×1.10 would meet them, but where the traps
+        // stand isn't published, so the smaller step
+        "amg-gt3" => Some(1.07),
         // 175 km/h in 5th, its published top speed, at its crank torque's power ([`crank_torque_data`]); no Cd is
         // published. Part of its fit (the module's **Power and shift point**); this model's own
         "liana" => Some(1.09),

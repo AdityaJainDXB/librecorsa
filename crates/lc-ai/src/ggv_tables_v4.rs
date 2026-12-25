@@ -50,9 +50,9 @@ pub fn measured_on(car: &VehiclePhysics, car_id: &str) -> String {
 /// `amg-gt3` on V4, on the GT3 medium.
 pub const GGV4_AMG_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.586, 1.664, 1.752, 1.87, 2.003, 2.159, 2.312, 2.404],
-    brake_g: &[1.553, 1.633, 1.706, 1.817, 1.956, 2.131, 2.3, 2.387],
-    accel_g: &[0.74, 0.639, 0.465, 0.366, 0.248, 0.145, 0.046, -0.051],
+    lat_g: &[1.585, 1.663, 1.751, 1.868, 2.0, 2.155, 2.3, 2.39],
+    brake_g: &[1.553, 1.634, 1.709, 1.822, 1.963, 2.14, 2.311, 2.402],
+    accel_g: &[0.739, 0.64, 0.467, 0.36, 0.24, 0.133, 0.031, -0.062],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
     wheelbase_m: 2.65,
@@ -451,7 +451,7 @@ pub fn ggv_table_v4_key(model_id: &str) -> Option<&'static str> {
 
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
-    ("amg-gt3", "13cb53463ee8a21d"),
+    ("amg-gt3", "69e5a233b067328c"),
     ("aston-vantage-gte", "1184b1c84220aab7"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),

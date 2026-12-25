@@ -10,7 +10,7 @@ import type { V4BrakeWindow } from "./v4-brake-map";
 export const V4_BRAKE_TABLE_REVISION = 8;
 
 export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
-  "amg-gt3": { free: 0.249, from: 0.695, lock: 0.921, bias: 0.64, front: 0.511, rear: 0.323 },
+  "amg-gt3": { free: 0.249, from: 0.695, lock: 0.92, bias: 0.64, front: 0.511, rear: 0.323 },
   "aston-vantage-gte": { free: 0.474, from: 0.945, lock: 0.972, bias: 0.66, front: 0.691, rear: null },
   "audi-r8-hit": { free: 0.272, from: 0.747, lock: 0.947, bias: 0.61, front: 0.534, rear: 0.373 },
   "bmw-m1-procar": { free: 0.236, from: 0.787, lock: 0.978, bias: 0.66, front: 0.588, rear: 0.408 },
