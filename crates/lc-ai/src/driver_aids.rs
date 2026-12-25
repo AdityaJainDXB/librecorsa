@@ -218,6 +218,12 @@ const F_ABS_V4_DECEL_GATE_SHARE: Option<f64> = NF_ABS_V4.decel_gate_share;
 /// `DEFAULT_FRICTION_LIMIT_ANGLE_DEG`.
 const DEFAULT_FRICTION_LIMIT_ANGLE_DEG: f64 = 7.5;
 
+/// `tcCombinedShare`: the share of a level's slip target (`share` of the peak slip) a tyre has left for wheelspin, or for
+/// the brakes, while its slip angle takes `lateral` (0..1) of its peak slip angle. Its force peaks at one combined slip.
+fn tc_combined_share(share: f64, lateral: f64) -> f64 {
+    det64::sqrt(js::max(0.0, share * share - lateral * lateral)) / share
+}
+
 /// `Math.sign`.
 /// The automatic box's downshift by drive ([`DriverAids::drive_downshift`]): off the throttle under this pedal.
 const DRIVE_DOWNSHIFT_THROTTLE: f64 = 0.05;
@@ -1752,8 +1758,7 @@ impl DriverAids {
                 let live = peak_out.peak_drive_slip;
                 let low_grip = low_grip_slip_scale(js::min(w[dl].grip_state, w[dr].grip_state));
                 let lateral = js::min(1.0, js::max(0.0, sa_driven));
-                let combined_share = det64::sqrt(js::max(0.0, share * share - lateral * lateral)) / share;
-                let combined = 1.0 - light_tc * (1.0 - combined_share);
+                let combined = 1.0 - light_tc * (1.0 - tc_combined_share(share, lateral));
                 let nf = if non_factory && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
                 let wet_target = share * nf * live * low_grip * combined * lat_steer;
                 tc_eff_target += (wet_target - tc_eff_target) * driver_wet;
@@ -1848,13 +1853,21 @@ impl DriverAids {
             let mut step_out = AbsChannelStepOut::default();
             for (i, wi) in w.iter().enumerate() {
                 let wheel_accel = (wi.omega - self.prev_wheel_omega[i]) / js::max(1e-4, h);
-                let rear_lat_guard = if i >= 2 { js::max(guard_floor, 1.0 - guard_gain * js::max(0.0, wi.slip_angle_rad.abs() - guard_deadband)) } else { 1.0 };
+                let share = map[usize::from(i >= 2)];
+                let mut rear_lat_guard = if i >= 2 { js::max(guard_floor, 1.0 - guard_gain * js::max(0.0, wi.slip_angle_rad.abs() - guard_deadband)) } else { 1.0 };
+                // V4: a rear's share of its peak is of the brakes and the corner together, as the wet TC's is of the engine
+                // and the corner, so what its slip angle takes comes off. The guard alone takes 8 % at 5 degrees, where
+                // most of the fleet's tyres have nothing left, and a car braked into a corner lost its rear
+                if v4 && i >= 2 && wi.peak_slip_angle_rad > 0.0 {
+                    let lateral = js::min(1.0, wi.slip_angle_rad.abs() / wi.peak_slip_angle_rad);
+                    rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share, lateral));
+                }
                 let eff_target = compute_abs_wheel_target(&AbsTargetInput {
                     peak_brake_slip: wi.peak_brake_slip_ratio,
                     nominal_peak_brake_slip: wi.nominal_peak_brake_slip,
                     grip_state: wi.grip_state,
                     rear_lat_guard,
-                    map_share: Some(map[usize::from(i >= 2)]),
+                    map_share: Some(share),
                     table_target: 0.0,
                 });
                 step_abs_channel_valve(
