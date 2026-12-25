@@ -5980,13 +5980,11 @@ export class F12026CarSim implements SimulatorCar {
       : deployCapped
         ? Math.max(0, Math.min(ers.deployPerLapJ - v.lapDeployJ, v.ersEnergyJ))
         : undefined;
-    t.overtakeRace = rules2026 && this.rules === 'straight-mode-2026' && !!this.raceControl?.racing;
+    this.updateSessionTelemetry();
     t.overtakeInUse = t.overtakeRace && (this.overtakeInUse || this.overtakeAutoNow);
     t.overtakeAuto = t.overtakeRace && this.overtakeAutoNow;
     t.boostRemainingS = this.boostRemainingS;
-    t.overtakingRules = this.profile.hasDrs ? this.rules : undefined;
     t.overtakeAvailable = this.profile.hasErs && this.overtakeAvailable && !(this.rules === 'straight-mode-2026' && this.lowGrip);
-    t.lowGrip = rules2026 ? this.rules === 'straight-mode-2026' && this.lowGrip : undefined;
     t.turboBoostBar = this.profile.turbo ? Math.round(v.turboBoostBar * 100) / 100 : 1;
     t.fuelKg = Math.round(this.fuelKg * 100) / 100;
 
@@ -6080,14 +6078,6 @@ export class F12026CarSim implements SimulatorCar {
     }
     t.guideGrip = Number.isFinite(guideGrip) ? guideGrip / 4 : 1;
     t.guideMassKg = v.totalMassKg;
-    const frontOpt = v.tyreOptimum(0);
-    const rearOpt = v.tyreOptimum(1);
-    const optPsi = (t.tireOptimalPsi ??= [frontOpt.psi, frontOpt.psi, rearOpt.psi, rearOpt.psi]);
-    optPsi[0] = frontOpt.psi;
-    optPsi[1] = frontOpt.psi;
-    optPsi[2] = rearOpt.psi;
-    optPsi[3] = rearOpt.psi;
-    t.tireOptimalTempC = frontOpt.tempC;
     t.aeroWakeDownforceMult = Math.round(v.aeroWake.totalDownforceMultiplier * 1000) / 1000;
     // The tow's as this car feels it (its `towDragMult`), the damage aside
     t.aeroWakeDragMult = Math.round(v.towDragMultiplier * 1000) / 1000;
@@ -6148,7 +6138,29 @@ export class F12026CarSim implements SimulatorCar {
     c.wallContact = vt.wallContact;
     c.wallContactS = this.wallContactS;
     c.wallHardHits = this.wallHardHits;
+  }
+
+  /**
+   * What the session reads of this car that is none of its physics: the tuner's dials (the drawn car's read them
+   * through), the overtaking rules it runs by, whether race control has them on, low grip and the fitted compound's
+   * working window. The car's own step writes them; where it follows another sim's pose instead, whoever has it follow
+   * asks for them (v4-session-car.ts)
+   */
+  public updateSessionTelemetry(): void {
+    const t = this.telemetry;
+    const rules2026 = this.config.ers.regulations === 'f1-2026' && this.profile.hasErs;
     t.liveTuner = this.getLiveTunerState();
+    t.overtakeRace = rules2026 && this.rules === 'straight-mode-2026' && !!this.raceControl?.racing;
+    t.overtakingRules = this.profile.hasDrs ? this.rules : undefined;
+    t.lowGrip = rules2026 ? this.rules === 'straight-mode-2026' && this.lowGrip : undefined;
+    const frontOpt = this.vehicle.tyreOptimum(0);
+    const rearOpt = this.vehicle.tyreOptimum(1);
+    const optPsi = (t.tireOptimalPsi ??= [frontOpt.psi, frontOpt.psi, rearOpt.psi, rearOpt.psi]);
+    optPsi[0] = frontOpt.psi;
+    optPsi[1] = frontOpt.psi;
+    optPsi[2] = rearOpt.psi;
+    optPsi[3] = rearOpt.psi;
+    t.tireOptimalTempC = frontOpt.tempC;
   }
 
   private createTelemetry(): CarTelemetry {

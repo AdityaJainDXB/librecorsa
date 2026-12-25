@@ -251,6 +251,10 @@ export interface SimulatorCar {
 
   /** Advance by a render frame */
   step(dtSeconds: number, inputs: Partial<ControlInputs>): unknown;
+  /** The frame instead, for a car another sim drives (V4): the car is put where that sim's pose has it, nothing integrated */
+  followExternalPose?(p: import('./f12026-car/VehiclePhysics').FollowedPose, dtS: number): void;
+  /** The fields a session reads that are none of the physics, for a car that follows rather than steps */
+  updateSessionTelemetry?(): void;
   /**
    * `fieldSize`: a race's rolling start, every car of the field at one speed (`rollingStartSpeedMs`). `raceStart`: a
    * race's grid, after its formation lap (warm tyres and brakes), not a car out of the garage, and the race's own lap

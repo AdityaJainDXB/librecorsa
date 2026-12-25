@@ -1081,6 +1081,12 @@ export class V4PlaySession {
     return this.ready && !this.poseHidden && this.poseBarrier === null;
   }
 
+  /** The pose the page's own car follows (v4-session-car.ts): car 0's as last placed, null until that is in the frames */
+  get followPose(): CarPoseSlot | null {
+    const p = this.carPoseLive ? this.drive.coordinator?.bridge.poses[0] : undefined;
+    return p?.valid ? p : null;
+  }
+
   /**
    * Car 0's world velocity (m/s) as the sim last published it, into `vel`: false (nothing written) while V4 does not
    * drive the drawn car or the pose carries no finite velocity. For the camera, alongside `drawnPose()`

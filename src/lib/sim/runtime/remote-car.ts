@@ -143,6 +143,9 @@ const MEMBERS: Record<keyof SimulatorCar, MemberKind> = {
   leavePitLane: "localCall",
   endPitDrive: "localCall",
 
+  // The page's car follows V4's where V4 drives it (v4-session-car.ts): the worker steps none then
+  followExternalPose: "localCall",
+  updateSessionTelemetry: "localCall",
   getTyreSetup: "localCall",
   getChassisSetup: "localCall",
   getLiveTunerState: "localCall",

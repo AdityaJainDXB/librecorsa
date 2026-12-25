@@ -132,6 +132,7 @@ import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
 import { AiOpponentField, raceDriversFor, remoteContactBox, remoteContactMass, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { F12026CarSim } from "@/lib/sim/f12026-car/F12026CarSim";
 import { V4AiField } from "@/lib/sim/v4-ai-field";
+import { advanceSessionCar } from "@/lib/v4-session-car";
 import { settleV4GridAhead } from "@/lib/sim/v4-grid-ahead";
 import { followPlacements, V4FieldCar, V4FieldPlayerCar } from "@/lib/sim/v4-field-car";
 import { aiTrackJson, V4FieldLink } from "@/lib/v4-field-link";
@@ -2554,6 +2555,8 @@ export class DriveSession {
      * and its place on the lap (`v4OnLap`) are last frame's as drawn
      */
     const v4Reads = (): boolean => v4DrewCar && v4CarTel !== null;
+    /** V4's car 0 as the session's own car follows it (v4-session-car.ts) */
+    const v4FollowPose = () => v4Play?.followPose ?? null;
     /** The page's HUD: V4's, but not the last race's while a grid waits for its cars */
     const v4HudWait = new V4HudWait<SabHudRuntime>((hud) => host.onV4SabHud?.(hud));
     /** The barrier time the track-limit judge read last was V4's (a hand-over gives it none for a frame: no false touch) */
@@ -10384,7 +10387,8 @@ export class DriveSession {
         }
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
-        if (raceInWorker || carStepped) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
+        // In an AI race, which V4 runs, the session's own car follows V4's and is never integrated (v4-session-car.ts)
+        if (raceInWorker || carStepped) advanceSessionCar(physics, aiField instanceof V4AiField ? v4FollowPose : null, carDtS, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
