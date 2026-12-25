@@ -44,7 +44,7 @@ export const KTX2_MODELS: readonly Ktx2Model[] = [
   { model: "/tracks/las_vegas/las_vegas.glb", build: "84e1f919" },
   { model: "/tracks/le_mans_82/le_mans_82.glb", build: "6b85979b" },
   { model: "/tracks/monaco/monaco.glb", build: "60cb8a7b" },
-  { model: "/tracks/nordschleife/nordschleife.glb", build: "bc1e7b26" },
+  { model: "/tracks/nordschleife/nordschleife.glb", build: "de123a9c" },
   { model: "/tracks/norisring/norisring.glb", build: "243ef1c7" },
   { model: "/tracks/oschersleben/oschersleben.glb", build: "eadf95c6" },
   { model: "/tracks/rwanda_official/rwanda_official.glb", build: "de092d00" },
