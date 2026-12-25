@@ -84,7 +84,7 @@ export interface V4VisualBase {
   maxSteerAngleRad: number;
   /** The wheels the engine drives (sim order: 0/1 the front pair, 2/3 the rear); the rear pair when not given */
   drivenWheels?: readonly [number, number];
-  /** The car's mass without fuel (kg), from its config: with V4's fuel, the mass the braking guide allows for */
+  /** The car's mass without fuel as V4 runs it (kg): with V4's fuel, the mass the g's and the braking guide allow for */
   dryMassKg?: number;
 }
 

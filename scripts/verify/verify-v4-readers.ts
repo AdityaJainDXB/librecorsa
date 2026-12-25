@@ -94,7 +94,8 @@ console.log("3. the page");
 {
   const page = readFileSync("src/lib/drive-session.ts", "utf8");
   const adapter = readFileSync("src/lib/v4-session-adapter.ts", "utf8");
-  check("the adapter gives the bridge the car's dry mass", adapter.includes("vb.dryMassKg = config?.chassis.totalMassKg;"));
+  // (which mass that is, every car: verify-v4-car-mass)
+  check("the adapter gives the bridge the car's dry mass", adapter.includes("vb.dryMassKg = this.spawnedMassKg ?? config?.chassis.totalMassKg;"));
   check("the braking guide's mass is the driven car's", page.includes("{ grip: guideGrip, massKg: drivenTel().guideMassKg }"));
   check("on autopilot the target corner speed is worked out where V4's car is", page.includes("if (!t.aiAutopilot || v4Reads()) t.targetCornerSpeedKmh ="));
   check("the heading against the road is V4's car's", page.includes("v4CarTel.headingErrorRad = headingErrorRad(v4Quat, here.tangent, here.binormal);"));
