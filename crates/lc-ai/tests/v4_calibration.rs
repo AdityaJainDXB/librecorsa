@@ -92,7 +92,7 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     let cars = [
         ("ferrari-488-gte", 1.25, 0.95, None),
         ("porsche-911-rsr", 1.13, 0.90, None),
-        ("aston-vantage-gte", 1.15, 0.92, Some(5700.0)),
+        ("aston-vantage-gte", 1.107, 0.92, None),
         ("bmw-m6-gt3", 1.15, 1.00, Some(4600.0)),
     ];
     for (id, ky, kx, nm) in cars {

@@ -60,7 +60,7 @@
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
 //! | ferrari-488-gte | ×1.25 | ×0.95 | config's | 3800 |
 //! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
-//! | aston-vantage-gte | ×1.15 | ×0.92 | 5700 | 3750 |
+//! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
 //! | bmw-m6-gt3 | ×1.15 | ×1.00 | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
@@ -949,9 +949,10 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // 11 Sept 2020,
         // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf)
         "porsche-911-rsr" => (1.13, 0.90),
-        // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight: about 0.7 % under
-        // them on the mean, cornering 7–11 % and full stops 8–9 % over the AMG
-        "aston-vantage-gte" => (1.15, 0.92),
+        // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight and on its data's
+        // brakes: about 0.8 % under them on the mean, within 0.1 % of the 911 RSR, whose data has the same tyre and whose class
+        // was balanced to one pace. At ×1.15 it was 1 % quicker than the RSR
+        "aston-vantage-gte" => (1.107, 0.92),
         // A limit lap against the real GTP qualifying poles (IMSA 2023/24, dry; Sebring, Watkins Glen, Road America: VIR
         // has none), with its V4 drag ([`drag_scale`]): 5 % less across puts it about 1.0 % under them on the mean (1.4 /
         // 1.4 / 0.3 %), from 1.8 % at ×0.97. Daytona's infield (IMSA's S1) then runs within 1.2 % of the AMG's ratio to
@@ -1045,8 +1046,9 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
         //    stops it from 200 to 60 km/h in 82 m, not 107
         //  - ferrari-488-gte, 3800 Nm: with 4940 a full pedal locked a wheel from 200 km/h down, the rears first at 100; now
         //    none, by a little at 100 km/h. 200 to 60 km/h in 83 m, not 108
-        // The Vantage at its real weight: full stops from 280, 200 and 120 km/h 8–9 % shorter than the AMG's
-        "aston-vantage-gte" => Some(5700.0),
+        //  - aston-vantage-gte, 3750 Nm: with 5700 it locked its fronts from 66 to 76 % of the pedal at every speed; now at a
+        //    full pedal at 100 km/h only. 200 to 60 km/h in 83 m, not 127. It keeps its config's 66 % front share, 6 points
+        //    over its data's [derived]: on 60 and on 63 % it spins when it brakes into a corner
         // The AMG's torque for its mass, over the M6's mass and tyre radius: the config's 4046 Nm stopped it 0.2 g short of
         // the AMG at 250 km/h, where both stop on torque rather than grip
         "bmw-m6-gt3" => Some(4600.0),

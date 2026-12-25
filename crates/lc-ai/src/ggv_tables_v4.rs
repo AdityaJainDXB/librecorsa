@@ -61,8 +61,8 @@ pub const GGV4_AMG_GT3: GgvTable = GgvTable {
 /// `aston-vantage-gte` on V4, on the GT3 medium.
 pub const GGV4_ASTON_VANTAGE_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.728, 1.843, 1.948, 2.083, 2.244, 2.446, 2.636, 2.747],
-    brake_g: &[1.62, 1.722, 1.813, 1.919, 2.065, 2.236, 2.312, 2.401],
+    lat_g: &[1.691, 1.78, 1.88, 2.009, 2.165, 2.358, 2.542, 2.649],
+    brake_g: &[1.521, 1.61, 1.682, 1.722, 1.769, 1.815, 1.868, 1.94],
     accel_g: &[0.715, 0.611, 0.441, 0.381, 0.263, 0.162, 0.05, -0.025],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 15.5,
@@ -452,7 +452,7 @@ pub fn ggv_table_v4_key(model_id: &str) -> Option<&'static str> {
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
     ("amg-gt3", "13cb53463ee8a21d"),
-    ("aston-vantage-gte", "f01b8938a131e4a3"),
+    ("aston-vantage-gte", "1184b1c84220aab7"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
     ("bmw-m6-gt3", "3c73ddb2d4b7f752"),
