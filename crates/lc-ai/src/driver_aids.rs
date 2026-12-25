@@ -32,7 +32,8 @@
 //! the slider's 0.5 (V3 keeps 0.5). The web's form carries the assist already resolved, so its default is the page's.
 //!
 //! `abs_levels` is the car's own ABS table, which only the autopilot reads: it is checked and kept, and the driver's ABS
-//! stays on the one scale, as in the TS.
+//! stays on the one scale, as in the TS. `tc_levels` is built on V3's tyre: V4's TC takes its share of its own tyre's
+//! live peak at every level instead, and reads the table only for how soon its wet cut is full.
 
 #![allow(
     clippy::neg_cmp_op_on_partial_ord,
@@ -468,7 +469,7 @@ impl Default for AidControl {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Electronics {
     /// The driver's twelve TC1 slip targets, most intrusive first; `None`: built from the car's own dry peak drive slip
-    /// (`tcLevelsForPeak`).
+    /// (`tcLevelsForPeak`). V3's aim; V4 aims by its own tyre's live peak.
     pub tc_levels: Option<[f64; 12]>,
     /// TC 1 as a share of the peak (`tc1PeakShare`; `None`: 2).
     pub tc1_peak_share: Option<f64>,
@@ -1683,8 +1684,12 @@ impl DriverAids {
         }
         let [dl, dr] = v.driven_wheels;
         let peak = 0.5 * (v.wheels[dl].nominal_peak_drive_slip + v.wheels[dr].nominal_peak_drive_slip);
-        let share = if level == 1 { self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]) } else { TC_LEVEL_PEAK_SHARE[level - 1] };
-        js::round(share * peak * 1000.0) / 1000.0
+        js::round(self.tc_share(level) * peak * 1000.0) / 1000.0
+    }
+
+    /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip.
+    fn tc_share(&self, level: usize) -> f64 {
+        if level == 1 { self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]) } else { TC_LEVEL_PEAK_SHARE[level - 1] }
     }
 
     /// `electronicAids` at the driver's dials: the throttle, the ignition cut and the four brake pressure shares.
@@ -1725,12 +1730,16 @@ impl DriverAids {
             let sa_driven = js::max(w[dl].slip_angle_rad.abs(), w[dr].slip_angle_rad.abs()) / peak_out.peak_slip_angle_rad;
             let slide = if v.water_mm > 0.0 { Some(ctl.tc_wet_slide) } else { elec.tc_dry_rear_slide };
             let (mut slide_gain, mut slide_from) = slide.map_or((0.0, 0.0), |s| (s[0], s[1]));
+            // V4: how much of what the corner uses comes off the target: all of it, unless the slip-angle dial is turned
+            // down (all from level 6)
+            let mut corner_share = 1.0;
             if cfg.tc_slip_angle_dial {
                 let lvl = dial(cfg.tc_slip_angle_level.unwrap_or(tc_lv), 0.0);
                 let own = slide.unwrap_or(ctl.tc_wet_slide);
                 let n = (lvl - 1.0) / 11.0;
                 slide_gain = if lvl > 0.0 { own[0] * (0.45 + 1.1 * n) } else { 0.0 };
                 slide_from = own[1] * (1.45 - 0.9 * n);
+                corner_share = if lvl > 0.0 { js::min(1.0, 0.45 + 1.1 * n) } else { 0.0 };
             }
             // The driver's dial: the slide term and the steering's tightening fade in by TC 3
             let light_tc = js::min(1.0, (tc_lv - 1.0) / (TC_SLIDE_FULL_FROM_LEVEL - 1.0));
@@ -1746,20 +1755,25 @@ impl DriverAids {
             let mut stage_a_slip = ctl.tc_stage_a_slip;
             let mut release_share = ctl.tc_release_share;
             let non_factory = !cfg.factory_tc && !elec.tc_style_road;
-            if non_factory && light_tc > 0.0 {
-                tc_eff_target *= 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE);
-            }
-            // On a wet road the level is its share of the live peak, less what the slip angle takes
+            let nf = if non_factory && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
+            tc_eff_target *= nf;
+            let v4 = v.model == PhysicsModel::V4;
             let driver_wet = js::clamp(v.wetness, 0.0, 1.0);
-            if driver_wet > 0.0 {
+            if v4 || driver_wet > 0.0 {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let li = tc_lv as usize;
-                let share = if li == 1 { elec.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]) } else { TC_LEVEL_PEAK_SHARE[li - 1] };
+                let share = self.tc_share(tc_lv as usize);
                 let live = peak_out.peak_drive_slip;
                 let low_grip = low_grip_slip_scale(js::min(w[dl].grip_state, w[dr].grip_state));
                 let lateral = js::min(1.0, js::max(0.0, sa_driven));
+                // V4: on a dry road too the level is its share of the live peak, less what the corner uses of the tyre,
+                // or the car's own tightening where that asks for less. `tc_levels` is built on V3's peak, up to 1.6
+                // times V4's
+                if v4 {
+                    let left = tc_combined_share(share, corner_share * lateral);
+                    tc_eff_target = share * nf * live * low_grip * js::min(lat_steer, left * steer_factor);
+                }
+                // On a wet road the level is its share of the live peak, less what the slip angle takes
                 let combined = 1.0 - light_tc * (1.0 - tc_combined_share(share, lateral));
-                let nf = if non_factory && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
                 let wet_target = share * nf * live * low_grip * combined * lat_steer;
                 tc_eff_target += (wet_target - tc_eff_target) * driver_wet;
                 stage_a_slip *= 1.0 - driver_wet * (1.0 - js::min(1.0, (live * share) / tc_base_target));
