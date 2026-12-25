@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -900,6 +900,21 @@ fn the_911_rsr_carries_more_downforce_at_its_datas_balance_and_drag_on_v4_only()
         assert_eq!((&w.lut_aoa_cd, w.position_z, w.area, w.angle_deg), (&o.lut_aoa_cd, o.position_z, o.area, o.angle_deg), "{:?}", w.name);
     }
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "V3 keeps the config the TS sim has");
+}
+
+#[test]
+fn the_911_rsr_opens_its_throttle_with_the_pedal_on_v4_only() {
+    let id = "porsche-911-rsr";
+    let straight = vec![[0.0, 0.0], [1.0, 1.0]];
+    assert_eq!(throttle_map(id), Some(straight.clone()));
+    for other in ["ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "amg-gt3", "lc-gt3", "lc26", "unlisted"] {
+        assert_eq!(throttle_map(other), None, "{other}");
+    }
+    let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0.engine;
+    let rsr = spawned_config(SimWorld::on_flat_ground(), id).0.engine;
+    assert_eq!((&rsr.throttle_response_curve, &rsr.power_curve), (&straight, &plain.power_curve));
+    assert_eq!(AppliedCalibration::of(Some(id), lc_sim::PhysicsModel::V4).to_json()["throttleMap"], lc_sim::serde_json::json!(straight));
+    assert!(AppliedCalibration::of(Some("amg-gt3"), lc_sim::PhysicsModel::V4).to_json().get("throttleMap").is_none());
 }
 
 /// The fleet that races on V4 (the kart does not).

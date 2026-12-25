@@ -729,6 +729,8 @@ pub struct AppliedCalibration {
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
+    /// `engine.throttleResponseCurve` ([`throttle_map`]).
+    pub throttle_map: Option<LutPoints>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
     pub disc_geometry: Option<BrakeDiscGeometry>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
@@ -784,6 +786,7 @@ impl AppliedCalibration {
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
                 upshift_rpm: upshift_rpm(id),
+                throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
@@ -814,6 +817,7 @@ impl AppliedCalibration {
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
             || self.upshift_rpm.is_some()
+            || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
     }
 
@@ -823,7 +827,8 @@ impl AppliedCalibration {
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
     /// rear], tyreConstruction, upshiftRpm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
-    /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one. `tsParity` is true for a
+    /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one and
+    /// `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -879,6 +884,9 @@ impl AppliedCalibration {
         });
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
+        }
+        if let Some(m) = &self.throttle_map {
+            json["throttleMap"] = lc_sim::serde_json::json!(m);
         }
         json
     }
@@ -1682,6 +1690,19 @@ pub fn upshift_rpm(car_id: &str) -> Option<f64> {
     }
 }
 
+/// Car `car_id`'s throttle over its pedal on V4 (`engine.throttleResponseCurve`), in place of its config's, which the TS
+/// model reads.
+#[must_use]
+pub fn throttle_map(car_id: &str) -> Option<LutPoints> {
+    match physics_model(car_id) {
+        // Straight [no figure of the real car's found]. Its config's, point for point its source data's, opens 20 % of the
+        // throttle at 40 % of the pedal and 60 % at 60 %, so 40 points of throttle come in 20 of pedal. The data gives no
+        // source for it, and its author's 488 GTE and Vantage GTE, the car's rivals, have it straight
+        "porsche-911-rsr" => Some(vec![[0.0, 0.0], [1.0, 1.0]]),
+        _ => None,
+    }
+}
+
 /// Car `car_id`'s `powerCurve` is its engine's crank torque entered where the data means the torque after the
 /// driveline (as Assetto Corsa's `power.lut` does, which the ports follow): V4 takes the driveline's loss off it once
 /// more (× the config's `gearbox.efficiency`), so the crank makes the published torque and the wheels that less the
@@ -2083,7 +2104,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]) and the upshift ([`upshift_rpm`]). A car not listed is left as it is.
+/// ([`power_scale`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
+/// is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2138,6 +2160,9 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;
+    }
+    if let Some(map) = throttle_map(car_id) {
+        config.engine.throttle_response_curve = map;
     }
     if let Some(g) = disc_geometry(car_id) {
         config.brakes.disc_geometry = Some(g);
