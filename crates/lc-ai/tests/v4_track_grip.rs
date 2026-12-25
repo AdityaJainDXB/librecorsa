@@ -125,3 +125,62 @@ fn rubber_goes_down_under_the_wheels_of_a_car_that_rolls() {
     assert!(rolls[3] > rolls[2] && rolls[2] > 0.0 && rolls[0].abs() < 1e-9 && rolls[1].abs() < 1e-9, "{rolls:?}");
     assert!(stands.iter().all(|&l| l.abs() < 1e-9), "a car standing on the grid lays none: {stands:?}");
 }
+
+/// An AMG GT3 with its own driver on `w`'s road at `speed_ms`.
+fn driven(w: &mut SimWorld, speed_ms: f64) {
+    let track = w.ai_track().unwrap().clone();
+    let (x, y, z) = track.world_pos(100.0, 0.0);
+    w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(100.0), speed_ms).unwrap();
+    w.enable_ai_driver_on_line(0, 0, "{}").unwrap();
+}
+
+#[test]
+fn a_driver_takes_a_corner_at_the_speed_its_road_allows() {
+    // Round and round a 90 m corner, on a road of the rubber its plan was measured on, a green one and one held at full
+    // grip: the speed goes with the square root of the grip, near enough (its downforce adds a little)
+    let speed = |preset: &str, held: bool| {
+        let mut w = world(90.0);
+        w.set_track_surface_json(&format!(r#"{{"preset":"{preset}","timeScale":0}}"#)).unwrap();
+        w.reset_track_evolution().unwrap();
+        w.hold_full_grip(held);
+        driven(&mut w, 25.0);
+        let mut sum = 0.0;
+        for step in 0..5000 {
+            w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+            if step >= 3000 {
+                sum += w.cars()[0].vehicle.speed_ms() / 2000.0;
+            }
+        }
+        let car = &w.cars()[0];
+        assert!(car.road.lateral_m.abs() < 5.0, "on the road: {}", car.road.lateral_m);
+        (sum, car.driver.as_ref().unwrap().road_grip)
+    };
+    let (natural, green, full) = (speed("natural", false), speed("green", false), speed("natural", true));
+    println!("90 m corner, m/s and road grip: natural {natural:.3?}, green {green:.3?}, full grip {full:.3?}");
+    assert!((natural.1 - 1.0).abs() < 1e-3 && green.1 < 0.97 && full.1 > 1.01);
+    assert!(green.0 < 0.985 * natural.0 && green.0 > 0.95 * natural.0, "a green road is slower");
+    assert!(full.0 > 1.003 * natural.0 && full.0 < 1.03 * natural.0, "a rubbered one faster");
+}
+
+#[test]
+fn a_driver_reads_the_marbles_before_it_is_on_them() {
+    let mut w = world(600.0);
+    let e = w.track_evolution_mut().unwrap();
+    e.time_scale = 0.0;
+    // All over the road from 160 m on, the car 60 m short of them at 60 m/s: too fast to stop before they start
+    let from = (160.0 / e.track_length_m() * f64::from(u32::try_from(TRACK_EVOLUTION_SECTORS).unwrap())).ceil();
+    for (i, m) in e.lane_marbles.iter_mut().enumerate() {
+        if f64::from(u32::try_from(i / TRACK_EVOLUTION_LANES).unwrap()) >= from {
+            *m = 1.0;
+        }
+    }
+    driven(&mut w, 60.0);
+    for _ in 0..5 {
+        w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+    }
+    let car = &w.cars()[0];
+    let ahead = car.driver.as_ref().unwrap().road_grip;
+    println!("marbles 60 m ahead: the road's grip {ahead:.3}, under the wheels {:.3?}", car.vehicle.wheel_evo_grip);
+    assert!(car.vehicle.wheel_evo_grip.iter().all(|g| (g - 1.0).abs() < 1e-6), "none under it yet");
+    assert!(ahead < 0.97, "{ahead}");
+}

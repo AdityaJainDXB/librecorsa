@@ -468,6 +468,9 @@ impl CarSlot {
                 let no_film = if water.iter().any(|&mm| mm > 0.0) { 0.0 } else { self.vehicle.wetness };
                 e.sample_wheels_into(&on.s, &on.lat, r.racing_line_lat_m, &water, no_film, severity, &mut self.evolution);
                 self.wheels_at = on;
+                if let (Some(d), Some(a)) = (self.driver.as_mut(), ai) {
+                    d.read_road(a.track, e, &self.vehicle, r.s_m, severity);
+                }
             }
             self.vehicle.set_track_evolution_sample(Some(&self.evolution));
         }
