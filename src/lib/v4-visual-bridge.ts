@@ -35,6 +35,7 @@ import { DRIVE_IN, DRIVE_OUT, type V4Driveline } from "./v4-driveline";
 import { TURBO_IN, type V4Turbo } from "./v4-turbo";
 import { AERO_MODE, AERO_QUEUE_FLAG, HUD_FLAG, HUD_OVERTAKE_STATE, HUD_TRACK_LIMIT_FLAG } from "./sim/transport/abi";
 import { filterChassisG } from "./sim/chassis-g";
+import { judgeAeroNotices } from "./sim/overtaking-rules";
 import { lockShareOf } from "./sim/tyre-slide-fx";
 
 /** The rigs' tyre order (FR, FL, RR, RL) as the sim's wheels (FL, FR, RL, RR): F12026CarSim's `VF_ORDER` */
@@ -75,6 +76,8 @@ interface XYZW extends XYZ {
 
 /** The TS car the bridge takes the corners' mounting points, tyre radii and the rest of the telemetry from */
 export interface V4VisualBase {
+  /** The page times the laps with its own clock (v4-lap-clock.ts): the sim's sector times are not the lap's */
+  pageLapClock?: boolean;
   telemetry: CarTelemetry;
   tyreVisuals?: readonly TyreVisualState[];
   /** Road-wheel angle at full lock (rad) */
@@ -373,12 +376,13 @@ export class V4VisualBridge {
   private noticeFrom = NaN;
 
   /**
-   * The drawn car is at lap fraction `progress`: its flap and Overtake notices are judged there, by the driven car's
-   * own points and race control (`noticesFor`), at V4's sim time
+   * The drawn car is at lap fraction `progress`: its flap and Overtake notices are judged there, with the driven car's
+   * points (`aeroNoticePoints`) and race control, at V4's sim time
    */
-  noticeAt(progress: number, car: Pick<SimulatorCar, "noticesFor">): void {
+  noticeAt(progress: number, car: Pick<SimulatorCar, "aeroNoticePoints" | "raceControl">): void {
     this.channels.notices ??= { drsDetection: null, straightModeAhead: null, overtakeDetection: null };
-    car.noticesFor?.(this.noticeFrom, progress, this.simTimeMs, this.channels.notices);
+    const points = car.aeroNoticePoints?.();
+    if (points) judgeAeroNotices(points, this.noticeFrom, progress, this.simTimeMs, car.raceControl, this.channels.notices);
     this.noticeFrom = progress;
   }
 
@@ -611,7 +615,8 @@ export class V4VisualBridge {
     this.surfaces(t, pose, raw ?? null);
     this.hudFields(t, base, hud ?? null, raw ?? null);
     this.fxWheels(pose, quat, hud ?? null);
-    if (hud) this.hudLapAndTyres(t, hud, raw ?? null);
+    // (the sim's own sector times only where the page has no lap clock: beside the page's lap time they do not add up)
+    if (hud) this.hudLapAndTyres(t, hud, base.pageLapClock ? null : raw ?? null);
     this.wallTime(t, raw ?? null);
     if (raw) this.simTimeMs = raw.simTimeS * 1000;
     this.overtakeLamp(t, base.telemetry, raw ?? null);

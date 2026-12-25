@@ -6,6 +6,8 @@
  *     the one the session's car is in
  *  2. The flap and Overtake notices the HUD shows (`f12026.drsDetection`, `straightModeAhead`, `overtakeDetection`): told
  *     as V4's car passes each point, never as the session's car does
+ *  3. An online race closes the aids as an AI race does: a neutralised race under open-wheel rules, and DRS through a
+ *     wet track and the two laps after it
  *
  * (skipped without RISE Motordrome's data)
  *
@@ -18,13 +20,17 @@ import { SabHudRuntime } from "../../src/components/hud/sab-hud-source";
 import { createVehicleSim } from "../../src/lib/cars/vehicle-models";
 import { aiDriversFor } from "../../src/lib/sim/ai-opponents";
 import type { F12026CarSim } from "../../src/lib/sim/f12026-car/F12026CarSim";
+import { roomLocksAidsInYellow } from "../../src/lib/sim/race-rules";
+import { MultiplayerRace } from "../../src/lib/sim/race-session";
+import { judgeAeroNotices } from "../../src/lib/sim/overtaking-rules";
 import { TrackEnvironment } from "../../src/lib/sim/track-environment";
 import { HudFrame, HudFrameView } from "../../src/lib/sim/transport/abi";
 import { V4AiField, type V4FieldLinkLike } from "../../src/lib/sim/v4-ai-field";
 import { V4FieldCar, V4FieldPlayerCar, type V4FieldPort } from "../../src/lib/sim/v4-field-car";
 import { DEFAULT_TRACK_FILE, DEFAULT_TRACK_ID, getActiveTrackData, setActiveTrack, type RawTrackJson } from "../../src/lib/track-data";
+import type { RaceStartInfo } from "../../src/lib/net/wire";
 import type { AeroNotices } from "@/types/f1";
-import { newV4SessionState } from "../../src/lib/v4-session-inputs";
+import { newV4SessionState, raceControlJson } from "../../src/lib/v4-session-inputs";
 import { V4VisualBridge, type V4PoseLike, type V4VisualBase } from "../../src/lib/v4-visual-bridge";
 
 let failures = 0;
@@ -111,6 +117,11 @@ function lockoutChecks(): void {
   };
   check("1. V4's car in the yellow, the session's car clear: V4 is told the aids are locked", told(yellowAt - 30, clearOf));
   check("1. V4's car clear, the session's car in the yellow: V4 is told they are free", !told(clearOf, yellowAt - 30));
+  told(clearOf, clearOf);
+  check("1. in a race V4 is told the field's verdict for a detection point", session.detectionOk === field.detectionEarnedFor(own), String(session.detectionOk));
+  own.raceControl = null;
+  own.v4SessionState(session);
+  check("1. outside one, none, sent as null so V4 drops the last", session.detectionOk === null && raceControlJson(session) === JSON.stringify({ aidsLocked: false, autoOvertake: true, detectionOk: null }), raceControlJson(session));
 }
 
 // ---- 2. the notices
@@ -153,7 +164,7 @@ function underV4(vehicle: "lc26" | "lc25", track: ReturnType<typeof getActiveTra
     const found: number[] = [];
     for (let i = 1; i <= 2000; i++) {
       out[key] = null;
-      own.noticesFor((i - 1) / 2000, (i % 2000) / 2000, i, out);
+      judgeAeroNotices(own.aeroNoticePoints(), (i - 1) / 2000, (i % 2000) / 2000, i, own.raceControl, out);
       if (out[key]) found.push(i / 2000);
     }
     return found;
@@ -193,6 +204,39 @@ function noticeChecks(): void {
   check("2. V4's car over a DRS detection point: race control's verdict for it", drs?.kind === "detection" && drs.eligible === false && drs.zone !== "shadow", JSON.stringify(drs));
 }
 
+// ---- 3. an online race: the same rules
+
+function onlineChecks(): void {
+  const L = 4000;
+  const start: RaceStartInfo = {
+    id: "rules", lightsStartHostMs: 10_000, holdMs: 1000, laps: 6, collisions: "protected", carClass: "f1",
+    trackId: "flat", grid: ["me", "p1"], startType: "standing", manualStart: false,
+  };
+  const roster = [
+    { peerId: "me", name: "Me", code: "MEE", color: "#00ff00" },
+    { peerId: "p1", name: "Other", code: "OTH", color: "#ff0000" },
+  ];
+  const mp = new MultiplayerRace(start, L, "me", roster[0], roster);
+  const endurance = new MultiplayerRace({ ...start, rules: { preset: "endurance_sprint", trackLimits: "auto" } }, L, "me", roster[0], roster);
+  mp.frame(20_000);
+  endurance.frame(20_000);
+  const locked = (rules: "drs-rear" | "straight-mode-2026") => mp.aidsLockedFor(rules);
+  check("3. green: the aids are free", mp.raceRulesActive && !locked("straight-mode-2026") && !locked("drs-rear"));
+  mp.setRaceFlag({ id: "rules", kind: "vsc", n: 1, atS: 0 });
+  endurance.setRaceFlag({ id: "rules", kind: "vsc", n: 1, atS: 0 });
+  check("3. a virtual safety car closes them under open-wheel rules, not under others", locked("straight-mode-2026") && !endurance.aidsLockedFor("straight-mode-2026"));
+  mp.setRaceFlag(null);
+  check("3. the flag gone: free", !locked("straight-mode-2026"));
+  mp.aidsTick("drs-rear", false);
+  check("3. a wet track: DRS locked and not earned; Straight Mode not this rule's", locked("drs-rear") && !mp.detectionEarnedFor({ overtakingRules: "drs-rear" }) && !locked("straight-mode-2026"));
+  mp.aidsTick("drs-rear", true);
+  check("3. drying: still locked until the leader has done two more laps", locked("drs-rear"));
+  mp.lapClock.distM = 2 * L + 10;
+  mp.aidsTick("drs-rear", true);
+  check("3. ... then free again", !locked("drs-rear"));
+  check("3. a room's rules lock in a yellow as an AI race's would", roomLocksAidsInYellow("f1", undefined) && roomLocksAidsInYellow("f1", "classic") && !roomLocksAidsInYellow("f1", "endurance_sprint"));
+}
+
 function main(): void {
   console.log("Race control and V4's car");
   if (!existsSync(DEFAULT_TRACK_FILE)) {
@@ -202,6 +246,7 @@ function main(): void {
   setActiveTrack(DEFAULT_TRACK_ID, JSON.parse(readFileSync(DEFAULT_TRACK_FILE, "utf8")) as RawTrackJson);
   lockoutChecks();
   noticeChecks();
+  onlineChecks();
   console.log(failures === 0 ? "All checks passed" : `${failures} check(s) failed`);
   process.exit(failures === 0 ? 0 : 1);
 }

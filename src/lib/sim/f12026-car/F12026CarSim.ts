@@ -41,7 +41,6 @@ import type {
   TrackSamplePoint,
   TyreSetup,
   WheelPressures,
-  AeroNotices,
 } from '@/types/f1';
 import { axlePressures, pressureAt, type VehicleModelId } from '@/types/f1';
 import {
@@ -58,7 +57,7 @@ import {
 } from '@/lib/track-data';
 import { SteeringAssist, type SteeringAssistCarState } from '../steering-assist';
 import { OPEN_WHEEL_KEYBOARD_STEER, type KeyboardSteerProfile } from '@/lib/input/keyboard-steer';
-import { type OvertakeLines, type OvertakingRaceControl, type OvertakingRules, OvertakeGrant, crossedForward, overtakeDetectionZone } from '../overtaking-rules';
+import { type AeroNoticePoints, type OvertakeLines, type OvertakingRaceControl, type OvertakingRules, OvertakeGrant, overtakeDetectionZone } from '../overtaking-rules';
 import { f1EnergyCircuit, inStretch } from '../f1-energy-circuits';
 import { circuitRoadProfile } from '../road-texture';
 import { inLapWindow, straightModeWindows } from '../straight-mode-zones';
@@ -2458,22 +2457,19 @@ export class F12026CarSim implements SimulatorCar {
     this.overtake.reset();
   }
 
-  /**
-   * The flap and Overtake notices for this car as another sim drives it (V4), over its step along the lap from `prev` to
-   * `progress`: this car's own points and race control, judged where that car is
-   */
-  noticesFor(prev: number, progress: number, atMs: number, out: AeroNotices): void {
-    const control = this.raceControl;
-    for (const zone of this.vehicle.flapDetections) {
-      if (!crossedForward(prev, progress, zone.detection)) continue;
-      out.drsDetection = { zone: zone.id, eligible: control?.racing ? control.earnedAtDetection(zone.id) : true, atMs };
-    }
-    // (called every drawn frame: no closure made)
-    for (const at of this.vehicle.flapNoticesAt) if (crossedForward(prev, progress, at)) out.straightModeAhead = { atMs };
-    if (this.rules !== 'straight-mode-2026' || !this.profile.hasDrs || !control?.racing) return;
-    const line = this.overtakeLines?.detection ?? overtakeDetectionZone(RWANDA_DRS_ZONES)?.detection;
-    if (line !== undefined && crossedForward(prev, progress, line)) out.overtakeDetection = { earned: control.earnedAtDetection('OVERTAKE'), atMs };
+  /** Where this car is told of its flaps and judged (`judgeAeroNotices`): filled in place, read every drawn frame */
+  aeroNoticePoints(): AeroNoticePoints {
+    const points = this.noticePoints;
+    points.zones = this.vehicle.flapDetections;
+    points.ahead = this.vehicle.flapNoticesAt;
+    points.overtakeLine =
+      this.rules === 'straight-mode-2026' && this.profile.hasDrs
+        ? (this.overtakeLines?.detection ?? overtakeDetectionZone(RWANDA_DRS_ZONES)?.detection ?? null)
+        : null;
+    return points;
   }
+
+  private readonly noticePoints: { -readonly [K in keyof AeroNoticePoints]: AeroNoticePoints[K] } = { zones: [], ahead: [], overtakeLine: null };
 
   /** 2026 Overtake Mode (the override): usable now — always in practice, in a race once earned at the detection point */
   private get overtakeAvailable(): boolean {
@@ -3175,6 +3171,8 @@ export class F12026CarSim implements SimulatorCar {
     out.inRace = this.inRace || !!this.raceControl?.racing;
     out.timeTrial = this.energyTimeTrial;
     out.aidsLocked = !!this.raceControl?.racing && !!this.raceControl.aidsLocked;
+    // (the gap and lap rules as of now, at every zone alike; only a car with flaps or Overtake is judged)
+    out.detectionOk = this.raceControl?.racing && this.overtakingRules ? this.raceControl.earnedAtDetection('') : null;
     out.autoOvertake = this.autoOvertake;
     out.putBack = this.timesPutBack;
     const w = this.lastWeather;
@@ -5062,12 +5060,16 @@ export class F12026CarSim implements SimulatorCar {
     this.resetVehicle(x, z, Math.atan2(sample.tangent.x, sample.tangent.z), speedMs, keepTyres);
   }
 
+  /** The spot the car was last put on: where it was meant to go, before it settled there (world m, rad, m/s) */
+  public placedOn: { readonly x: number; readonly z: number; readonly yawRad: number; readonly speedMs: number } | null = null;
+
   /**
    * Every placement goes through here: VehiclePhysics.reset() puts the tyres back in their blankets at the
    * compound's optimal pressure, so the driver's cold pressures are set again right after it
    */
   private resetVehicle(x: number, z: number, yawRad: number, speedMs = 0, keepTyres = false): void {
     this.invalidateTickProjection();
+    this.placedOn = { x, z, yawRad, speedMs };
     this.vehicle.reset(x, z, yawRad, speedMs, keepTyres);
     // The corner the own driver is in was only partly seen (`ownLearnObserve`)
     this.ownLearnPlaced = true;

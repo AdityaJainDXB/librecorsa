@@ -2445,8 +2445,7 @@ export class AiOpponentField implements AiRace {
       car.pitRun = null;
       car.lodTier = 1;
       car.lodDwellS = 0;
-      car.ai?.aiPhysicsLod?.(1);
-      car.sim.resetToStartGrid(!standing, car.gridSlot, standing ? undefined : this.cars.length, true);
+      this.toGridPlace(car, standing);
       if (car.ai) {
         offQualifyingTyres(car.ai);
         car.ai.aiLineBiasM = 0;
@@ -2597,6 +2596,20 @@ export class AiOpponentField implements AiRace {
   }
 
   /**
+   * The grid, and for each car what puts it on its place as {@link startRace} does, and nothing else of a race's start:
+   * for a field made only to have its cars settled there ahead (v4-grid-ahead.ts)
+   */
+  public gridPlacements(standing: boolean): (() => void)[] {
+    this.assignGrid();
+    return this.cars.map((car) => () => this.toGridPlace(car, standing));
+  }
+
+  private toGridPlace(car: FieldCar, standing: boolean): void {
+    car.ai?.aiPhysicsLod?.(1);
+    car.sim.resetToStartGrid(!standing, car.gridSlot, standing ? undefined : this.cars.length, true);
+  }
+
+  /**
    * Grid slots for the race: the AI cars by pace, or by a qualifying session's worth of scatter (each driver's pace
    * with a lap's spread of luck), and the player's slot among them
    */
@@ -2671,7 +2684,7 @@ export class AiOpponentField implements AiRace {
     this.callWeatherStops();
     this.updateYellows(dt);
     if (!this.room) this.updateVsc(dt);
-    if (!this.room) this.updateWetDrs();
+    this.updateWetDrs();
     this.updateSlowCars(dt);
     this.sessionCalm.update(dt);
     // Every car asks about every other whether it is a hazard: in the planning pass, where no car moves, the answer is
@@ -5030,6 +5043,8 @@ export class AiOpponentField implements AiRace {
   private readonly vsc = new VscController();
   /** External VSC state synced from a private room race (`RoomAiDrivers`) */
   private roomVscActive = false;
+  /** A private room's race is neutralised (a full-course yellow or a red flag): the overtaking aids are closed */
+  public roomNeutralised = false;
 
   public get vscActive(): boolean {
     return this.vsc.active || this.roomVscActive;
@@ -5235,7 +5250,7 @@ export class AiOpponentField implements AiRace {
     if (this.rollingFormation) return true;
     if (sim.overtakingRules === 'drs-rear' && this.phase === 'racing' && this.wetDrsLockout.locked) return true;
     if (!this.lockAidsInYellow || this.phase !== 'racing') return false;
-    if (this.vscActive) return true;
+    if (this.vscActive || this.roomNeutralised) return true;
     if (this.yellowS.length === 0) return false;
     const run = this.fieldSimOf(sim);
     const car = this.cars.find((c) => c.sim === run);
@@ -5245,8 +5260,9 @@ export class AiOpponentField implements AiRace {
   /** Tracks wet-to-dry DRS re-enable countdown for 2011–2025 rear-flap DRS races */
   private updateWetDrs(): void {
     if (this.phase !== 'racing' || this.rollingFormation) return;
-    const player = this.cars.find((c) => c.isPlayer);
-    if (player?.sim.overtakingRules !== 'drs-rear') return;
+    // (in a room's race the AI cars' own: the field may have no player of its own)
+    const flapped = this.room ? this.cars.find((c) => c.sim.overtakingRules === 'drs-rear') : this.cars.find((c) => c.isPlayer);
+    if (flapped?.sim.overtakingRules !== 'drs-rear') return;
     const dryEnough = isRearFlapAllowedInWet(this.environment.weather.wetness);
     const ev = this.wetDrsLockout.update(dryEnough, this.leaderLapsCompleted());
     if (!ev) return;
@@ -6081,12 +6097,17 @@ export class AiOpponentField implements AiRace {
     return Number.isFinite(lead) ? Math.max(0, Math.floor(lead / this.track.totalLengthM)) : 0;
   }
 
+  private readonly onRoad: FieldCar[] = [];
+
   /**
    * Time to the car directly ahead of `car` on the road (s), a lapped car or a leader a lap up included, as a timing
    * loop sees it: the time since that car passed this point. Finished cars do not count; null when there is none.
    */
   public gapAheadOnRoadS(car: FieldCar): number | null {
-    const others = this.cars.filter((c) => c !== car && c.finishTimeS === null);
+    // (asked for every car with flaps on every frame of a race, for V4's verdict: the list is reused)
+    const others = this.onRoad;
+    others.length = 0;
+    for (const c of this.cars) if (c !== car && c.finishTimeS === null) others.push(c);
     const ahead = carAheadOnRoad(car.distM, others, this.track.totalLengthM);
     if (!ahead) return null;
     return this.splitTimer.gapS(this.raceTimeS, ahead.car.id, ahead.passedHereAtDistM) ?? ahead.roadGapM / Math.max(5, car.sim.vxMs);
