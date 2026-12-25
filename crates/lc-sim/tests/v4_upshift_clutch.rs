@@ -1,6 +1,7 @@
 //! V4: a control unit that slips the clutch on an up-shift (`VehiclePhysics::v4_upshift_clutch_nm`) lets it pass no more
 //! than that until the engine turns with the new gear, so less of the engine's own spin goes into the driven tyres. The
-//! AMG GT3 stands in for the F1 2007, the one car that has it (`lc_ai::v4_calibration::upshift_clutch_nm`).
+//! AMG GT3 stands in for the F1 2007, the one car that has it (`lc_ai::v4_calibration::upshift_clutch_nm`), and for the
+//! CAT04, whose clutch is let out over its own times (`upshift_clutch_s`).
 
 use lc_sim::PhysicsModel;
 use lc_sim::config::CarPhysicsConfig;
@@ -62,4 +63,40 @@ fn the_clutch_passes_what_it_is_held_to_until_the_engine_meets_the_gear() {
 #[test]
 fn v3_keeps_its_clutch_home() {
     assert_eq!(into_third(PhysicsModel::V3, Some(HELD_NM)), into_third(PhysicsModel::V3, None));
+    assert_eq!(let_out(PhysicsModel::V3, Some([0.13, 0.23])), let_out(PhysicsModel::V3, None));
+}
+
+/// How far the AMG's clutch is home 40, 120, 180 and 240 ms after the paddle, up into 3rd at 40 m/s with its control
+/// unit letting it out between `clutch_s` (s).
+fn let_out(model: PhysicsModel, clutch_s: Option<[f64; 2]>) -> [f64; 4] {
+    let cfg = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    let mut options = VehiclePhysicsOptions::new(cfg);
+    options.model = model;
+    let mut c = VehiclePhysics::new(options);
+    c.v4_upshift_clutch_s = clutch_s;
+    let ground = FlatGroundQuery::new(0.0);
+    c.reset(0.0, 0.0, 0.0, 40.0, false, &ground, None);
+    c.gear = 2;
+    c.auto_shift = false;
+    c.auto_clutch = true;
+    let env = VehicleEnv::ground(&ground);
+    let inputs = VehicleInputs { throttle: 1.0, ..VehicleInputs::default() };
+    c.step(FIXED_DT, &inputs, &env);
+    assert!(c.request_shift(3, false));
+    [0.04, 0.12, 0.18, 0.24].map(|s| {
+        while c.since_upshift_s < s {
+            c.step(FIXED_DT, &inputs, &env);
+        }
+        c.clutch_engagement
+    })
+}
+
+#[test]
+fn a_control_unit_lets_its_clutch_out_over_its_own_times() {
+    // The AMG's own: out for the 50 ms between gears, then home
+    assert_eq!(let_out(PhysicsModel::V4, None), [0.0, 1.0, 1.0, 1.0]);
+    // The CAT04's: out until 130 ms, home at 230
+    let [gap, out, half, home] = let_out(PhysicsModel::V4, Some([0.13, 0.23]));
+    assert_eq!((gap, out, home), (0.0, 0.0, 1.0));
+    assert!((half - 0.5).abs() < 0.05, "{half}");
 }

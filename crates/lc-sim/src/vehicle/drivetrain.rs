@@ -389,11 +389,12 @@ impl VehiclePhysics {
                     engage = 1.0;
                 }
                 // The control unit's clutch on an up-shift: let out over its release
-                if let Some(uc) = gb.upshift_clutch.clone()
+                let v4_clutch_s = self.v4_upshift_clutch_s.filter(|_| self.model == PhysicsModel::V4);
+                if let Some([release_s, home_s]) = v4_clutch_s.or(gb.upshift_clutch.as_ref().map(|uc| [uc.release_s, uc.home_s]))
                     && !self.electric_only
-                    && self.since_upshift_s < uc.home_s
+                    && self.since_upshift_s < home_s
                 {
-                    engage = js::min(engage, clamp((self.since_upshift_s - uc.release_s) / js::max(1e-6, uc.home_s - uc.release_s), 0.0, 1.0));
+                    engage = js::min(engage, clamp((self.since_upshift_s - release_s) / js::max(1e-6, home_s - release_s), 0.0, 1.0));
                 }
             }
         }

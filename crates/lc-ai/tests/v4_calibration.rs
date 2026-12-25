@@ -1001,7 +1001,7 @@ fn a_car_gets_its_engines_size_its_upshift_clutch_and_its_ramp() {
         w.register_car_config_json(70, &format!(r#"{{"config": {cfg}, "carId": "{id}"}}"#)).unwrap();
         w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
         let v = &w.cars()[0].vehicle;
-        (v.v4_engine_size_l, v.v4_upshift_clutch_nm, v.v4_upshift_ramp_s)
+        (v.v4_engine_size_l, v.v4_upshift_clutch_nm, v.v4_upshift_ramp_s, v.v4_upshift_clutch_s)
     };
     assert_eq!((at("mclaren-mp4-13").0, at("cat04").0, at("bmw-m4-gt3").0), (Some(3.0), Some(0.6), Some(6.2)));
     assert_eq!((at("zonda-c12r").0, at("a-mod").0), (None, None));
@@ -1010,6 +1010,8 @@ fn a_car_gets_its_engines_size_its_upshift_clutch_and_its_ramp() {
     // and gives the drive back in the 20 ms its rivals took; every other car in the one estimate
     let ramp = lc_sim::v4::driveline_v4::UPSHIFT_RAMP_S;
     assert_eq!((at("f1-2007").2, at("mclaren-mp4-13").2, at("a-mod").2), (0.02, ramp, ramp));
+    // The one car whose clutch works on an up-shift by its data and not by its config
+    assert_eq!((at("cat04").3, at("mx5-gt4").3, at("a-mod").3), (Some([0.13, 0.23]), None, None));
 }
 
 #[test]

@@ -223,6 +223,11 @@
 //! [est]: Honda stopped the slip at that same point. The data's 20 ms gap stays, though Honda's box had none by then. No
 //! other car has it: nothing was found for the mclaren-mp4-13's year.
 //!
+//! **Up-shift clutch's times** ([`upshift_clutch_s`], [`lc_sim::vehicle::VehiclePhysics::v4_upshift_clutch_s`]): the
+//! cat04's control unit works its clutch on every change: up, it is out until 130 ms after the paddle and home at 230
+//! [spec AUTOCLUTCH USE_ON_CHANGES, UPSHIFT_PROFILE]. Its config says so and the TS sim leaves the clutch in, so this is
+//! V4's own. The mx5-gt4, the other car whose data has it, carries it in its config.
+//!
 //! **Up-shift ramp** ([`upshift_ramp_s`], [`lc_sim::vehicle::VehiclePhysics::v4_upshift_ramp_s`]): a dog box's control
 //! unit gives the drive back over [`lc_sim::v4::driveline_v4::UPSHIFT_RAMP_S`] once the cut is over, the same [est] for
 //! every car. The f1-2007 does it in 20 ms, about as long as Honda took the engine's torque back in the same paper
@@ -731,6 +736,8 @@ pub struct AppliedCalibration {
     pub engine_size_l: Option<f64>,
     /// What the clutch passes on an up-shift until the engine meets the gear (N·m; [`upshift_clutch_nm`]).
     pub upshift_clutch_nm: Option<f64>,
+    /// When the control unit starts letting the clutch out after an up-shift and when it is home (s; [`upshift_clutch_s`]).
+    pub upshift_clutch_s: Option<[f64; 2]>,
     /// How long the drive takes to come back after an up-shift's cut, where it isn't the default (s; [`upshift_ramp_s`]).
     pub upshift_ramp_s: Option<f64>,
     /// What the config's balance and inertias are of ([`mass_figures`]); every identified car has one, so it is no value
@@ -813,6 +820,7 @@ impl AppliedCalibration {
                 diff_share: diff_share(id),
                 engine_size_l: engine_size_l(id),
                 upshift_clutch_nm: upshift_clutch_nm(id),
+                upshift_clutch_s: upshift_clutch_s(id),
                 upshift_ramp_s: upshift_ramp_s(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
@@ -865,6 +873,7 @@ impl AppliedCalibration {
             || self.fuel_tank_ahead_m.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
+            || self.upshift_clutch_s.is_some()
             || self.upshift_ramp_s.is_some()
             || self.disc_geometry.is_some()
     }
@@ -873,7 +882,8 @@ impl AppliedCalibration {
     /// brakeTorqueNm, brakeDiscMaterial, brakeFrontShare, relaxationLengthY: [front, rear], tyreDxCurve, cureCompounds, fuelFlow, liftScale, dragScale, aeroKit: {clA, cdA, frontShare}, powerScale,
     /// crankTorqueData,
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
-    /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
+    /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftClutchS: [release,
+    /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
@@ -932,6 +942,7 @@ impl AppliedCalibration {
             "tsParity": self.ts_parity,
         });
         // Set apart: one more key in the macro above passes its recursion limit
+        json["upshiftClutchS"] = lc_sim::serde_json::json!(self.upshift_clutch_s);
         json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
@@ -1515,6 +1526,16 @@ pub fn engine_size_l(car_id: &str) -> Option<f64> {
 pub fn upshift_clutch_nm(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "f1-2007" => Some(400.0),
+        _ => None,
+    }
+}
+
+/// When car `car_id`'s control unit starts letting its clutch out after an up-shift on V4 and when it is home (s after
+/// the paddle; see the module's text); `None`: the config's `upshiftClutch`.
+#[must_use]
+pub fn upshift_clutch_s(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "cat04" => Some([0.13, 0.23]),
         _ => None,
     }
 }
