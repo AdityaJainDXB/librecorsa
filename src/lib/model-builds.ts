@@ -19,6 +19,27 @@ export interface ModelBuild {
 export const MODEL_BUILDS: readonly ModelBuild[] = [
   // Site-wide chunks split into 500 m cells (scripts/tracks/split-track-chunks.mjs): the Strip's lag
   { model: "/tracks/las_vegas/las_vegas.glb", build: "25c79e3f" },
+  // Lap walls put back on the ground: buried ones the cars drove over, hovering ones they drove under. Only the wall
+  // heights differ from the track data's model
+  { model: "/tracks/borgloh/borgloh.glb", build: "9dbe2792" },
+  { model: "/tracks/bridgehampton/bridgehampton.glb", build: "6c123a72" },
+  { model: "/tracks/daytona/daytona.glb", build: "8620f6b1" },
+  { model: "/tracks/daytona_oval/daytona_oval.glb", build: "05dd6456" },
+  { model: "/tracks/grobnik/grobnik.glb", build: "26990f78" },
+  { model: "/tracks/qiddiya/qiddiya.glb", build: "c931ae51" },
+  { model: "/tracks/riverside/riverside.glb", build: "6124a660" },
+  { model: "/tracks/riverside_nascar/riverside_nascar.glb", build: "70a22549" },
+  { model: "/tracks/riverside_short/riverside_short.glb", build: "a6953fd5" },
+  { model: "/tracks/sachsenring/sachsenring.glb", build: "56e12034" },
+  { model: "/tracks/sachsenring_short/sachsenring_short.glb", build: "d3b737e0" },
+  { model: "/tracks/vir/vir.glb", build: "2b8938c1" },
+  { model: "/tracks/vir_grand_east/vir_grand_east.glb", build: "3fc6a85d" },
+  { model: "/tracks/vir_grand_west/vir_grand_west.glb", build: "a1d97797" },
+  { model: "/tracks/vir_north/vir_north.glb", build: "cb884f9e" },
+  { model: "/tracks/vir_patriot/vir_patriot.glb", build: "fc174e9e" },
+  { model: "/tracks/vir_patriot_reverse/vir_patriot_reverse.glb", build: "08f1b5f8" },
+  { model: "/tracks/vir_south/vir_south.glb", build: "8721f5a5" },
+  { model: "/tracks/willow_springs/willow_springs.glb", build: "27bf0292" },
 ];
 
 /** The rebuilt model that stands in for a circuit model, if there is one (relative to the base path) */

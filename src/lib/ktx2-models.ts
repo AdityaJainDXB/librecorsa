@@ -30,12 +30,12 @@ export interface Ktx2Model {
 
 export const KTX2_MODELS: readonly Ktx2Model[] = [
   { model: "/tracks/barbagallo/barbagallo.glb", build: "44de8787" },
-  { model: "/tracks/borgloh/borgloh.glb", build: "7f4a63bd" },
-  { model: "/tracks/bridgehampton/bridgehampton.glb", build: "d8cfe1d0" },
+  { model: "/tracks/borgloh/borgloh.glb", build: "92f0fafa" },
+  { model: "/tracks/bridgehampton/bridgehampton.glb", build: "51ba1559" },
   { model: "/tracks/chang/chang.glb", build: "563a4258" },
   { model: "/tracks/dunsfold/dunsfold.glb", build: "801d33ca" },
   { model: "/tracks/goodwood/goodwood.glb", build: "11024313" },
-  { model: "/tracks/grobnik/grobnik.glb", build: "86923d13", hires: "a6bcc00d" },
+  { model: "/tracks/grobnik/grobnik.glb", build: "82f33709", hires: "aaf7d27a" },
   { model: "/tracks/istanbul_park/istanbul_park.glb", build: "dcbe1f52" },
   { model: "/tracks/jeddah/jeddah.glb", build: "9f9789df" },
   { model: "/tracks/las_vegas/las_vegas.glb", build: "84e1f919" },
@@ -46,7 +46,7 @@ export const KTX2_MODELS: readonly Ktx2Model[] = [
   { model: "/tracks/rwanda_official/rwanda_official.glb", build: "de092d00" },
   { model: "/tracks/sebring/sebring.glb", build: "05afd930" },
   { model: "/tracks/speedvegas/speedvegas.glb", build: "8c9ab5b8" },
-  { model: "/tracks/willow_springs/willow_springs.glb", build: "905545a8" },
+  { model: "/tracks/willow_springs/willow_springs.glb", build: "84f6fa41" },
 ];
 
 /** The KTX2 model that stands in for a circuit model, if it has one (relative to the base path) */
