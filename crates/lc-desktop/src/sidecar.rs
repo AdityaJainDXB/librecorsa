@@ -598,6 +598,10 @@ impl Session {
                 let n = self.world.load_ai_line(arg_u32(args, 0, name)?, &arg_f64_vec(args, 1, name)?)?;
                 json!(n)
             }
+            "set_road_line" => {
+                self.world.set_road_line(arg_usize(args, 0, name)?, arg_u32(args, 1, name)?)?;
+                Value::Null
+            }
             "enable_ai_driver" => {
                 self.world.enable_ai_driver_on_line(arg_usize(args, 0, name)?, arg_u32(args, 1, name)?, &arg_json(args, 2, name)?)?;
                 Value::Null

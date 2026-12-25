@@ -1,0 +1,127 @@
+//! V4's tyres drive on the road's rubber and marbles as each finds them (`TrackEvolution::sample_wheels_into`): a wheel
+//! in the marbles has less grip than one on the line and picks them up, a wheel in the water less than one out of it, and
+//! the line the rubber lies along is the car's own, its driver's or, for a car a player drives, the one it was given.
+use lc_ai::SimWorld;
+use lc_ai::spline::{AiTrack, CenterlineSample};
+use lc_math::det64;
+use lc_sim::config::builtin::VEHICLE_CODE_AMG_GT3;
+use lc_sim::vehicle::VehicleInputs;
+use lc_track::evolution::{TRACK_EVOLUTION_LANES, TRACK_EVOLUTION_SECTORS};
+
+/// The right-hand wheels among LF, RF, LR, RR.
+const RIGHT: [usize; 2] = [1, 3];
+const LEFT: [usize; 2] = [0, 2];
+
+/// A flat circle 14 m wide, turning left.
+fn circle(radius_m: f64) -> AiTrack {
+    let n = 800;
+    let samples: Vec<CenterlineSample> = (0..n)
+        .map(|i| {
+            let a = 2.0 * core::f64::consts::PI * f64::from(i) / f64::from(n);
+            CenterlineSample { x: radius_m - radius_m * det64::cos(a), y: 0.0, z: radius_m * det64::sin(a), width: 14.0, bank_rad: 0.0, kerb_l: false, kerb_r: false }
+        })
+        .collect();
+    AiTrack::from_centerline(&samples, 2.0 * core::f64::consts::PI * radius_m).unwrap()
+}
+
+/// An AMG GT3 `lateral_m` right of the middle of the road, marbles in the outermost lane to the right of its line all the
+/// way round, driven straight on for `steps`.
+fn beside_marbles(w: &mut SimWorld, lateral_m: f64, steps: u32) {
+    let track = w.ai_track().unwrap().clone();
+    let e = w.track_evolution_mut().unwrap();
+    e.time_scale = 0.0;
+    for s in 0..TRACK_EVOLUTION_SECTORS {
+        e.lane_marbles[(s + 1) * TRACK_EVOLUTION_LANES - 1] = 1.0;
+    }
+    let (x, y, z) = track.world_pos(100.0, lateral_m);
+    w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(100.0), 40.0).unwrap();
+    let inputs = [VehicleInputs { throttle: 0.2, ..VehicleInputs::default() }; lc_ai::MAX_GRID_CARS];
+    for _ in 0..steps {
+        w.step_500hz(&inputs);
+    }
+}
+
+fn world(radius_m: f64) -> SimWorld {
+    let mut w = SimWorld::on_flat_ground();
+    w.load_ai_track(circle(radius_m));
+    w
+}
+
+#[test]
+fn two_wheels_in_the_marbles_have_less_grip_than_two_on_the_line() {
+    let mut w = world(2000.0);
+    beside_marbles(&mut w, 4.0, 100);
+    let v = &w.cars()[0].vehicle;
+    let (r, l) = (RIGHT.map(|i| v.wheel_evo_grip[i]), LEFT.map(|i| v.wheel_evo_grip[i]));
+    println!("4 m right of the line: left wheels {l:.3?}, right {r:.3?}, marbles {:.2?}, dirt {:.3?}", v.wheel_marble_level, v.wheels.each_ref().map(|w| w.dirty_level));
+    // Marbles 1.0 five metres out, none 2.5 m out: the right-hand wheels are in most of them, the left-hand in some
+    assert!(r.iter().all(|&g| g < 0.95) && l.iter().all(|&g| g > 0.955 && g < 0.99), "left {l:?}, right {r:?}");
+    assert!(RIGHT.iter().zip(LEFT).all(|(&i, j)| v.wheels[i].dirty_level > 1.5 * v.wheels[j].dirty_level && v.wheels[i].dirty_level > 0.0), "the tyres pick them up");
+}
+
+#[test]
+fn a_car_on_the_line_of_an_even_road_has_the_grip_it_was_measured_with() {
+    let mut w = world(2000.0);
+    beside_marbles(&mut w, 0.0, 100);
+    let v = &w.cars()[0].vehicle;
+    assert!(v.wheel_evo_grip.iter().all(|g| (g - 1.0).abs() < 1e-6), "natural rubber, no marbles under it: {:?}", v.wheel_evo_grip);
+    assert_eq!(v.wheel_marble_level, [0.0; 4]);
+}
+
+#[test]
+fn a_players_car_has_the_rubber_where_its_line_is() {
+    // The line 4 m right of the middle of the road, the car on it: no marbles under it, and with the line forgotten
+    // (or not given) it is back among them
+    let mut w = world(2000.0);
+    w.load_ai_line(2, &[0.0, 4.0, 6000.0, 4.0]).unwrap();
+    assert!(w.set_road_line(0, 99).is_err() && w.set_road_line(lc_ai::MAX_GRID_CARS, 2).is_err());
+    w.set_road_line(0, 2).unwrap();
+    beside_marbles(&mut w, 4.0, 100);
+    let on = w.cars()[0].vehicle.wheel_evo_grip;
+    assert!(on.iter().all(|g| (g - 1.0).abs() < 1e-6), "on its line: {on:?}");
+    w.set_road_line(0, 0).unwrap();
+    w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+    let off = w.cars()[0].vehicle.wheel_evo_grip;
+    assert!(off.iter().all(|&g| g < 0.99), "4 m off the middle of the road: {off:?}");
+}
+
+#[test]
+fn a_wheel_in_a_puddle_loses_the_rubber_the_dry_ones_have() {
+    let mut w = world(2000.0);
+    w.track_evolution_mut().unwrap().hold_full_grip(true);
+    beside_marbles(&mut w, 0.0, 20);
+    let dry = w.cars()[0].vehicle.wheel_evo_grip;
+    // Sent FR, FL, RR, RL: 1 mm under the right-hand wheels
+    w.set_weather_json(0, r#"{"waterMm":0.5,"wetness":0.4,"ambientC":20,"wheelWaterMm":[1.0,0.0,1.0,0.0]}"#).unwrap();
+    w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+    let wet = w.cars()[0].vehicle.wheel_evo_grip;
+    println!("rubbered line dry {dry:.4?}, 1 mm under the right-hand wheels {wet:.4?}");
+    assert!(dry.iter().all(|&g| g > 1.01), "{dry:?}");
+    assert!(RIGHT.iter().all(|&i| wet[i] < 0.95), "polished rubber under water is slippery: {wet:?}");
+    assert!(LEFT.iter().all(|&i| (wet[i] - dry[i]).abs() < 1e-3), "{wet:?}");
+}
+
+#[test]
+fn rubber_goes_down_under_the_wheels_of_a_car_that_rolls() {
+    // Two metres right of the line: the right-hand wheels' lane and the left-hand ones' get rubber, the far side none
+    let laid = |speed: f64| {
+        let mut w = world(2000.0);
+        let track = w.ai_track().unwrap().clone();
+        let (x, y, z) = track.world_pos(100.0, 2.0);
+        w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(100.0), speed).unwrap();
+        let before = w.track_evolution().unwrap().lane_rubber;
+        for _ in 0..500 {
+            w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+        }
+        let after = &w.track_evolution().unwrap().lane_rubber;
+        let mut lanes = [0.0; TRACK_EVOLUTION_LANES];
+        for (i, (a, b)) in after.iter().zip(&before).enumerate() {
+            lanes[i % TRACK_EVOLUTION_LANES] += f64::from(a - b);
+        }
+        lanes
+    };
+    let (rolls, stands) = (laid(40.0), laid(0.0));
+    println!("rubber laid by lane (1e-6): rolling {:?}, standing {:?}", rolls.map(|l| (l * 1e6).round()), stands.map(|l| (l * 1e6).round()));
+    assert!(rolls[3] > rolls[2] && rolls[2] > 0.0 && rolls[0].abs() < 1e-9 && rolls[1].abs() < 1e-9, "{rolls:?}");
+    assert!(stands.iter().all(|&l| l.abs() < 1e-9), "a car standing on the grid lays none: {stands:?}");
+}

@@ -394,6 +394,15 @@ impl WasmSimWorld {
         self.world.load_ai_line(line_id, s_n).map_err(|e| JsValue::from_str(&e))
     }
 
+    /// The line grid place `car_idx`'s car finds the road's rubber along while a player drives it
+    /// (`SimWorld::set_road_line`): one from [`Self::load_ai_line`], or 0, the middle of the road.
+    ///
+    /// # Errors
+    /// A bad index, or a line past the last.
+    pub fn set_road_line(&mut self, car_idx: u32, line_id: u32) -> Result<(), JsValue> {
+        self.world.set_road_line(car_idx as usize, line_id).map_err(|e| JsValue::from_str(&e))
+    }
+
     /// Measure a private V4 flying lap from `{fuelKg, waterMm?}`, returning `{lapS, fuelKgPerLap}`.
     ///
     /// # Errors

@@ -187,6 +187,11 @@ pub(super) struct FieldLines {
 }
 
 impl FieldLines {
+    /// Line `id`'s offset (m, + right) at lap distance `s`: the middle of the road for line 0 and one not loaded.
+    pub(super) fn at(&self, id: u8, track: &AiTrack, s: f64) -> f64 {
+        self.lines.get(usize::from(id)).and_then(Option::as_ref).map_or(0.0, |line| crate::spline::sample_grid(line, s, track.ds))
+    }
+
     /// The wet plan made for `key` of `given`; failing that, the one made for the same tyres whose water is the nearest to
     /// it, if that is nearer than `now`'s (none: the dry plan, no water).
     fn wet_plan(&self, given: &Arc<DrivePlan>, key: WetKey, now: Option<WetKey>) -> Option<(WetKey, Arc<DrivePlan>)> {
@@ -316,6 +321,20 @@ impl SimWorld {
         #[allow(clippy::cast_possible_truncation)]
         self.field_lines.plans.retain(|p| usize::from(p.0) != id);
         Ok(n)
+    }
+
+    /// Line `line_id` ([`Self::load_ai_line`]; 0 the middle of the road) is where grid place `car_idx`'s car finds the
+    /// road's rubber while no driver of the sim's has it (a player's car): the rubber lies along the racing line, the
+    /// marbles beside it. Kept for the place, so a car spawned there later has it; a line not loaded yet counts from its
+    /// load on, and one forgotten with its AI track is the middle of the road until it is loaded again.
+    ///
+    /// # Errors
+    /// A bad index, or a line past the last; nothing changes.
+    pub fn set_road_line(&mut self, car_idx: usize, line_id: u32) -> Result<(), String> {
+        let idx = grid_place(car_idx).map_err(|e| e.to_string())?;
+        let id = u8::try_from(line_id).ok().filter(|&i| usize::from(i) < AI_LINES).ok_or_else(|| format!("road line: line {line_id} is not 0..{}", AI_LINES - 1))?;
+        self.road_line[idx] = id;
+        Ok(())
     }
 
     /// Puts grid place `car_idx`'s car in the hands of an autonomous driver on line `line_id` (0: the AI track's centre),
