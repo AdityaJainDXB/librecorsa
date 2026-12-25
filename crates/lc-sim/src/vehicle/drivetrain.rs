@@ -653,7 +653,18 @@ impl VehiclePhysics {
         } else {
             0.0
         };
-        let clutch_cap = self.config.clutch.max_torque_nm * engage;
+        let mut clutch_cap = self.config.clutch.max_torque_nm * engage;
+        // V4: a control unit that slips the clutch on an up-shift, until the engine turns with the new gear
+        if self.v4_drive.upshift_slips
+            && let Some(nm) = self.v4_upshift_clutch_nm
+        {
+            let between = self.config.gearbox.upshift_neutral_s.is_some_and(|n| self.since_upshift_s < n);
+            if !between && rpm <= (1.0 + REV_MATCH_NEAR) * wheel_side_rpm {
+                self.v4_drive.upshift_slips = false;
+            } else {
+                clutch_cap = js::min(clutch_cap, nm);
+            }
+        }
 
         // ---- MGU-K (crank torque, + deploy / − harvest) & MGU-H
         let ers_max_charge = self.config.ers.ers_max_charge;

@@ -214,6 +214,16 @@
 //! legends-car state none: 22 % of their closed-throttle drag is taken for pumping
 //! ([`lc_sim::v4::driveline_v4::PUMPING_SHARE`]).
 //!
+//! **Up-shift clutch** ([`upshift_clutch_nm`], [`lc_sim::vehicle::VehiclePhysics::v4_upshift_clutch_nm`]): the
+//! f1-2007's control unit slips the clutch on an up-shift at 400 N·m, from the paddle until the engine turns with the new
+//! gear. Honda did this in races from 2005: "making the clutch slip" held the impact torque "in the vicinity of 400 Nm"
+//! from 3rd to 4th, against peaks of 600 and more without it (Development of Gearbox Control during Honda Formula One
+//! Third Era, Figures 8 and 9, https://global.honda/en/technical-review/PDF/F1-SP2/F1-SP_190e.pdf). [analogue: another
+//! maker's car under the same rules; in every gear, where the paper shows one] When it lets go is this model's own
+//! [est]: Honda stopped the slip at that same point, some 20 ms on, by also taking the engine's torque back, which
+//! this doesn't. The data's 20 ms gap stays, though Honda's box had none by then. No other car has it: nothing was found
+//! for the mclaren-mp4-13's year.
+//!
 //! **Inerters** ([`inerters_banned`], [`lc_sim::vehicle::VehiclePhysics::ban_v4_inerters`]): V4 gives an axle with a
 //! heave spring an inerter, and the garage can turn it up or down. These cars' rules ban them, so they have none and the
 //! dial does nothing: lc26 and f12026-car (FIA F1 2026 Art. C10.2.6 a), lc25 (FIA F1 2025 Art. 10.2.6 a), oreca-07 (LMP2
@@ -715,6 +725,8 @@ pub struct AppliedCalibration {
     pub diff_share: Option<[f64; 2]>,
     /// The engine's swept volume (L; [`engine_size_l`]). The size of the real engine, so it is no value applied.
     pub engine_size_l: Option<f64>,
+    /// What the clutch passes on an up-shift until the engine meets the gear (N·m; [`upshift_clutch_nm`]).
+    pub upshift_clutch_nm: Option<f64>,
     /// What the config's balance and inertias are of ([`mass_figures`]); every identified car has one, so it is no value
     /// applied.
     pub mass_figures: Option<MassFigures>,
@@ -794,6 +806,7 @@ impl AppliedCalibration {
                 inerters_banned: inerters_banned(id),
                 diff_share: diff_share(id),
                 engine_size_l: engine_size_l(id),
+                upshift_clutch_nm: upshift_clutch_nm(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
                 load_curve: tyre_load_curve(id),
@@ -844,6 +857,7 @@ impl AppliedCalibration {
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
             || self.upshift_rpm.is_some()
+            || self.upshift_clutch_nm.is_some()
             || self.disc_geometry.is_some()
     }
 
@@ -851,7 +865,7 @@ impl AppliedCalibration {
     /// brakeTorqueNm, brakeDiscMaterial, brakeFrontShare, relaxationLengthY: [front, rear], tyreDxCurve, cureCompounds, fuelFlow, liftScale, dragScale, aeroKit: {clA, cdA, frontShare}, powerScale,
     /// crankTorqueData,
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
-    /// rear], tyreConstruction, upshiftRpm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
+    /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
@@ -901,6 +915,7 @@ impl AppliedCalibration {
             "tyreMassKg": self.tyre_mass_kg,
             "tyreConstruction": self.tyre_construction.map(lc_sim::v4::belt::TyreConstruction::as_str),
             "upshiftRpm": self.upshift_rpm,
+            "upshiftClutchNm": self.upshift_clutch_nm,
             "discGeometry": self.disc_geometry.as_ref().map(|g| [&g.front, &g.rear].map(|d| lc_sim::serde_json::json!({"diameterMm": d.diameter_mm, "thicknessMm": d.thickness_mm, "vented": d.vented, "duct": d.duct}))),
             "staticToeDeg": self.static_toe_deg,
             "rideOffsetM": self.ride_offset_m,
@@ -1482,6 +1497,16 @@ pub fn engine_size_l(car_id: &str) -> Option<f64> {
         "chaparral-2d-67" => 7.0,
         _ => return None,
     })
+}
+
+/// What car `car_id`'s control unit lets the clutch pass on an up-shift until the engine turns with the new gear (N·m;
+/// see the module's text).
+#[must_use]
+pub fn upshift_clutch_nm(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "f1-2007" => Some(400.0),
+        _ => None,
+    }
 }
 
 /// How far ahead of the centre of gravity car `car_id`'s fuel tank is on V4 (m; see the module's text).

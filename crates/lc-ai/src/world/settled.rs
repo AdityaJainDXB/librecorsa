@@ -194,6 +194,7 @@ impl SettledCar {
                 v.ban_v4_inerters();
             }
             v.v4_engine_size_l = crate::v4_calibration::engine_size_l(id);
+            v.v4_upshift_clutch_nm = crate::v4_calibration::upshift_clutch_nm(id);
             if let Some([ramps, preload]) = crate::v4_calibration::diff_share(id) {
                 v.set_v4_diff_share(ramps, preload);
             }

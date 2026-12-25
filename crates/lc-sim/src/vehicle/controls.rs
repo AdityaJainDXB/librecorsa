@@ -214,6 +214,7 @@ impl VehiclePhysics {
         }
         let down = g > 0 && g < self.gear;
         self.v4_drive.rev_match = false;
+        self.v4_drive.upshift_slips = self.model == PhysicsModel::V4 && self.gear > 0 && g > self.gear && self.v4_upshift_clutch_nm.is_some();
         if g > self.gear {
             self.since_upshift_s = 0.0;
         }
