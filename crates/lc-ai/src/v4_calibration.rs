@@ -59,7 +59,7 @@
 //! |---|---|---|---|---|
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
 //! | ferrari-488-gte | ×1.25 | ×0.95 | 4940 | 3800 |
-//! | porsche-911-rsr | ×1.13 | ×0.90 | 4940 | 3900 |
+//! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.15 | ×0.92 | 5700 | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
 //! | bmw-m6-gt3 | ×1.15 | ×1.00 | 4600 | 4046 |
@@ -943,7 +943,10 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // VIR) lands about 1 % under them on the mean, at its real weight. The pole binds before an 8 % cornering edge
         // over the AMG
         "ferrari-488-gte" => (1.25, 0.95),
-        // The same poles: about 0.6 % under them on the mean
+        // The same poles: about 0.8 % under them on the mean, on its data's brakes. It holds 2.1 to 2.3 g from 189 to
+        // 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g (press release,
+        // 11 Sept 2020,
+        // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf)
         "porsche-911-rsr" => (1.13, 0.90),
         // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight: about 0.7 % under
         // them on the mean, cornering 7–11 % and full stops 8–9 % over the AMG
@@ -1035,7 +1038,12 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
         // 5 % under P6-A4b's, with the longitudinal scale's 5 %, so the full stops stay shorter than the AMG's by about
         // the class's braking edge at the AMG's real weight
         "ferrari-488-gte" => Some(4940.0),
-        "porsche-911-rsr" => Some(4940.0),
+        // The porsche-911-rsr runs its data's 3900 Nm (no source publishes a GTE's torque): it has no ABS, and with 4940 it
+        // locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On its data's torque and front share
+        // ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears lock first, as a driver of the real
+        // one reports (Auto Hebdo, 16 Aug 2019,
+        // https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
+        // stops it from 200 to 60 km/h in 82 m, not 107
         // The Vantage at its real weight: full stops from 280, 200 and 120 km/h 8–9 % shorter than the AMG's
         "aston-vantage-gte" => Some(5700.0),
         // The AMG's torque for its mass, over the M6's mass and tyre radius: the config's 4046 Nm stopped it 0.2 g short of
@@ -1129,6 +1137,9 @@ pub fn brake_front_share(car_id: &str) -> Option<f64> {
         // module), and the tyre data's peak μ along the tyre at each wheel's load, solved for the deceleration they
         // give together: 63.5 % at 1.58 g
         "copa-montana" => Some(0.635),
+        // Its data's own (brakes.ini FRONT_SHARE). The config's 67 % keeps it from sliding when it brakes into a corner on V3;
+        // on V4 it slides under 3° there on 64 %, up to 80 % of the pedal
+        "porsche-911-rsr" => Some(0.64),
         // [derived: the front axle has to lock first] The config's 55 % was the lowest that did so without the engine's
         // inertia in the rear brake-by-wire (`lc_sim::v4::brake_by_wire_v4`); with it the rears locked first at 46 and
         // 63 km/h. In steps of 0.5 %, 56.5 % is the lowest at which the fronts lock first at 60, 100, 160, 250 and

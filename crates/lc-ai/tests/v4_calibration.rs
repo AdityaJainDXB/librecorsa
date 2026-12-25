@@ -88,10 +88,17 @@ fn spawned_config(mut w: SimWorld, id: &str) -> (CarPhysicsConfig, f64) {
 fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
     assert_eq!(base.chassis.ffb_reference_nm, None);
-    for (id, ky, kx, nm) in [("ferrari-488-gte", 1.25, 0.95, 4940.0), ("porsche-911-rsr", 1.13, 0.90, 4940.0), ("aston-vantage-gte", 1.15, 0.92, 5700.0), ("bmw-m6-gt3", 1.15, 1.00, 4600.0)] {
-        assert_eq!((grip_scale(id), brake_torque_nm(id)), (Some(GripScale { lateral: ky, longitudinal: kx }), Some(nm)));
+    // Lateral, longitudinal, brake torque (none: the config's)
+    let cars = [
+        ("ferrari-488-gte", 1.25, 0.95, Some(4940.0)),
+        ("porsche-911-rsr", 1.13, 0.90, None),
+        ("aston-vantage-gte", 1.15, 0.92, Some(5700.0)),
+        ("bmw-m6-gt3", 1.15, 1.00, Some(4600.0)),
+    ];
+    for (id, ky, kx, nm) in cars {
+        assert_eq!((grip_scale(id), brake_torque_nm(id)), (Some(GripScale { lateral: ky, longitudinal: kx }), nm));
         let (c, ffb) = spawned_config(SimWorld::on_flat_ground(), id);
-        assert_eq!(c.brakes.max_torque_nm, nm, "{id}");
+        assert_eq!(c.brakes.max_torque_nm, nm.unwrap_or(base.brakes.max_torque_nm), "{id}");
         assert_eq!(ffb, FFB_REFERENCE_NM * ky, "{id}: the wheel weighs the same share of the grip");
         let mut scaled_rear = 0;
         for (compound, t) in &c.tyre_compounds {
@@ -121,6 +128,9 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     let (unlisted, ffb) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
     assert_eq!((unlisted.brakes.max_torque_nm, unlisted.tyre_compounds.clone(), ffb), (base.brakes.max_torque_nm, base.tyre_compounds, FFB_REFERENCE_NM));
     assert_eq!((grip_scale("ferrari-488"), brake_torque_nm("ferrari-488"), chassis_mass_kg("ferrari-488")), (None, None, None));
+    // The RSR brakes on its data's front share too, not its config's
+    assert_eq!(brake_front_share("porsche-911-rsr"), Some(0.64));
+    assert_eq!(spawned_config(SimWorld::on_flat_ground(), "porsche-911-rsr").0.brakes.front_bias, 0.64);
     assert_eq!(spawned_config(SimWorld::on_flat_ground(), "ferrari-488"), (unlisted.clone(), ffb));
     // The Oreca keeps its mass; its tyres, brakes and kit are its own tests
     assert_eq!(chassis_mass_kg("oreca-07"), None);

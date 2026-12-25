@@ -392,7 +392,7 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.653, 1.745, 1.832, 1.958, 2.137, 2.357, 2.58, 2.666],
-    brake_g: &[1.593, 1.672, 1.788, 1.923, 2.102, 2.268, 2.35, 2.427],
+    brake_g: &[1.597, 1.661, 1.742, 1.813, 1.856, 1.903, 1.951, 2.003],
     accel_g: &[0.867, 0.491, 0.456, 0.355, 0.239, 0.141, 0.056, -0.292],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "05c50929926cddcb"),
+    ("porsche-911-rsr", "829a2fb93af2dc01"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),

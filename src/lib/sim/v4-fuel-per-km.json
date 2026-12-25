@@ -33,7 +33,7 @@
     "nissan-r32-jtcc": {"circuit":"spielberg","key":"42d39e9a5884ff4f","kgPerKm":0.45,"kmh":156.1,"laps":3},
     "nissan-r33-jgtc": {"circuit":"spielberg","key":"7f014ce2b7c2a4f8","kgPerKm":0.4458,"kmh":163.9,"laps":3},
     "oreca-07": {"circuit":"rwanda_official","key":"74553fa8c4261b1d","kgPerKm":0.4389,"kmh":189.0,"laps":3},
-    "porsche-911-rsr": {"circuit":"spielberg","key":"fbc019c2dabd2bde","kgPerKm":0.4165,"kmh":174.5,"laps":3},
+    "porsche-911-rsr": {"circuit":"spielberg","key":"1bfe21515dd32e8f","kgPerKm":0.4127,"kmh":174.3,"laps":3},
     "porsche-934-rsr": {"circuit":"spielberg","key":"07a27be668acefee","kgPerKm":0.3725,"kmh":143.8,"laps":3},
     "vanwall-680": {"circuit":"spielberg","key":"fa1d1af601babdaa","kgPerKm":0.468,"kmh":186.4,"laps":3},
     "vw-scirocco-gtx": {"circuit":"spielberg","key":"a6fe36b9efce9990","kgPerKm":0.1691,"kmh":124.8,"laps":3},
