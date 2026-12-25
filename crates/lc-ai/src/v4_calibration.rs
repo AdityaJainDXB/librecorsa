@@ -731,6 +731,8 @@ pub struct AppliedCalibration {
     pub upshift_rpm: Option<f64>,
     /// `engine.throttleResponseCurve` ([`throttle_map`]).
     pub throttle_map: Option<LutPoints>,
+    /// `gearbox.upshiftCutS` and `gearbox.upshiftCutLift` ([`upshift_cut`]).
+    pub upshift_cut: Option<UpshiftCut>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
     pub disc_geometry: Option<BrakeDiscGeometry>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
@@ -787,6 +789,7 @@ impl AppliedCalibration {
                 tyre_construction: Some(tyre_construction(id)),
                 upshift_rpm: upshift_rpm(id),
                 throttle_map: throttle_map(id),
+                upshift_cut: upshift_cut(id),
                 disc_geometry: disc_geometry(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
@@ -818,6 +821,7 @@ impl AppliedCalibration {
             || self.fuel_tank_ahead_m.is_some()
             || self.upshift_rpm.is_some()
             || self.throttle_map.is_some()
+            || self.upshift_cut.is_some()
             || self.disc_geometry.is_some()
     }
 
@@ -827,8 +831,8 @@ impl AppliedCalibration {
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
     /// rear], tyreConstruction, upshiftRpm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
-    /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one and
-    /// `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one,
+    /// `throttleMap: [[pedal, throttle], …]` and `upshiftCut: {powerOffS, engineDrag}` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -888,6 +892,9 @@ impl AppliedCalibration {
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
         }
+        if let Some(c) = self.upshift_cut {
+            json["upshiftCut"] = lc_sim::serde_json::json!({"powerOffS": c.power_off_s, "engineDrag": c.engine_drag});
+        }
         json
     }
 }
@@ -935,6 +942,15 @@ pub fn fuel_flow(car_id: &str) -> Option<FuelFlow> {
         | "mclaren-mp4-13" | "mx5-cup" => by_work(0.30, 43.0),
         _ => None,
     }
+}
+
+/// What a car's control unit does with the engine on an up-shift on V4.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UpshiftCut {
+    /// How long the power stays away (s from the paddle; `gearbox.upshiftCutS`).
+    pub power_off_s: f64,
+    /// The engine slows on its own friction meanwhile (`gearbox.upshiftCutLift`).
+    pub engine_drag: bool,
 }
 
 /// A car's V4 friction scales over its config's dry compounds.
@@ -1703,6 +1719,24 @@ pub fn throttle_map(car_id: &str) -> Option<LutPoints> {
     }
 }
 
+/// Car `car_id`'s cut on an up-shift on V4, in place of its config's, which the TS model reads.
+#[must_use]
+pub fn upshift_cut(car_id: &str) -> Option<UpshiftCut> {
+    match physics_model(car_id) {
+        // Its config gives the power back 3 ms after the gear is in (60 ms), with the engine still at the lower gear's
+        // speed, 2,300 rpm too fast into 2nd: the dogs then took about twice the engine's torque and threw the rear out of a
+        // slow corner at full throttle.
+        //  - The power: a control unit holds it back until the gear is in and brings it back over a ramp, 10 to 100 ms
+        //    (Haltech, https://support.haltech.com/portal/en/kb/articles/recovery-time). V4 has no ramp; 40 ms more without
+        //    power stand in for it [estimate; no figure of the real car's is published]. It is the least, in steps of 10,
+        //    with which no up-shift from 70 to 84 km/h throws the car out at full throttle and full stick
+        //  - The engine's own friction while it turns free, which `gearbox.upshiftNeutralS` promises for a dog box and the
+        //    car didn't get: with the throttle open under an ignition cut V4's engine has no drag at all
+        "porsche-911-rsr" => Some(UpshiftCut { power_off_s: 0.10, engine_drag: true }),
+        _ => None,
+    }
+}
+
 /// Car `car_id`'s `powerCurve` is its engine's crank torque entered where the data means the torque after the
 /// driveline (as Assetto Corsa's `power.lut` does, which the ports follow): V4 takes the driveline's loss off it once
 /// more (× the config's `gearbox.efficiency`), so the crank makes the published torque and the wheels that less the
@@ -2104,8 +2138,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
-/// is.
+/// ([`power_scale`]), the upshift ([`upshift_rpm`], [`upshift_cut`]) and the pedal's map ([`throttle_map`]). A car not
+/// listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2163,6 +2197,10 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(map) = throttle_map(car_id) {
         config.engine.throttle_response_curve = map;
+    }
+    if let Some(c) = upshift_cut(car_id) {
+        config.gearbox.upshift_cut_s = Some(c.power_off_s);
+        config.gearbox.upshift_cut_lift = Some(c.engine_drag);
     }
     if let Some(g) = disc_geometry(car_id) {
         config.brakes.disc_geometry = Some(g);

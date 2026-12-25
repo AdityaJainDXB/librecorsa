@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, UpshiftCut, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, upshift_cut, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -915,6 +915,21 @@ fn the_911_rsr_opens_its_throttle_with_the_pedal_on_v4_only() {
     assert_eq!((&rsr.throttle_response_curve, &rsr.power_curve), (&straight, &plain.power_curve));
     assert_eq!(AppliedCalibration::of(Some(id), lc_sim::PhysicsModel::V4).to_json()["throttleMap"], lc_sim::serde_json::json!(straight));
     assert!(AppliedCalibration::of(Some("amg-gt3"), lc_sim::PhysicsModel::V4).to_json().get("throttleMap").is_none());
+}
+
+#[test]
+fn the_911_rsrs_power_comes_back_after_its_engine_has_slowed_on_v4_only() {
+    let id = "porsche-911-rsr";
+    assert_eq!(upshift_cut(id), Some(UpshiftCut { power_off_s: 0.10, engine_drag: true }));
+    for other in ["ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "amg-gt3", "lc-gt3", "lc26", "unlisted"] {
+        assert_eq!(upshift_cut(other), None, "{other}");
+    }
+    let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0.gearbox;
+    let rsr = spawned_config(SimWorld::on_flat_ground(), id).0.gearbox;
+    assert_eq!((rsr.upshift_cut_s, rsr.upshift_cut_lift), (Some(0.10), Some(true)));
+    // The change itself keeps its config's times
+    assert_eq!((rsr.upshift_neutral_s, rsr.shift_time_s, rsr.gears.upshift_rpm), (plain.upshift_neutral_s, plain.shift_time_s, plain.gears.upshift_rpm));
+    assert_eq!(AppliedCalibration::of(Some(id), lc_sim::PhysicsModel::V4).to_json()["upshiftCut"], lc_sim::serde_json::json!({"powerOffS": 0.10, "engineDrag": true}));
 }
 
 /// The fleet that races on V4 (the kart does not).
