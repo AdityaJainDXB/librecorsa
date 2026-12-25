@@ -60,7 +60,7 @@
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
 //! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
 //! | ferrari-488-gte | ×1.25 | ×0.95 | config's | 3800 |
-//! | porsche-911-rsr | ×1.13 | ×0.90 | config's | 3900 |
+//! | porsche-911-rsr | ×1.062 (+20 % in all) | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
 //! | bmw-m6-gt3 | ×1.115 | ×1.00 | 4600 | 4046 |
@@ -72,7 +72,7 @@
 //! | copa-montana | config's | config's | 4240 | 2221 |
 //! | zonda-c12r | config's | config's | 6330 | 5000 |
 //!
-//! The scales put each car's limit lap 0.8–1.5 % under the real IMSA qualifying pole of its class, on the mean of
+//! The scales put each car's limit lap 0.2–1.5 % under the real IMSA qualifying pole of its class, on the mean of
 //! Sebring, Watkins Glen, Road America and VIR. The Oreca's is fitted to its lap ratio to the AMG instead (below).
 //!
 //! **Tyre load curve** ([`tyre_load_curve`], applied by [`apply_grip_and_brakes`] before the grip scale): every dry
@@ -225,6 +225,7 @@
 //! | Car | Lift | ClA (m², ρ 1.225, 150 mph) |
 //! |---|---|---|
 //! | zonda-c12r | ×0.477 | 1.993, front 44.9 % (the config's share); config's 4.177 |
+//! | porsche-911-rsr | ×1.20 [estimate] | 3.42 at 200 km/h (622 kg at ρ 1.16), front 47 % (the config's share); config's 2.85 (521 kg) |
 //!
 //! **Zonda aero** [analogue: McLaren F1 GTR, 1997 long-tail, high-downforce trim]. The Zonda's data makes ClA 4.18 m² at
 //! CdA 0.86 (L/D 4.8), 12.3 kN at 250 km/h: about twice a GT1 car's. No downforce, drag or Cl/Cd of the Zonda GR (the
@@ -947,14 +948,17 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // VIR) lands about 1 % under them on the mean, at its real weight, on its data's brakes and its V4 power
         // ([`power_scale`]). The pole binds before an 8 % cornering edge over the AMG
         "ferrari-488-gte" => (1.25, 0.95),
-        // The same poles: about 0.8 % under them on the mean, on its data's brakes. It holds 2.1 to 2.3 g from 189 to
-        // 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g (press release,
-        // 11 Sept 2020,
-        // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf)
-        "porsche-911-rsr" => (1.13, 0.90),
+        // +20 % across over the car's data, 1.13 of it the class balance's. With its V4 downforce ([`lift_scale`]) it holds
+        // 2.1 to 2.3 g from 189 to 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g
+        // (press release, 11 Sept 2020,
+        // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf),
+        // and its limit lap is about 0.2 % under the same poles on the mean. On its data's grip it would be 5.5 % over them. Both
+        // figures fix the tyre and the downforce together, not how they share it: at ×1.13 and its data's downforce it did
+        // the same with more grip in slow corners, where no figure of a GTE car is published
+        "porsche-911-rsr" => (1.20 / 1.13, 0.90),
         // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight and on its data's
-        // brakes: about 0.8 % under them on the mean, within 0.1 % of the 911 RSR, whose data has the same tyre and whose class
-        // was balanced to one pace. At ×1.15 it was 1 % quicker than the RSR
+        // brakes: about 0.8 % under them on the mean, 0.6 % ahead of the 911 RSR, whose data has the same tyre and whose class
+        // was balanced to one pace
         "aston-vantage-gte" => (1.107, 0.92),
         // A limit lap against the real GTP qualifying poles (IMSA 2023/24, dry; Sebring, Watkins Glen, Road America: VIR
         // has none), with its V4 drag ([`drag_scale`]): 5 % less across puts it about 1.0 % under them on the mean (1.4 /
@@ -1053,7 +1057,7 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
         //    its data's torque and front share ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears
         //    lock first, as a driver of the real one reports (Auto Hebdo, 16 Aug 2019,
         //    https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
-        //    stops it from 200 to 60 km/h in 82 m, not 107
+        //    stops it from 200 to 60 km/h in 81 m, not 107
         //  - ferrari-488-gte, 3800 Nm: with 4940 a full pedal locked a wheel from 200 km/h down, the rears first at 100; now
         //    none, by a little at 100 km/h. 200 to 60 km/h in 83 m, not 108
         //  - aston-vantage-gte, 3750 Nm: with 5700 it locked its fronts from 66 to 76 % of the pedal at every speed; now at a
@@ -1556,6 +1560,15 @@ pub fn lift_scale(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         // ClA 1.993 m², the McLaren F1 GTR long-tail's, over its data's 4.177 (the module's **Zonda aero**)
         "zonda-c12r" => Some(0.477),
+        // [estimate] No downforce of the car is published. Its data makes 521 kg at 200 km/h, what a 911 GT3 R is given as (520
+        // kg, a magazine's figure read in a forum's translation, so a weak one,
+        // https://rennlist.com/forums/992-gt3-and-gt2rs-forum/1407919-the-992-gt3-rs-sport-auto-test-translated-to-english.html),
+        // and a GTE makes more than a GT3 (IMSA's technical director, https://racer.com/2022/01/28/insight-converting-the-corvette).
+        // The upper bound is a Hypercar's lift over drag of about 4
+        // (https://www.motorsportmagazine.com/articles/sports-cars/le-mans-hypercar-latest-entries-rules-and-specs-for-the-new-sports-car-category),
+        // ×1.38 at its data's drag, which IMSA's speed traps fit. ×1.20, 622 kg and 3.5, is between the two; the tyre takes the
+        // rest of what the Porsche Curves ask for ([`grip_scale`])
+        "porsche-911-rsr" => Some(1.20),
         _ => None,
     }
 }

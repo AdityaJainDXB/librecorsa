@@ -91,7 +91,7 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     // Lateral, longitudinal, brake torque (none: the config's)
     let cars = [
         ("ferrari-488-gte", 1.25, 0.95, None),
-        ("porsche-911-rsr", 1.13, 0.90, None),
+        ("porsche-911-rsr", 1.20 / 1.13, 0.90, None),
         ("aston-vantage-gte", 1.107, 0.92, None),
         ("bmw-m6-gt3", 1.115, 1.00, Some(4600.0)),
     ];
@@ -885,6 +885,21 @@ fn the_zonda_carries_the_mclaren_f1_gtr_long_tails_downforce_and_drag_on_v4_only
     let j = AppliedCalibration::of(Some("zonda-c12r"), lc_sim::PhysicsModel::V4).to_json();
     assert_eq!((j["liftScale"].as_f64(), j["dragScale"].as_f64()), (Some(0.477), Some(1.049)));
     assert!(AppliedCalibration::of(Some("zonda-c12r"), lc_sim::PhysicsModel::V3).to_json()["liftScale"].is_null());
+}
+
+#[test]
+fn the_911_rsr_carries_more_downforce_at_its_datas_balance_and_drag_on_v4_only() {
+    let id = "porsche-911-rsr";
+    assert_eq!((lift_scale(id), drag_scale(id), aero_kit(id)), (Some(1.20), None, None));
+    // Every element's lift × 1.20, so each axle's share is the config's; no drag moves
+    let (plain, rsr) = (spawned_config(SimWorld::on_flat_ground(), "unlisted").0.aero, spawned_config(SimWorld::on_flat_ground(), id).0.aero);
+    assert_eq!((rsr.front_lift, rsr.rear_lift, rsr.drag), (plain.front_lift * 1.20, plain.rear_lift * 1.20, plain.drag));
+    assert_eq!(rsr.wings.len(), plain.wings.len());
+    for (w, o) in rsr.wings.iter().zip(&plain.wings) {
+        assert_eq!(w.lut_aoa_cl, o.lut_aoa_cl.iter().map(|p| [p[0], p[1] * 1.20]).collect::<Vec<_>>(), "{:?}", w.name);
+        assert_eq!((&w.lut_aoa_cd, w.position_z, w.area, w.angle_deg), (&o.lut_aoa_cd, o.position_z, o.area, o.angle_deg), "{:?}", w.name);
+    }
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "V3 keeps the config the TS sim has");
 }
 
 /// The fleet that races on V4 (the kart does not).
