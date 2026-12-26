@@ -10380,9 +10380,11 @@ export class DriveSession {
               v4Play.stats.spawns
             );
             // Standing with that driver at the wheel, past its own try to rejoin: back on the road, on its line
+            // (a dry car is not stuck: it is out of the race's fuel, and putting it back would not get it going)
+            const outOfFuel = aiFieldOf(raceNow())?.fuelUse === true && drivenTel().fuelKg <= 0;
             if (
               pilotRescue.step(dtSeconds, {
-                driven: v4Reads() && v4DriverLink!.drivesPlayer(v4Play.stats.spawns) && carStepped && !gridHeld && !playerPitLane() && !(drivenTel().race?.damage?.terminal ?? false),
+                driven: v4Reads() && v4DriverLink!.drivesPlayer(v4Play.stats.spawns) && carStepped && !gridHeld && !playerPitLane() && !(drivenTel().race?.damage?.terminal ?? false) && !outOfFuel,
                 speedMs: drivenSpeedMs(),
                 others: pilotOthers(),
               })
