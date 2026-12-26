@@ -169,24 +169,67 @@ fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
     assert_eq!((gt_tyre("ferrari-488"), gt_tyre_scale("lc-lmdh", PhysicsTyreCompound::ProtoMedium, [1.6, 1.6])), (None, None));
 }
 
-/// The AMG's and the LC-GT3's slicks peak where their data has them (`AmgGt3Config.ts` as first ported: 6.12° and 6.06°, ×1.05
-/// along), not at the 6.7° and 6.0° their config took from logs.
+/// Where a compound peaks, front and rear: its angle (°) and its stiffness along over that across.
+fn peaks(c: &CarPhysicsConfig, k: PhysicsTyreCompound) -> [[f64; 2]; 2] {
+    let t = &c.tyre_compounds[&k];
+    let front = [t.model_data.friction_limit_angle, t.model_data.long_stiffness_mult].map(Option::unwrap);
+    let rear = t.rear_override.as_ref().and_then(|r| r.model_data.as_ref()).map_or([None; 2], |r| [r.friction_limit_angle, r.long_stiffness_mult]);
+    [front, [rear[0].unwrap_or(front[0]), rear[1].unwrap_or(front[1])]]
+}
+
+/// More friction on a tyre isn't more stiffness: with a grip scale every slick's force rises from zero slip as its data's does,
+/// across and along, and its peak is as much further out as its friction is higher.
 #[test]
-fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
+fn a_grip_scale_moves_the_peak_out_and_leaves_the_stiffness_on_v4_only() {
     let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
-    let peaks = |c: &CarPhysicsConfig, k: PhysicsTyreCompound| {
-        let t = &c.tyre_compounds[&k];
-        let r = t.rear_override.as_ref().unwrap().model_data.as_ref().unwrap();
-        [(t.model_data.friction_limit_angle, t.model_data.long_stiffness_mult), (r.friction_limit_angle, r.long_stiffness_mult)]
-    };
-    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+    let tan = |deg: f64| lc_math::det64::tan(deg.to_radians());
+    // The grip over the data, across and along, and what the config holds of it without a stiffer tyre
+    for (id, over, held) in [
+        ("ferrari-488-gte", [1.20; 2], 1.0),
+        ("porsche-911-rsr", [1.20; 2], 1.13),
+        ("aston-vantage-gte", [1.20; 2], 1.12),
+        ("bmw-m6-gt3", [1.10; 2], 1.0),
+        ("lc-lmdh", [0.95, 1.0], 1.0),
+        ("amg-gt3", [1.10; 2], 1.0),
+        ("bmw-m4-gt3", [1.10; 2], 1.0),
+        ("lc-gt3", [1.10; 2], 1.0),
+    ] {
         let c = spawned_config(SimWorld::on_flat_ground(), id).0;
-        for k in base.tyre_compounds.keys().copied() {
-            let wet = matches!(k, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet);
-            let want = if wet { peaks(&base, k) } else { [(Some(6.12), Some(1.05)), (Some(6.06), Some(1.05))] };
-            assert_eq!(peaks(&c, k), want, "{id} {k:?}");
+        for ((compound, axle, mu, _), (_, _, bmu, _)) in dry_mu(&c).iter().zip(&dry_mu(&base)) {
+            let i = usize::from(*axle == "rear");
+            // The AMG's slicks are their data's own, not its config's: 6.12° and 6.06°, ×1.05 along, and one μ on both axes
+            let (data_mu, [angle, along]) = match slick_peaks(id) {
+                Some(p) => (mu.map(|m| m / 1.10), [p[i].angle_deg, p[i].long_stiffness]),
+                None => (bmu.map(|m| m / held), peaks(&base, *compound)[i]),
+            };
+            let [got_angle, got_along] = peaks(&c, *compound)[i];
+            let stiff = |mu: [f64; 2], angle: f64, along: f64| [mu[0] / tan(angle), mu[1] * along / tan(angle)];
+            for (axis, (got, want)) in stiff(*mu, got_angle, got_along).into_iter().zip(stiff(data_mu, angle, along)).enumerate() {
+                assert!((got / want - 1.0).abs() < 1e-12, "{id} {compound:?} {axle} axis {axis}: {got} for {want}");
+            }
+            assert!((tan(got_angle) / tan(angle) / over[0] - 1.0).abs() < 1e-12, "{id} {compound:?} {axle}: peaks at {got_angle}");
+            assert!((tan(got_angle) / got_along / (tan(angle) / along) / over[1] - 1.0).abs() < 1e-12, "{id} {compound:?} {axle}: along");
         }
         assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.tyre_compounds, base.tyre_compounds, "{id} on V3");
+    }
+}
+
+/// The AMG's and the LC-GT3's slicks peak at their data's slip (`AmgGt3Config.ts` as first ported: 6.12° and 6.06°, ×1.05
+/// along) moved out by their class's grip, not at the 6.7° and 6.0° their config took from logs.
+#[test]
+fn the_amgs_slicks_peak_from_their_datas_slip_on_v4_only() {
+    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        assert_eq!(slick_peaks(id).unwrap().map(|p| [p.angle_deg, p.long_stiffness]), [[6.12, 1.05], [6.06, 1.05]], "{id}");
+        let c = spawned_config(SimWorld::on_flat_ground(), id).0;
+        for k in [PhysicsTyreCompound::Gt3Soft, PhysicsTyreCompound::Gt3Medium, PhysicsTyreCompound::Gt3Hard] {
+            for ([angle, along], want) in peaks(&c, k).into_iter().zip([6.727, 6.661]) {
+                assert!((angle - want).abs() < 5e-4 && (along - 1.05).abs() < 1e-12, "{id} {k:?}: {angle} and {along}");
+            }
+        }
+        for k in [PhysicsTyreCompound::Gt3Intermediate, PhysicsTyreCompound::Gt3Wet] {
+            assert_eq!(peaks(&c, k), peaks(&base, k), "{id} {k:?}");
+        }
     }
     // The other GT cars' data is their config's
     for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
@@ -255,7 +298,7 @@ fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
     assert_eq!(base.brakes.max_torque_nm, 4850.0);
     for (id, nm) in [
         ("ferrari-488-gte", Some(4800.0)),
-        ("porsche-911-rsr", Some(4650.0)),
+        ("porsche-911-rsr", Some(4660.0)),
         ("aston-vantage-gte", Some(4740.0)),
         ("bmw-m6-gt3", Some(4830.0)),
         ("amg-gt3", None),

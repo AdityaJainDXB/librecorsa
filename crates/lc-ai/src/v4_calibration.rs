@@ -58,6 +58,9 @@
 //! | GTE | porsche-911-rsr, ferrari-488-gte, aston-vantage-gte | ×1.20 [derived; analogue for the last two] | 1.16–1.28 |
 //! | GT3 | amg-gt3 (the bmw-m4-gt3 too), lc-gt3, bmw-m6-gt3 | ×1.10 [derived] | 1.05–1.12 |
 //!
+//! - The figure is the rubber's friction, not the tyre's stiffness: the force still rises with the slip as the data's does, and
+//!   peaks that much further out, across and along (**Grip and brakes**). In front the slicks peak at 6.7° on the AMG, 7.3° on
+//!   the M6 and 7.5 to 7.8° on the GTEs; under braking at 9 to 11 % of slip, a point further than their data's.
 //! - GTE: Porsche gives the 911 RSR's peaks in the Porsche Curves as 2.29 g at 189 km/h to 2.42 g at 228 (press release, 11
 //!   Sept 2020,
 //!   https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf).
@@ -91,9 +94,9 @@
 //! the compound the car starts on, so the wheel weighs the same share of it.
 //!
 //! **Slick peaks** ([`slick_peaks`], applied by [`apply_grip_and_brakes`]). The AMG's and the LC-GT3's slicks have their data's
-//! own peak slip angles, 6.12° in front and 6.06° behind, and its stiffness along the tyre, ×1.05 at both ends. Their
-//! config's 6.7° and 6.0°, ×1.15 and ×1.03 were moved to meet the steering angle of the same logs, whose origin isn't known.
-//! Along the tyre the peak stays where it was, at 9.2 to 9.3 % of slip under braking.
+//! own peak slip angles, 6.12° in front and 6.06° behind, and its stiffness along the tyre, ×1.05 at both ends, before the
+//! class's grip moves them out. Their config's 6.7° and 6.0°, ×1.15 and ×1.03 were moved to meet the steering angle of the
+//! same logs, whose origin isn't known.
 //!
 //! **Gears** ([`gear_ratios`], applied by [`apply_gear_ratios`]). The AMG GT3's gearbox is homologated, and a dealer lists its
 //! ratios as "the homologized HLS transaxle for the Mercedes AMG-GT3", 2016 to current: 3.000, 2.125, 1.667, 1.381, 1.208 and
@@ -124,12 +127,16 @@
 //! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
 //! same share of the grip; the longitudinal one on `Dx0` and `dxCurve`; both front and rear override. Intermediates and
-//! wets keep theirs:
+//! wets keep theirs.
+//!
+//! A scale is friction only: what it puts on the data's tyre moves the peak slip out by as much on its own axis, so the
+//! stiffness at zero slip stays the data's (`TyreChange`). With the peak left in place a slick would be stiffer by its grip, and
+//! a newton of load on the GT cars' fronts would turn as hard as on the stiffest race tyre with a published test, or harder.
 //!
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
 //! | amg-gt3, lc-gt3 | **GT tyres** | **GT tyres** | config's, its data's | 4850 |
-//! | porsche-911-rsr | **GT tyres** | **GT tyres** | 4650 [derived] | 3900 |
+//! | porsche-911-rsr | **GT tyres** | **GT tyres** | 4660 [derived] | 3900 |
 //! | ferrari-488-gte | **GT tyres** | **GT tyres** | 4800 [derived] | 3800 |
 //! | aston-vantage-gte | **GT tyres** | **GT tyres** | 4740 [derived] | 3750 |
 //! | bmw-m6-gt3 | **GT tyres** | **GT tyres** | 4830 [derived] | 4046 |
@@ -779,7 +786,8 @@
 //! not identified, and runs its config as given.
 
 use lc_sim::config::{BrakeDiscGeometry, BrakeDiscSize, CarPhysicsConfig, DiscMaterial, HeightRef, LutPoints, WingData, WingName, PhysicsTyreCompound, TyresCompoundData, TyresModelData, TyresModelDataPartial};
-use lc_sim::vehicle::FFB_REFERENCE_NM;
+use lc_sim::vehicle::config_ext::DEFAULT_FRICTION_LIMIT_ANGLE_DEG;
+use lc_sim::vehicle::{DEG2RAD, FFB_REFERENCE_NM};
 use lc_sim::v4::mass_v4::{InertiaFigure, MassFigures};
 use lc_sim::v4::thermal_v4::CureParams;
 use lc_sim::v4::wake_v4::{DF_DECAY_M, DirtyAirV4};
@@ -840,7 +848,8 @@ pub struct AppliedCalibration {
     pub grip: Option<GripScale>,
     /// The dry compounds' grip over the car's source data, a GT class's one figure ([`gt_tyre`]).
     pub gt_tyre: Option<f64>,
-    /// The dry compounds' peak slip angles and stiffness along the tyre, front and rear ([`slick_peaks`]).
+    /// The dry compounds' peak slip angles and stiffness along the tyre, front and rear, before their grip moves them
+    /// ([`slick_peaks`]).
     pub slick_peaks: Option<[SlickPeak; 2]>,
     /// The dry compounds' peak friction past a load, in place of the config's curve there.
     pub load_curve: Option<LoadCurve>,
@@ -1178,7 +1187,7 @@ pub fn gt_tyre_scale(car_id: &str, compound: PhysicsTyreCompound, mu: [f64; 2]) 
     })
 }
 
-/// Where a slick's force peaks.
+/// Where a tyre's force peaks.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SlickPeak {
     /// `friction_limit_angle` (°).
@@ -1187,7 +1196,7 @@ pub struct SlickPeak {
     pub long_stiffness: f64,
 }
 
-/// Car `car_id`'s slicks' peaks on V4, front and rear, in place of its config's (the module's **Slick peaks**).
+/// Car `car_id`'s slicks' peaks in its data, front and rear, in place of its config's (the module's **Slick peaks**).
 #[must_use]
 pub fn slick_peaks(car_id: &str) -> Option<[SlickPeak; 2]> {
     match physics_model(car_id) {
@@ -1297,7 +1306,7 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
         //  - ferrari-488-gte: the rears first
         //  - aston-vantage-gte: the fronts first
         //  - bmw-m6-gt3: the fronts first; its ABS works from there down
-        "porsche-911-rsr" => Some(4650.0),
+        "porsche-911-rsr" => Some(4660.0),
         "ferrari-488-gte" => Some(4800.0),
         "aston-vantage-gte" => Some(4740.0),
         "bmw-m6-gt3" => Some(4830.0),
@@ -1829,6 +1838,73 @@ fn scale_partial(m: &mut TyresModelDataPartial, k: GripScale) {
     }
     scale_points(&mut m.dy_curve, k.lateral);
     scale_points(&mut m.dx_curve, k.longitudinal);
+}
+
+/// What V4 makes of an axle's tyre in one compound, over what its config has.
+#[derive(Debug, Clone, Copy)]
+struct TyreChange {
+    /// Its peak friction.
+    mu: GripScale,
+    /// The tangent of its peak slip angle.
+    tan_peak: f64,
+    /// Its stiffness along over that across.
+    long_stiffness: f64,
+}
+
+impl TyreChange {
+    /// Car `car_id`'s for a dry `compound` with friction `mu` (across and along) and a peak at `peak` in its config, `axle` 0
+    /// in front and 1 behind; `None`: the config's as it is.
+    ///
+    /// The stiffness at zero slip is `3 μ / tan(peak)` across, and `longStiffnessMult` times that along. Friction put on the
+    /// data's tyre leaves it alone by moving the peak out as much, on each axis by its own.
+    fn dry(car_id: &str, compound: PhysicsTyreCompound, axle: usize, mu: [f64; 2], peak: SlickPeak) -> Option<Self> {
+        let scale = grip_scale(car_id);
+        let mu = scale.or_else(|| gt_tyre_scale(car_id, compound, mu))?;
+        // Over the data, not the config: a class balance raised the config's friction and left its peak where the data has it
+        let over = scale.or_else(|| gt_tyre(car_id).map(|k| GripScale { lateral: k, longitudinal: k }))?;
+        let data = slick_peaks(car_id).map_or(peak, |p| p[axle]);
+        Some(Self {
+            mu,
+            tan_peak: over.lateral * det64::tan(data.angle_deg * DEG2RAD) / det64::tan(peak.angle_deg * DEG2RAD),
+            long_stiffness: data.long_stiffness / peak.long_stiffness * over.lateral / over.longitudinal,
+        })
+    }
+
+    /// Where a tyre that peaks at `p` in its config peaks after it.
+    fn peak(&self, p: SlickPeak) -> SlickPeak {
+        SlickPeak {
+            angle_deg: det64::atan(det64::tan(p.angle_deg * DEG2RAD) * self.tan_peak) / DEG2RAD,
+            long_stiffness: p.long_stiffness * self.long_stiffness,
+        }
+    }
+}
+
+/// Where `data`'s tyres peak and their friction across and along at the reference load, front and rear: the rear's own
+/// figures, else the front's.
+fn axle_tyres(data: &TyresCompoundData) -> [([f64; 2], SlickPeak); 2] {
+    let m = &data.model_data;
+    let angle_deg = m.friction_limit_angle.filter(|a| *a > 0.0).unwrap_or(DEFAULT_FRICTION_LIMIT_ANGLE_DEG);
+    let long_stiffness = m.long_stiffness_mult.unwrap_or_else(|| det64::tan(angle_deg * DEG2RAD) / m.slip_ratio_limit);
+    let front = ([m.dy0, m.dx0], SlickPeak { angle_deg, long_stiffness });
+    let rear = data.rear_override.as_ref().and_then(|r| r.model_data.as_ref()).map_or(front, |r| {
+        let peak = SlickPeak { angle_deg: r.friction_limit_angle.unwrap_or(angle_deg), long_stiffness: r.long_stiffness_mult.unwrap_or(long_stiffness) };
+        ([r.dy0.unwrap_or(m.dy0), r.dx0.unwrap_or(m.dx0)], peak)
+    });
+    [front, rear]
+}
+
+/// Puts each axle's change on `data`.
+fn change_tyres(data: &mut TyresCompoundData, change: [TyreChange; 2]) {
+    let [front, rear] = axle_tyres(data).map(|(_, p)| p);
+    let m = &mut data.model_data;
+    scale_model(m, change[0].mu);
+    let p = change[0].peak(front);
+    (m.friction_limit_angle, m.long_stiffness_mult) = (Some(p.angle_deg), Some(p.long_stiffness));
+    if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut()) {
+        scale_partial(m, change[1].mu);
+        let p = change[1].peak(rear);
+        (m.friction_limit_angle, m.long_stiffness_mult) = (Some(p.angle_deg), Some(p.long_stiffness));
+    }
 }
 
 /// Car `car_id`'s drag scale on V4, over its config's body and wing drag.
@@ -2447,40 +2523,30 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 }
 
 /// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, differential, lift, drag, aero kit, power and upshift
-/// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
-/// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
-/// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the
+/// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), its friction across and along and the
+/// peak slip that goes with it (front, and the rear override's own), the FFB reference with the lateral, the lift
+/// ([`lift_scale`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the
 /// steering's stiffness ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
     apply_dx_curve(car_id, config);
-    let scale = |compound: PhysicsTyreCompound, mu: [f64; 2]| grip_scale(car_id).or_else(|| gt_tyre_scale(car_id, compound, mu));
+    let change = |compound: PhysicsTyreCompound, data: &TyresCompoundData| -> Option<[TyreChange; 2]> {
+        let [(mu_f, peak_f), (mu_r, peak_r)] = axle_tyres(data);
+        Some([TyreChange::dry(car_id, compound, 0, mu_f, peak_f)?, TyreChange::dry(car_id, compound, 1, mu_r, peak_r)?])
+    };
     let start = config.compound_for_slot(config.v4_start_slot());
-    let ffb = config.compound_data(start).and_then(|t| scale(start, [t.model_data.dy0, t.model_data.dx0]));
+    let start = config.compound_data(start).and_then(|t| change(start, t));
     for (compound, data) in &mut config.tyre_compounds {
         if is_wet_weather(*compound) {
             continue;
         }
-        let front = [data.model_data.dy0, data.model_data.dx0];
-        if let Some(k) = scale(*compound, front) {
-            scale_model(&mut data.model_data, k);
-        }
-        if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut())
-            && let Some(k) = scale(*compound, [m.dy0.unwrap_or(front[0]), m.dx0.unwrap_or(front[1])])
-        {
-            scale_partial(m, k);
-        }
-        if let Some([front, rear]) = slick_peaks(car_id) {
-            (data.model_data.friction_limit_angle, data.model_data.long_stiffness_mult) = (Some(front.angle_deg), Some(front.long_stiffness));
-            if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut()) {
-                (m.friction_limit_angle, m.long_stiffness_mult) = (Some(rear.angle_deg), Some(rear.long_stiffness));
-            }
+        if let Some(c) = change(*compound, data) {
+            change_tyres(data, c);
         }
     }
-    if let Some(k) = ffb {
-        config.chassis.ffb_reference_nm = Some(config.chassis.ffb_reference_nm.unwrap_or(FFB_REFERENCE_NM) * k.lateral);
+    if let Some([front, _]) = start {
+        config.chassis.ffb_reference_nm = Some(config.chassis.ffb_reference_nm.unwrap_or(FFB_REFERENCE_NM) * front.mu.lateral);
     }
     if let Some(nm) = brake_torque_nm(car_id) {
         config.brakes.max_torque_nm = nm;
