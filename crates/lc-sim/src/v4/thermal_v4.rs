@@ -368,10 +368,7 @@ impl ThermalV4Corner {
 /// 900 J/(kg·K); 0.26, 1 150 and 1 900.
 const ASPHALT_EFFUSIVITY: f64 = 1_590.0;
 const TREAD_EFFUSIVITY: f64 = 750.0;
-/// The share of the road's surface the tread stands on, its stones' tops [est]. With it a locked wheel keeps what was
-/// measured of its peak from 32 to 100 km/h: R. F. Lambourn and A. Wesley, TRL report PPR496 (2010), a racing
-/// motorcycle tyre 0.63-0.72 falling to 0.54-0.56 on dry roads, a car tyre 0.74-0.82 to 0.58-0.65 dry and 0.64-0.67 to
-/// 0.49-0.52 wet.
+/// The share of the road's surface the tread stands on, its stones' tops [est].
 const ROAD_TOUCHED: f64 = 0.5;
 /// How the heat of a passing tread falls short of a standing one's, `1 / (1 + PASSING √(rim speed / sliding speed))`:
 /// Carslaw and Jaeger's body heated through a conductance (the road's, `3/4 √(π v / l) √(k ρ c)`), averaged over its
@@ -388,7 +385,8 @@ const HELD_PATCH_TAU_S: f64 = 0.02;
 /// cool. A locked wheel's stays there and gets as hot as the road can be rubbed: J. C. Jaeger's band source (1942),
 /// `4/3 q √(l / (π v)) / √(k ρ c)` on average, `q` the heat per area and `l` the patch's length. `power_w` is the
 /// patch's sliding power, `slide_ms` and `rim_ms` its sliding speed and the rim's, `fz` its load on `psi` of air and
-/// `width_m` of tread.
+/// `width_m` of tread. Grip does not read it: the sliding law's figures for a locked wheel were measured with this heat
+/// in them ([`crate::v4::slide_v4`]).
 #[must_use]
 pub fn held_patch_heat(power_w: f64, slide_ms: f64, rim_ms: f64, fz: f64, psi: f64, width_m: f64) -> f64 {
     if !(power_w > 0.0 && slide_ms > 0.5 && fz > 100.0) {
@@ -639,25 +637,6 @@ mod tests {
         assert!(c.held_patch_k < 0.01);
         (0..200).for_each(|_| c.step_held_patch(0.0, 0.002));
         assert_eq!(c.held_patch_k, 0.0);
-    }
-
-    #[test]
-    fn a_locked_slick_keeps_what_was_measured() {
-        // The share of its peak (μ 1.6) a warm GT3 front keeps locked at `kmh`: the sliding law's by the patch's heat
-        let share = |kmh: f64| {
-            let v = kmh / 3.6;
-            let slid = crate::v4::slide_v4::SLICK.share(v, 1e3);
-            let mut s = slid;
-            for _ in 0..50 {
-                let held = held_patch_heat(1.6 * s * 5000.0 * v, v, 0.0, 5000.0, 26.0, 0.30);
-                s = slid * crate::tyre_flash_thermal::evaluate_dry_overheat_grip(&[92.0; 3], &[held; 3], &[88.0; 3], &[1.0 / 3.0; 3], 100.0, 0.95);
-            }
-            s
-        };
-        let got = [share(32.0), share(64.0), share(100.0)];
-        for (x, [lo, hi]) in got.into_iter().zip([[0.63, 0.72], [0.56, 0.68], [0.53, 0.60]]) {
-            assert!(x >= lo && x <= hi, "{got:?}");
-        }
     }
 
     #[test]
