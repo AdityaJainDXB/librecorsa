@@ -366,8 +366,8 @@
 //! front share is not published, so the Zonda keeps its data's 44.9 %. Both scales are one figure each across every
 //! element, the floor's included, so the data's balance, pitch response and wing clicks stay as they are.
 //!
-//! **Power and shift point** ([`crank_torque_data`] and [`power_scale`] on the engine's `powerCurve` and
-//! `outputPowerCap` curve, [`upshift_rpm`] on `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
+//! **Power and shift point** ([`crank_torque_data`], [`power_scale`] and [`torque_anchors`] on the engine's `powerCurve`
+//! (the first two on its `outputPowerCap` curve too), [`upshift_rpm`] on `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
 //!
 //! | Car | Power | Peak (kW) | Upshift (rpm) | Config's |
 //! |---|---|---|---|---|
@@ -385,6 +385,14 @@
 //! | fr35-2014 | ×0.976 | 404.7 (the published 395 kW and 450 Nm disagree with the curve; split) | config's | 414.6 kW |
 //! | euronascar | ×1.064 | 298.5 (400 bhp, the series') | config's | 280.5 kW |
 //! | legends-car | ×0.937 | 100.7 (135 hp, the maker's) | config's | 107.5 kW |
+//! | porsche-934-rsr | 588 Nm at 5400, 487 Nm (357 kW) at 7000 ([`torque_anchors`]) | 357.0 | config's | 395.6 kW at 7000, 546 Nm at 5400 |
+//!
+//! The Porsche 934 of 1976 made 485 PS (357 kW) at 7000 rpm (Porsche's press kit on its turbos,
+//! https://newsroom.porsche.com/en/press-kits/50-years-porsche-turbo/Porsche-and-turbo-technology-in-motorsport--from-pioneer-to-world-champion.html;
+//! the 7000 from Stuttcars, https://www.stuttcars.com/porsche-934/) and 588 Nm at 5400 rpm (Ultimate Car Page,
+//! https://www.ultimatecarpage.com/spec/1663/Porsche-934.html, and Stuttcars). No one factor meets both on its curve
+//! (×0.90 at 7000, ×1.08 at 5400), so the factor goes straight from one to the other between them and holds past
+//! each: below 5400 and past 7000 the curve keeps its data's shape, and the turbo its data's onset.
 //!
 //! The Suzuki Liana's is **this model's own fit** (17 Dec 2026) to its published figures, the 1.6 sedan of 2004–07
 //! with the 5-speed manual: 78 kW, 0–100 km/h in 11.7 s, 175 km/h, kerb weight 1125 kg [cars-data.com, "Suzuki
@@ -886,6 +894,8 @@ pub struct AppliedCalibration {
     pub gear_ratios: Option<GearRatios>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
+    /// The torque the power curve passes through, (rpm, Nm) ([`torque_anchors`]).
+    pub torque_anchors: Option<&'static [[f64; 2]]>,
     /// `engine.throttleResponseCurve` ([`throttle_map`]).
     pub throttle_map: Option<LutPoints>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
@@ -953,6 +963,7 @@ impl AppliedCalibration {
                 tyre_construction: Some(tyre_construction(id)),
                 gear_ratios: gear_ratios(id),
                 upshift_rpm: upshift_rpm(id),
+                torque_anchors: torque_anchors(id),
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
                 static_toe_deg: static_toe_deg(id),
@@ -993,6 +1004,7 @@ impl AppliedCalibration {
             || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
             || self.camber_trim_deg.is_some()
+            || self.torque_anchors.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -1003,7 +1015,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]` and `camberTrimDeg: [front, rear]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `camberTrimDeg: [front, rear]` and `torqueAnchors: [[rpm, Nm], …]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1079,6 +1091,9 @@ impl AppliedCalibration {
         }
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
+        }
+        if let Some(a) = self.torque_anchors {
+            json["torqueAnchors"] = lc_sim::serde_json::json!(a);
         }
         if let Some(c) = self.camber_trim_deg {
             json["camberTrimDeg"] = lc_sim::serde_json::json!(c);
@@ -1950,6 +1965,42 @@ pub fn power_scale(car_id: &str) -> Option<f64> {
     }
 }
 
+/// Car `car_id`'s full-throttle crank torque at some engine speeds, (rpm, Nm), from its figures: V4 runs its power curve
+/// through them ([`apply_torque_anchors`]).
+#[must_use]
+pub fn torque_anchors(car_id: &str) -> Option<&'static [[f64; 2]]> {
+    match physics_model(car_id) {
+        // 588 Nm at 5400 rpm, and 357 kW (485 PS) at 7000 rpm, 487 Nm (the module's **Power and shift point**)
+        "porsche-934-rsr" => Some(&[[5400.0, 588.0], [7000.0, 357_000.0 * 30.0 / (core::f64::consts::PI * 7000.0)]]),
+        _ => None,
+    }
+}
+
+/// `points`' value at `x`, straight between points and held past either end.
+fn value_at(points: &[[f64; 2]], x: f64) -> f64 {
+    let i = points.partition_point(|p| p[0] < x);
+    match (i.checked_sub(1).map(|j| points[j]), points.get(i)) {
+        (Some([x0, y0]), Some(&[x1, y1])) => y0 + (y1 - y0) * (x - x0) / (x1 - x0),
+        (Some([_, y]), None) | (None, Some(&[_, y])) => y,
+        (None, None) => 0.0,
+    }
+}
+
+/// Car `car_id`'s V4 power curve through its [`torque_anchors`]: each point, and one at each anchor's rpm, times a factor
+/// that is the anchor's over the curve's own at each anchor, straight between them and held past the first and the last.
+fn apply_torque_anchors(car_id: &str, config: &mut CarPhysicsConfig) {
+    let Some(anchors) = torque_anchors(car_id) else { return };
+    let curve = &config.engine.power_curve;
+    let factors: Vec<[f64; 2]> = anchors.iter().map(|&[rpm, nm]| [rpm, nm * rpm * core::f64::consts::PI / 30_000.0 / value_at(curve, rpm)]).collect();
+    let mut points = curve.clone();
+    points.extend(anchors.iter().filter(|a| !curve.iter().any(|p| p[0] == a[0])).map(|a| [a[0], value_at(curve, a[0])]));
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    for p in &mut points {
+        p[1] *= value_at(&factors, p[0]);
+    }
+    config.engine.power_curve = points;
+}
+
 /// Car `car_id`'s brake discs on V4 (`brakes.discGeometry`, which V3 and the TS physics do not read), where its data
 /// has none (see the module's **Brake discs**).
 #[must_use]
@@ -2532,6 +2583,7 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
             p[1] *= k;
         }
     }
+    apply_torque_anchors(car_id, config);
     apply_gear_ratios(car_id, config);
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;

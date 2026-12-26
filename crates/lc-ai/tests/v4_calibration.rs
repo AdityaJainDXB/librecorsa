@@ -927,6 +927,30 @@ fn the_mx5_cup_weighs_its_series_minimum_with_a_driver_on_v4_only() {
 }
 
 #[test]
+fn the_934s_engine_makes_its_published_torque_and_power_on_v4_only() {
+    let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+    let (c, _) = spawned_config(SimWorld::on_flat_ground(), "porsche-934-rsr");
+    let at = |curve: &[[f64; 2]], rpm: f64| {
+        let i = curve.partition_point(|p| p[0] < rpm);
+        let ([x0, y0], [x1, y1]) = (curve[i.max(1) - 1], curve[i.min(curve.len() - 1)]);
+        if x1 == x0 { y0 } else { y0 + (y1 - y0) * (rpm - x0) / (x1 - x0) }
+    };
+    // Anchored on the AMG's curve here (the car's own is not in the tree): 588 Nm at 5400 and 357 kW at 7000
+    let nm = at(&c.engine.power_curve, 5400.0) * 30_000.0 / (5400.0 * core::f64::consts::PI);
+    assert!((nm - 588.0).abs() < 1e-9, "{nm}");
+    assert!((at(&c.engine.power_curve, 7000.0) - 357.0).abs() < 1e-9);
+    // Between and past them, the factor is straight between the two and held
+    let k = |rpm: f64| at(&c.engine.power_curve, rpm) / at(&plain.engine.power_curve, rpm);
+    for p in &plain.engine.power_curve {
+        let want = if p[0] <= 5400.0 { k(5400.0) } else if p[0] >= 7000.0 { k(7000.0) } else { k(5400.0) + (k(7000.0) - k(5400.0)) * (p[0] - 5400.0) / 1600.0 };
+        if p[1] > 0.0 {
+            assert!((k(p[0]) - want).abs() < 1e-9, "at {} rpm ×{}, not ×{want}", p[0], k(p[0]));
+        }
+    }
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "porsche-934-rsr"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
+}
+
+#[test]
 fn a_cars_tyre_radii_are_the_ones_its_physics_runs() {
     let s = "vw-scirocco-gtx";
     let r = TyreSize::marked(185.0, 60.0, 14.0).radius;
