@@ -242,6 +242,11 @@
 //! and 60 N·m were tuned while the solve locked twice as hard as the data says. The lc-gt3's 0.55 and 70 N·m were set
 //! against those, so it follows the AMG; its power figure (0.32) stays its own.
 //!
+//! The aston-vantage-gte's preload is 100 N·m [class analogue: the porsche-911-rsr's, the ferrari-488-gte's and the
+//! bmw-m6-gt3's, all three in their data]. Its own data says 8, with no preload among the garage's settings, and at 8 an
+//! unloaded rear wheel is almost on its own: braking into a corner at 60 % of the pedal, a driver who holds the arc and
+//! corrects 0.15 s late loses it (46°), and at 100 doesn't (5°). Its coast stays the config's 0.6.
+//!
 //! The rest keep the config's, as each side's: the lc26's was tuned in the car, and the ka100 has one solid axle.
 //!
 //! **Engine size** ([`engine_size_l`], [`lc_sim::v4::driveline_v4::open_throttle_drag_nm`]): what an engine drags with its
@@ -1666,6 +1671,7 @@ pub fn diff_share(car_id: &str) -> Option<[f64; 2]> {
 pub fn diff_coast_preload(car_id: &str) -> Option<[f64; 2]> {
     match physics_model(car_id) {
         "amg-gt3" | "lc-gt3" => Some([0.45, 98.0]),
+        "aston-vantage-gte" => Some([0.6, 100.0]),
         _ => None,
     }
 }

@@ -1242,6 +1242,22 @@ fn the_amgs_differential_is_its_datas() {
     assert_eq!(j["diffCoastPreload"], lc_sim::serde_json::json!([0.45, 98.0]));
 }
 
+/// The Vantage's preload is the other GTEs' and the M6's, for the 8 N·m of its data: on V4 only, with its config's coast.
+#[test]
+fn the_vantages_differential_has_its_classs_preload() {
+    assert_eq!(diff_coast_preload("aston-vantage-gte"), Some([0.6, 100.0]));
+    let Some(config) = fleet_config("aston-vantage-gte") else {
+        println!("SKIP  the Vantage's own config: the fleet is not exported here");
+        return;
+    };
+    let own = CarPhysicsConfig::from_json_str(&config).unwrap().differential.settings;
+    assert_eq!((own.coast, own.preload), (0.6, 8.0));
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "bmw-m6-gt3"] {
+        let class = CarPhysicsConfig::from_json_str(&fleet_config(id).unwrap()).unwrap().differential.settings;
+        assert_eq!(class.preload, 100.0, "{id}");
+    }
+}
+
 #[test]
 fn the_cars_whose_rules_ban_inerters() {
     for id in ["lc26", "f12026-car", "lc25", "lc-lmdh", "oreca-07", "vanwall-680", "fr35-2014"] {

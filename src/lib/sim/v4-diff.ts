@@ -9,4 +9,5 @@ import type { VehicleModelId } from "@/types/f1";
 export const V4_DIFF_COAST_PRELOAD: Readonly<Partial<Record<VehicleModelId, { coast: number; preload: number }>>> = {
   "amg-gt3": { coast: 0.45, preload: 98 },
   "lc-gt3": { coast: 0.45, preload: 98 },
+  "aston-vantage-gte": { coast: 0.6, preload: 100 },
 };
