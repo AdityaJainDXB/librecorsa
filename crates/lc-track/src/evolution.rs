@@ -32,9 +32,14 @@ pub const GROOVE_DUST_DAMPING: f64 = 0.25;
 pub const TRACK_EVOLUTION_BASE_C: f64 = 41.0;
 /// Rubber laid per second by a car on the line, before the slip-energy part.
 const RUBBER_BASE_RATE_PER_S: f64 = 9.0e-4;
-/// Heavy rain rinses the line toward this rubber level with a ~20 min time constant.
+/// Heavy rain rinses the line toward this rubber level with a ~20 min time constant, and the marbles three times as fast.
+/// Estimates: no measured rate for rain on a race track's rubber was found. Rubber bonded to a runway comes off only with
+/// chemicals or water at high pressure, so rain is slow at it.
 const WASHED_RUBBER: f64 = 0.35;
 const WASH_RATE_PER_S: f64 = 1.0 / 1200.0;
+/// [`TrackEvolution::rain_on`] washes the road once this much rain has gathered (seconds of the heaviest): a step's share
+/// is lost in the rounding of an `f32` lane.
+const RAIN_LOT_S: f64 = 0.1;
 /// Wetness above which the polished racing line turns slicker than the tarmac off it.
 pub const GROOVE_WET_TRANSITION_FACTOR: f64 = 0.18;
 /// GPU flux sectors (`lc_sim::abi::TRACK_FLUX_SECTORS`).
@@ -193,6 +198,8 @@ pub struct TrackEvolution {
     /// Road evolution rate scale (1 normal, 0 static).
     pub time_scale: f64,
     full_grip_held: bool,
+    /// Rain on a V4 road since its last wash (seconds of the heaviest).
+    rain_s: f64,
     /// Rubber share of each lane above the baseline (a Gaussian across the groove).
     lane_groove_weight: [f64; TRACK_EVOLUTION_LANES],
     /// The V4 road's two-layer asphalt temperature, once [`Self::step_asphalt_thermal`]
@@ -220,6 +227,7 @@ impl TrackEvolution {
             base_track_temp_c,
             time_scale: 1.0,
             full_grip_held: false,
+            rain_s: 0.0,
             lane_groove_weight: [edge, near, 1.0, near, edge],
             asphalt: None,
         };
@@ -240,6 +248,7 @@ impl TrackEvolution {
         self.off_line_marbles = [0.0; TRACK_EVOLUTION_SECTORS];
         self.sector_temp_delta_c = [0.0; TRACK_EVOLUTION_SECTORS];
         self.lane_marbles = [0.0; CELLS];
+        self.rain_s = 0.0;
         for l in 0..TRACK_EVOLUTION_LANES {
             // Above baseline rubber concentrates in the groove; below it the whole width starts even
             let lane_r = if r >= BASELINE_RUBBER { BASELINE_RUBBER + (r - BASELINE_RUBBER) * self.lane_groove_weight[l] } else { r };
@@ -358,8 +367,22 @@ impl TrackEvolution {
 
     /// `weatherWash`: rain rinses the line back toward a green track and sweeps
     /// the marbles away, at a rate set by `rain_intensity` (0..1).
-    #[allow(clippy::neg_cmp_op_on_partial_ord, clippy::cast_possible_truncation)]
     pub fn weather_wash(&mut self, rain_intensity: f64, dt: f64) {
+        self.wash(rain_intensity, dt, false);
+    }
+
+    /// V4: `dt` of rain at `rain` (0..1) on the road, at [`Self::weather_wash`]'s rates. It takes rubber off and lays none:
+    /// a road with less than rain leaves keeps what it has.
+    pub fn rain_on(&mut self, rain: f64, dt: f64) {
+        self.rain_s += clamp(rain, 0.0, 1.0) * dt;
+        if self.rain_s >= RAIN_LOT_S {
+            self.wash(1.0, self.rain_s, true);
+            self.rain_s = 0.0;
+        }
+    }
+
+    #[allow(clippy::neg_cmp_op_on_partial_ord, clippy::cast_possible_truncation)]
+    fn wash(&mut self, rain_intensity: f64, dt: f64, only_off: bool) {
         if !(rain_intensity > 0.0) || !(dt > 0.0) || !(rain_intensity + dt).is_finite() {
             return;
         }
@@ -372,7 +395,9 @@ impl TrackEvolution {
             let base = i * TRACK_EVOLUTION_LANES;
             for cell in base..base + TRACK_EVOLUTION_LANES {
                 let r = f64::from(self.lane_rubber[cell]);
-                self.lane_rubber[cell] = (r + (WASHED_RUBBER - r) * k) as f32;
+                if !only_off || r > WASHED_RUBBER {
+                    self.lane_rubber[cell] = (r + (WASHED_RUBBER - r) * k) as f32;
+                }
                 self.lane_marbles[cell] = (f64::from(self.lane_marbles[cell]) * keep_marbles) as f32;
             }
             self.mirror_sector(i);

@@ -2958,6 +2958,7 @@ export class DriveSession {
                 out.surfacePreset = w.conditions.surfacePreset ?? "natural";
                 out.surfaceTimeScale = w.conditions.surfaceTimeScale ?? 1;
                 out.roadEven = evenRoad(raceNow().kind === "practice" && !quali, out.surfacePreset);
+                out.rain = w.rainIntensity;
                 out.fullGripHeld = env.trackEvolution.fullGrip;
                 out.roadRestarts = env.weatherRestarts;
                 return true;

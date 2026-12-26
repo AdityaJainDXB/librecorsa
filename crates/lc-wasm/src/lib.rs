@@ -159,8 +159,8 @@ impl WasmSimWorld {
         self.world.init_track_evolution(track_length_m, base_track_temp_c);
     }
 
-    /// The road's rubber at a start, its evolution's rate and whether it is even (`SimWorld::set_track_surface_json`):
-    /// `{preset, timeScale, even?}`.
+    /// The road's rubber at a start, its evolution's rate, whether it is even and the rain on it
+    /// (`SimWorld::set_track_surface_json`): `{preset, timeScale, even?, rain?}`.
     ///
     /// # Errors
     /// JSON that is not a surface.

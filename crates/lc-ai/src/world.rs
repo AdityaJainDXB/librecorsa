@@ -1472,8 +1472,8 @@ impl SimWorld {
         self.evolution_auto = false;
     }
 
-    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate and whether it is
-    /// even at once, the preset's rubber at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
+    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate, whether it is even and the rain
+    /// on it at once, the preset's rubber at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
     ///
     /// # Errors
     /// JSON that is not a surface; nothing changes.
@@ -1543,7 +1543,8 @@ impl SimWorld {
 
     /// Phase 3: each car, in slot order, lays rubber and marbles and heats the road where it is (its sliding power
     /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls, unless the
-    /// road is even); in a V4 world the asphalt then steps one fixed step; every car's odometer moves on.
+    /// road is even); in a V4 world rain takes rubber and marbles off a road that isn't even, and the asphalt steps one
+    /// fixed step; every car's odometer moves on.
     fn evolve_track(&mut self) {
         let even = self.road_is_even();
         if let Some(e) = self.track_evolution.as_mut() {
@@ -1563,6 +1564,9 @@ impl SimWorld {
                 }
             }
             if self.physics_model == PhysicsModel::V4 {
+                if let Some(t) = self.track_surface.filter(|t| !even && t.rain > 0.0) {
+                    e.rain_on(t.rain, FIXED_DT);
+                }
                 let base = e.base_track_temp_c;
                 let wind = lc_math::det64::sqrt(self.wind_xz[0] * self.wind_xz[0] + self.wind_xz[1] * self.wind_xz[1]);
                 let env = match self.sky {

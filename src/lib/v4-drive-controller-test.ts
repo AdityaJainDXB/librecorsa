@@ -846,7 +846,7 @@ async function main(): Promise<void> {
     const stateBody = body(/state: \(out\) => \{/, /\n {14}\},\n/);
     check(
       "6a. V4 is told the sky and the road's surface as the TS track evolution has them",
-      /out\.hasSky = true/.test(stateBody) && /solarIrradianceWm2\(sunElevationDeg\(w\.clockH\), w\.cloudCover\)/.test(stateBody) && /out\.humidity = w\.humidityPct \/ 100/.test(stateBody) && /out\.surfacePreset = /.test(stateBody) && /out\.roadEven = evenRoad\(raceNow\(\)\.kind === "practice" && !quali, out\.surfacePreset\)/.test(stateBody) && /out\.fullGripHeld = env\.trackEvolution\.fullGrip/.test(stateBody) && /out\.roadRestarts = env\.weatherRestarts/.test(stateBody),
+      /out\.hasSky = true/.test(stateBody) && /solarIrradianceWm2\(sunElevationDeg\(w\.clockH\), w\.cloudCover\)/.test(stateBody) && /out\.humidity = w\.humidityPct \/ 100/.test(stateBody) && /out\.surfacePreset = /.test(stateBody) && /out\.roadEven = evenRoad\(raceNow\(\)\.kind === "practice" && !quali, out\.surfacePreset\)/.test(stateBody) && /out\.rain = w\.rainIntensity/.test(stateBody) && /out\.fullGripHeld = env\.trackEvolution\.fullGrip/.test(stateBody) && /out\.roadRestarts = env\.weatherRestarts/.test(stateBody),
       stateBody.slice(0, 120)
     );
     check("6a. practice damage is not judged on the TS shadow while V4 draws the car (V4 judges its own)", /const soloDamage = soloDamageOn\(\) && !v4Reads\(\) \? practiceDamage : null;/.test(session) && /v4DamageLevel = aiField \? aiField\.damageLevel : mpRace \? \(mpRace\.start\.rules\?\.damage \?\? "off"\) : soloDamageOn\(\) \? soloDamageLevel\(\) : "off";/.test(session) && /const soloDamageLevel = \(\): DamageLevel => \(freeRoam \? freeRoamDamage\(\) : settings\.practiceDamage\);/.test(session));
