@@ -29,7 +29,7 @@ import { VSC_PACE_SHARE, vscReferenceSpeedMs } from "./vsc";
 import type { FieldCarRestorePose } from "./ai-race";
 import type { SimulatorCar } from "./simulator-car";
 import type { TrackEnvironment } from "./track-environment";
-import type { V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
+import type { DrawnPose, V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
 import { checkedLapS, v4TableFuelLap } from "./v4-race-fuel";
 import { V4_SNAPSHOT_FINE_SLOTS, snapshotDevice, v4SnapshotBudgetMib, v4SnapshotSlots } from "./v4-snapshot-budget";
 
@@ -192,7 +192,8 @@ interface FieldCarView {
   code: string;
   isPlayer: boolean;
   sim: { sMeters: number };
-  ai: { slot?: number; sMeters: number } | null;
+  ai: { slot?: number; sMeters: number; drawOn?(drawn: DrawnPose): void } | null;
+  peer: DrawnPose;
   pitWant: unknown;
   pitStops: number;
   compoundsUsed: Set<TireCompound>;
@@ -564,6 +565,9 @@ export class V4AiField extends AiOpponentField {
     this.v4Player.step(dt, NO_INPUT);
     if (this.link.pits === "lacking") this.dropPits();
     super.update(dt);
+    // A frame in which V4's clock did not move (its worker not yet done with the last command) steps no car, and would
+    // leave the AI cars where they were last drawn while the player's goes on (`drawnPose`)
+    if (!(dt > 0)) for (const c of this.fieldCars) c.ai?.drawOn?.(c.peer);
     // Lights out: sync Rust's lap-1 race clock, and on a standing start let every AI car go after its own reaction
     // (in V4 steps, so the start is the same from the lights-out step on)
     const phase = this.phaseNow;
