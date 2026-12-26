@@ -199,3 +199,27 @@ fn a_driver_reads_the_marbles_before_it_is_on_them() {
     assert!(car.vehicle.wheel_evo_grip.iter().all(|g| (g - NATURAL).abs() < 1e-6), "none under it yet");
     assert!(ahead < 0.97 * NATURAL, "{ahead}");
 }
+
+#[test]
+fn a_driver_reads_the_wet_road_its_tyres_are_on() {
+    // A line with all its rubber down under a millimetre of water, given as the road's depth alone and in the car's weather
+    let grip = |weather: Option<&str>| {
+        let mut w = world(600.0);
+        w.track_evolution_mut().unwrap().lane_rubber.fill(1.0);
+        w.set_water_mm(1.0);
+        driven(&mut w, 40.0);
+        if let Some(json) = weather {
+            w.set_weather_json(0, json).unwrap();
+        }
+        for _ in 0..5 {
+            w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
+        }
+        let car = &w.cars()[0];
+        (car.driver.as_ref().unwrap().road_grip, car.vehicle.wheel_evo_grip)
+    };
+    for weather in [None, Some(r#"{"waterMm": 1, "wetness": 0.918, "ambientC": 20}"#)] {
+        let (read, under) = grip(weather);
+        println!("1 mm on a rubbered line ({weather:?}): read {read:.3}, under the wheels {under:.3?}");
+        assert!(read < 0.93 && under.iter().all(|g| (g - read).abs() < 0.01), "{weather:?}: read {read}, under the wheels {under:?}");
+    }
+}

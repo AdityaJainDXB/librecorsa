@@ -372,6 +372,8 @@ impl AiDriverState {
         let stop = speed * speed / (2.0 * js::max(1.0, self.plan.limits.braking(speed, G)));
         let step = js::min(ROAD_READ_M, stop) / (ROAD_READ_POINTS - 1) as f64;
         let half = 0.25 * (v.config.chassis.track_width_front + v.config.chassis.track_width_rear);
+        // As wet as its own tyres have it (the car's `wetness` alone is 0 on a road given only its depth of water)
+        let wetness = (0..4).map(|i| v.wheel_wetness(i)).sum::<f64>() / 4.0;
         let mut at = TrackEvolutionSample::default();
         let mut least = f64::INFINITY;
         for i in 0..ROAD_READ_POINTS {
@@ -380,7 +382,7 @@ impl AiDriverState {
             let n = self.lane_at(t, there, self.lane);
             let mut sum = 0.0;
             for side in [-half, half] {
-                e.sample_into(there, n + side, line, v.wetness, severity, &mut at);
+                e.sample_into(there, n + side, line, wetness, severity, &mut at);
                 sum += share_of_rubbered(at.grip_multiplier);
             }
             least = js::min(least, 0.5 * sum);
