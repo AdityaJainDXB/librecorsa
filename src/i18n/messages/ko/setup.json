@@ -48,6 +48,9 @@
     "testVibrationHint": "연결된 모든 컨트롤러에 짧은 진동을 울립니다",
     "test": "테스트"
   },
+  "vibrationKinds": {
+    "title": "진동 대상"
+  },
   "padButtons": {
     "title": "버튼",
     "descriptionStick": "오른쪽 스틱 위 스로틀, 아래 브레이크, 왼쪽 스틱 조향",
@@ -186,6 +189,8 @@
     "triggerStiffness": "트리거 강성",
     "brakeThresholdWall": "브레이크 임계점",
     "brakeThresholdWallHint": "브레이크를 70% 정도 당긴 지점에 단단한 저항을 더해 ABS 없이도 조절하기 쉽게 합니다",
+    "gearEffects": "변속 및 리미터",
+    "gearEffectsHint": "트리거와 HD 햅틱으로 전달됩니다",
     "rumbleStrength": "진동 강도",
     "hapticStrength": "햅틱 강도",
     "engineVibration": "엔진 진동",

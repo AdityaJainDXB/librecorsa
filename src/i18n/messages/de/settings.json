@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Benötigt Trigger-Pedale",
+    "vibration": "Benötigt Vibration",
     "touchScreen": "Benötigt einen Touchscreen",
     "mouseSteer": "Benötigt Mauslenkung",
     "mousePedals": "Benötigt Mauspedale",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Vibration"
     },
+    "vibrationKinds": {
+      "brakes": "ABS und Blockieren",
+      "traction": "TC und Wheelspin",
+      "slides": "Rutschen in Kurven",
+      "ground": "Kerbs, Gras und Bodenwellen",
+      "hits": "Stöße und Landungen"
+    },
+    "aidsInGrips": {
+      "label": "ABS und TC in den Griffen",
+      "hint": "Für Controller, deren Trigger nicht vibrieren"
+    },
     "steeringRate": {
       "label": "Lenkgeschwindigkeit"
     },
@@ -426,6 +438,11 @@
         "low": "Niedrig",
         "high": "Hoch"
       }
+    },
+    "touchVibrate": {
+      "label": "Handy vibrieren lassen",
+      "hint": "Die Vibration muss auch in den Einstellungen des Handys an sein",
+      "off": "Dieser Browser kann das Gerät nicht vibrieren lassen"
     },
     "tiltSteer": {
       "label": "Neigen zum Lenken"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Setup-Assistent starten",
     "runSetup": "Setup starten",
     "touch": "Touch",
+    "vibration": "Vibration",
     "tilt": {
       "title": "Neigungslenkung",
       "resetWhat": "die Neigungslenkung",

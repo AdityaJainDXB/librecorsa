@@ -3,6 +3,9 @@ import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { PAD_BRAKE_CURVES } from "@/lib/input/pad-brake";
 import { inputsInUse } from "@/lib/input/inputs-in-use";
+import { phoneCanVibrate, samplePhoneVibration } from "@/lib/input/phone-vibration";
+import { VIBRATION_KINDS, type VibrationKind } from "@/lib/input/vibration-kinds";
+import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { presetAidLevels } from "@/lib/sim/race-aids";
 import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
 import { presetChosen } from "@/lib/sim/player-aids";
@@ -652,6 +655,38 @@ export const vibration = toggle({
   initial: () => true,
 });
 
+/** One kind of cue in a group's `vibration` (input/vibration-kinds.ts) */
+const vibrationKind = (group: "padTuning" | "touch", kind: VibrationKind) =>
+  lens<boolean>(
+    (s) => s[group].vibration[kind],
+    (s, on) => ({ ...s, [group]: { ...s[group], vibration: { ...s[group].vibration, [kind]: on } } }),
+  );
+
+/** A paired DualSense's triggers say these with the vibration off too (their own switch) */
+const inDualSenseTriggers = (env: SettingsEnv, kind: VibrationKind) =>
+  (kind === "brakes" || kind === "traction") && env.settings.dualSense.adaptiveTriggers && dualSenseHid.connected();
+
+/** What the controller vibrates for: a switch for each kind, all on until the player turns one off */
+export const vibrationKinds: RowDef[] = VIBRATION_KINDS.map((kind) =>
+  toggle({
+    id: `vibration.${kind}`,
+    get label() { return rt(`vibrationKinds.${kind}`); },
+    advanced: true,
+    off: (env) => (env.rumble || inDualSenseTriggers(env, kind) ? null : t("settings.off.vibration")),
+    ...vibrationKind("padTuning", kind),
+  }),
+);
+
+/** ABS and TC are the triggers' to say: on a controller without motors there, they are felt only with this on */
+export const aidsInGrips = toggle({
+  id: "aidsInGrips",
+  get label() { return rt("aidsInGrips.label"); },
+  hint: () => rt("aidsInGrips.hint"),
+  advanced: true,
+  off: (env) => (env.rumble ? null : t("settings.off.vibration")),
+  ...pad("aidsInGrips"),
+});
+
 /** Steering speed and the inner dead zone start from the chosen steering feel */
 const feel = (env: SettingsEnv) => PAD_SENSITIVITY[env.settings.padSensitivity];
 
@@ -937,6 +972,39 @@ export const touchAutoBrake = choice("segmented", {
   off: touchOff,
   options: () => TOUCH_AUTO_BRAKES.map((id) => ({ id, label: rt(`touchAutoBrake.options.${id}`) })),
   ...touch("autoBrake"),
+});
+
+const touchVibrateLens = touch("vibrate");
+
+/** The phone's own motor (input/phone-vibration.ts). No browser on an iPhone or iPad has it: the switch says so and stays off */
+export const touchVibrate = toggle({
+  id: "touchVibrate",
+  get label() { return rt("touchVibrate.label"); },
+  hint: () => rt("touchVibrate.hint"),
+  off: (env) => noTouch() ?? (phoneCanVibrate() ? touchOff(env) : rt("touchVibrate.off")),
+  read: (env) => phoneCanVibrate() && touchVibrateLens.read(env),
+  // (a buzz right away: whether this phone vibrates at all, as its own settings may have it off)
+  write: (env, on) => {
+    if (on) samplePhoneVibration("brakes");
+    touchVibrateLens.write(env, on);
+  },
+  initial: () => phoneCanVibrate() && touchVibrateLens.initial(),
+});
+
+/** What the phone vibrates for: each is felt once as it is turned on */
+export const touchVibrationKinds: RowDef[] = VIBRATION_KINDS.map((kind) => {
+  const saved = vibrationKind("touch", kind);
+  return toggle({
+    id: `touchVibration.${kind}`,
+    get label() { return rt(`vibrationKinds.${kind}`); },
+    hidden: (env) => !isTouchDevice() || !touchVibrate.read(env),
+    off: touchOff,
+    ...saved,
+    write: (env, on) => {
+      if (on) samplePhoneVibration(kind);
+      saved.write(env, on);
+    },
+  });
 });
 
 const tiltSteerLens = touch("tiltSteer");

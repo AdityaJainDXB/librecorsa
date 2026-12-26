@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Tetik pedalları gerekir",
+    "vibration": "Titreşim gerekir",
     "touchScreen": "Dokunmatik ekran gerekir",
     "mouseSteer": "Fare ile direksiyon gerekir",
     "mousePedals": "Fare ile pedal gerekir",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Titreşim"
     },
+    "vibrationKinds": {
+      "brakes": "ABS ve kilitlenme",
+      "traction": "TC ve patinaj",
+      "slides": "Virajda kayma",
+      "ground": "Kerb, çim ve tümsekler",
+      "hits": "Çarpma ve yere iniş"
+    },
+    "aidsInGrips": {
+      "label": "Tutamaklarda ABS ve TC",
+      "hint": "Tetikleri titreşmeyen kontrolcüler için"
+    },
     "steeringRate": {
       "label": "Direksiyon hızı"
     },
@@ -426,6 +438,11 @@
         "low": "Düşük",
         "high": "Yüksek"
       }
+    },
+    "touchVibrate": {
+      "label": "Telefonu titret",
+      "hint": "Titreşimin telefonun kendi ayarlarında da açık olması gerekir",
+      "off": "Bu tarayıcı cihazı titretemiyor"
     },
     "tiltSteer": {
       "label": "Eğimle direksiyon"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Kurulum sihirbazını çalıştır",
     "runSetup": "Kurulumu başlat",
     "touch": "Dokunmatik",
+    "vibration": "Titreşim",
     "tilt": {
       "title": "Eğimle direksiyon",
       "resetWhat": "eğimle direksiyon",

@@ -48,6 +48,9 @@
     "testVibrationHint": "Uma vibração curta em todos os controles conectados",
     "test": "Testar"
   },
+  "vibrationKinds": {
+    "title": "O que vibra"
+  },
   "padButtons": {
     "title": "Botões",
     "descriptionStick": "Analógico direito para cima acelera, para baixo freia, esquerdo esterça",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Rigidez dos gatilhos",
     "brakeThresholdWall": "Limiar de frenagem",
     "brakeThresholdWallHint": "Adiciona um degrau firme perto de 70% do curso do freio para modular melhor sem ABS",
+    "gearEffects": "Trocas de marcha e limitadores",
+    "gearEffectsHint": "Sentidos nos gatilhos e na resposta tátil HD",
     "rumbleStrength": "Intensidade da vibração",
     "hapticStrength": "Intensidade da resposta tátil",
     "engineVibration": "Vibração do motor",

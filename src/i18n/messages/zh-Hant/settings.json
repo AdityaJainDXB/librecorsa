@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "需要將踏板設於扳機鍵",
+    "vibration": "需要開啟「震動回饋」",
     "touchScreen": "需要觸控螢幕",
     "mouseSteer": "需要啟用滑鼠轉向",
     "mousePedals": "需要啟用滑鼠踏板",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "震動回饋"
     },
+    "vibrationKinds": {
+      "brakes": "ABS 與車輪鎖死",
+      "traction": "TC 與車輪空轉",
+      "slides": "彎中滑動",
+      "ground": "路緣石、草地與顛簸",
+      "hits": "碰撞與落地"
+    },
+    "aidsInGrips": {
+      "label": "握把傳達 ABS 與 TC",
+      "hint": "適用於扳機不會震動的控制器"
+    },
     "steeringRate": {
       "label": "轉向速度"
     },
@@ -426,6 +438,11 @@
         "low": "低",
         "high": "高"
       }
+    },
+    "touchVibrate": {
+      "label": "手機震動",
+      "hint": "手機本身設定中的震動也需要開啟",
+      "off": "此瀏覽器無法讓裝置震動"
     },
     "tiltSteer": {
       "label": "傾斜轉向"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "執行設定精靈",
     "runSetup": "開始設定",
     "touch": "觸控",
+    "vibration": "震動",
     "tilt": {
       "title": "傾斜轉向",
       "resetWhat": "傾斜轉向",

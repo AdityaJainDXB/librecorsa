@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Memerlukan pedal di pemicu",
+    "vibration": "Memerlukan Getaran",
     "touchScreen": "Memerlukan layar sentuh",
     "mouseSteer": "Memerlukan kemudi mouse",
     "mousePedals": "Memerlukan pedal mouse",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Getaran"
     },
+    "vibrationKinds": {
+      "brakes": "ABS dan roda mengunci",
+      "traction": "TC dan roda selip",
+      "slides": "Selip di tikungan",
+      "ground": "Kerb, rumput, dan gundukan",
+      "hits": "Benturan dan pendaratan"
+    },
+    "aidsInGrips": {
+      "label": "ABS dan TC di genggaman",
+      "hint": "Untuk kontroler yang pemicunya tidak bergetar"
+    },
     "steeringRate": {
       "label": "Kecepatan kemudi"
     },
@@ -426,6 +438,11 @@
         "low": "Rendah",
         "high": "Tinggi"
       }
+    },
+    "touchVibrate": {
+      "label": "Getarkan ponsel",
+      "hint": "Getaran juga harus aktif di pengaturan ponsel",
+      "off": "Browser ini tidak bisa menggetarkan perangkat"
     },
     "tiltSteer": {
       "label": "Miringkan untuk berbelok"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Jalankan panduan penyiapan",
     "runSetup": "Jalankan penyiapan",
     "touch": "Sentuh",
+    "vibration": "Getaran",
     "tilt": {
       "title": "Kemudi kemiringan",
       "resetWhat": "kemudi kemiringan",

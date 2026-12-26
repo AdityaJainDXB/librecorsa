@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Requires trigger pedals",
+    "vibration": "Requires Vibration",
     "touchScreen": "Requires a touch screen",
     "mouseSteer": "Requires Mouse steering",
     "mousePedals": "Requires Mouse pedals",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Vibration"
     },
+    "vibrationKinds": {
+      "brakes": "ABS and lock-ups",
+      "traction": "TC and wheelspin",
+      "slides": "Sliding in corners",
+      "ground": "Kerbs, grass and bumps",
+      "hits": "Hits and landings"
+    },
+    "aidsInGrips": {
+      "label": "ABS and TC in the grips",
+      "hint": "For controllers whose triggers don't vibrate"
+    },
     "steeringRate": {
       "label": "Steering speed"
     },
@@ -426,6 +438,11 @@
         "low": "Low",
         "high": "High"
       }
+    },
+    "touchVibrate": {
+      "label": "Vibrate the phone",
+      "hint": "Also needs vibration on in the phone's own settings",
+      "off": "This browser can't vibrate the device"
     },
     "tiltSteer": {
       "label": "Tilt to steer"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Run setup wizard",
     "runSetup": "Run setup",
     "touch": "Touch",
+    "vibration": "Vibration",
     "tilt": {
       "title": "Tilt steering",
       "resetWhat": "tilt steering",

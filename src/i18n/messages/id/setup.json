@@ -48,6 +48,9 @@
     "testVibrationHint": "Getaran singkat di setiap kontroler yang terhubung",
     "test": "Uji"
   },
+  "vibrationKinds": {
+    "title": "Yang bergetar"
+  },
   "padButtons": {
     "title": "Tombol",
     "descriptionStick": "Stik kanan atas untuk gas, bawah untuk rem, stik kiri untuk belok",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Kekakuan pemicu",
     "brakeThresholdWall": "Ambang pengereman",
     "brakeThresholdWallHint": "Menambahkan hambatan tegas di sekitar 70% gerak rem untuk membantu modulasi tanpa ABS",
+    "gearEffects": "Perpindahan gigi dan limiter",
+    "gearEffectsHint": "Terasa di pemicu dan haptik HD",
     "rumbleStrength": "Kekuatan getaran",
     "hapticStrength": "Kekuatan haptik",
     "engineVibration": "Getaran mesin",

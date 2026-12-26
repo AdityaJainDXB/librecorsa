@@ -48,6 +48,9 @@
     "testVibrationHint": "Une courte vibration dans chaque manette connectée",
     "test": "Tester"
   },
+  "vibrationKinds": {
+    "title": "Ce qui vibre"
+  },
   "padButtons": {
     "title": "Boutons",
     "descriptionStick": "Stick droit haut accélérateur, bas frein, stick gauche pour braquer",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Dureté des gâchettes",
     "brakeThresholdWall": "Seuil de freinage",
     "brakeThresholdWallHint": "Ajoute un point dur vers 70 % de la course du frein pour mieux doser sans ABS",
+    "gearEffects": "Passages de rapport et limiteurs",
+    "gearEffectsHint": "Ressentis dans les gâchettes et les retours haptiques HD",
     "rumbleStrength": "Intensité des vibrations",
     "hapticStrength": "Intensité des retours haptiques",
     "engineVibration": "Vibration moteur",

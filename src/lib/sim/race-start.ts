@@ -466,11 +466,11 @@ export function applySpeedLimiter(
 }
 
 /**
- * Whether a start is the assisted launch for this player: always with the automatic gearbox, else by the room's
- * Launch setting where it has one (a scheduled race has none), else by the player's own
+ * Whether a start is the assisted launch for this player: always with the automatic gearbox and on the touch controls,
+ * else by the room's Launch setting where it has one (a scheduled race has none), else by the player's own
  */
-export function launchAssisted(s: { autoGearbox: boolean; ownLaunch: RaceStartMode; roomManualStart?: boolean }): boolean {
-  if (s.autoGearbox) return true;
+export function launchAssisted(s: { autoGearbox: boolean; touch?: boolean; ownLaunch: RaceStartMode; roomManualStart?: boolean }): boolean {
+  if (s.autoGearbox || s.touch) return true;
   return !(s.roomManualStart ?? s.ownLaunch === 'manual');
 }
 

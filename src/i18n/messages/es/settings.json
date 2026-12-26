@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Requiere pedales en los gatillos",
+    "vibration": "Requiere Vibración",
     "touchScreen": "Requiere una pantalla táctil",
     "mouseSteer": "Requiere la dirección con mouse",
     "mousePedals": "Requiere los pedales con mouse",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Vibración"
     },
+    "vibrationKinds": {
+      "brakes": "ABS y bloqueos",
+      "traction": "TC y patinaje",
+      "slides": "Derrapes en curva",
+      "ground": "Pianos, hierba y baches",
+      "hits": "Golpes y caídas"
+    },
+    "aidsInGrips": {
+      "label": "ABS y TC en las empuñaduras",
+      "hint": "Para gamepads cuyos gatillos no vibran"
+    },
     "steeringRate": {
       "label": "Velocidad de dirección"
     },
@@ -426,6 +438,11 @@
         "low": "Bajo",
         "high": "Alto"
       }
+    },
+    "touchVibrate": {
+      "label": "Hacer vibrar el teléfono",
+      "hint": "La vibración también debe estar activada en los ajustes del teléfono",
+      "off": "Este navegador no puede hacer vibrar el dispositivo"
     },
     "tiltSteer": {
       "label": "Inclinar para girar"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Ejecutar el asistente de configuración",
     "runSetup": "Ejecutar configuración",
     "touch": "Táctil",
+    "vibration": "Vibración",
     "tilt": {
       "title": "Dirección por inclinación",
       "resetWhat": "la dirección por inclinación",

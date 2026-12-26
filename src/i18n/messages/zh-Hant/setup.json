@@ -48,6 +48,9 @@
     "testVibrationHint": "讓所有已連線的控制器短暫震動一下",
     "test": "測試"
   },
+  "vibrationKinds": {
+    "title": "震動內容"
+  },
   "padButtons": {
     "title": "按鍵",
     "descriptionStick": "右搖桿上推油門、下推煞車，左搖桿轉向",
@@ -186,6 +189,8 @@
     "triggerStiffness": "扳機阻力強度",
     "brakeThresholdWall": "煞車臨界阻力點",
     "brakeThresholdWallHint": "在煞車行程約 70% 處加入明顯的阻力段，協助無 ABS 時控制煞車力道",
+    "gearEffects": "換檔、斷油與限速器",
+    "gearEffectsHint": "可在扳機與 HD 觸覺回饋中感受到",
     "rumbleStrength": "震動強度",
     "hapticStrength": "觸覺回饋強度",
     "engineVibration": "引擎震動",

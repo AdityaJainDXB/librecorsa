@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Cần dùng cò bấm làm bàn đạp",
+    "vibration": "Cần bật Rung tay cầm",
     "touchScreen": "Cần có màn hình cảm ứng",
     "mouseSteer": "Cần bật lái bằng chuột",
     "mousePedals": "Cần bật bàn đạp bằng chuột",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Rung tay cầm"
     },
+    "vibrationKinds": {
+      "brakes": "ABS và bó cứng bánh",
+      "traction": "TC và quay trơn bánh",
+      "slides": "Trượt trong cua",
+      "ground": "Gờ lề, cỏ và chỗ xóc",
+      "hits": "Va chạm và tiếp đất"
+    },
+    "aidsInGrips": {
+      "label": "ABS và TC trên tay nắm",
+      "hint": "Dành cho tay cầm có cò bấm không rung"
+    },
     "steeringRate": {
       "label": "Tốc độ đánh lái"
     },
@@ -426,6 +438,11 @@
         "low": "Thấp",
         "high": "Cao"
       }
+    },
+    "touchVibrate": {
+      "label": "Rung điện thoại",
+      "hint": "Cần bật cả tính năng rung trong cài đặt của điện thoại",
+      "off": "Trình duyệt này không thể rung thiết bị"
     },
     "tiltSteer": {
       "label": "Nghiêng máy để lái"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Chạy trình hướng dẫn thiết lập",
     "runSetup": "Chạy thiết lập",
     "touch": "Cảm ứng",
+    "vibration": "Rung",
     "tilt": {
       "title": "Lái bằng nghiêng máy",
       "resetWhat": "lái bằng nghiêng máy",

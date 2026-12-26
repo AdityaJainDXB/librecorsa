@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Richiede pedali a trigger",
+    "vibration": "Richiede Vibrazione",
     "touchScreen": "Richiede un touchscreen",
     "mouseSteer": "Richiede lo sterzo con il mouse",
     "mousePedals": "Richiede i pedali con il mouse",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Vibrazione"
     },
+    "vibrationKinds": {
+      "brakes": "ABS e bloccaggi",
+      "traction": "TC e pattinamento",
+      "slides": "Sbandate in curva",
+      "ground": "Cordoli, erba e buche",
+      "hits": "Urti e atterraggi"
+    },
+    "aidsInGrips": {
+      "label": "ABS e TC nelle impugnature",
+      "hint": "Per i controller con trigger che non vibrano"
+    },
     "steeringRate": {
       "label": "Velocità di sterzata"
     },
@@ -426,6 +438,11 @@
         "low": "Bassa",
         "high": "Alta"
       }
+    },
+    "touchVibrate": {
+      "label": "Fai vibrare il telefono",
+      "hint": "La vibrazione deve essere attiva anche nelle impostazioni del telefono",
+      "off": "Questo browser non può far vibrare il dispositivo"
     },
     "tiltSteer": {
       "label": "Sterzo a inclinazione"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Avvia configurazione guidata",
     "runSetup": "Avvia configurazione",
     "touch": "Touch",
+    "vibration": "Vibrazione",
     "tilt": {
       "title": "Sterzo a inclinazione",
       "resetWhat": "lo sterzo a inclinazione",

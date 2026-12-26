@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "トリガーペダルが必要です",
+    "vibration": "振動が必要です",
     "touchScreen": "タッチスクリーンが必要です",
     "mouseSteer": "マウスステアリングが必要です",
     "mousePedals": "マウスペダルが必要です",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "振動"
     },
+    "vibrationKinds": {
+      "brakes": "ABSとロックアップ",
+      "traction": "TCとホイールスピン",
+      "slides": "コーナーでの横滑り",
+      "ground": "縁石・芝生・凹凸",
+      "hits": "衝突と着地"
+    },
+    "aidsInGrips": {
+      "label": "グリップでABSとTCを伝える",
+      "hint": "トリガーが振動しないコントローラー向け"
+    },
     "steeringRate": {
       "label": "ステアリング速度"
     },
@@ -426,6 +438,11 @@
         "low": "低",
         "high": "高"
       }
+    },
+    "touchVibrate": {
+      "label": "スマートフォンを振動させる",
+      "hint": "スマートフォン本体の設定でも振動をオンにしてください",
+      "off": "このブラウザーでは端末を振動させられません"
     },
     "tiltSteer": {
       "label": "傾けてステアリング"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "セットアップウィザードを実行",
     "runSetup": "セットアップを実行",
     "touch": "タッチ",
+    "vibration": "振動",
     "tilt": {
       "title": "傾きステアリング",
       "resetWhat": "傾きステアリング",

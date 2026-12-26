@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Nécessite des pédales sur gâchettes",
+    "vibration": "Nécessite Vibrations",
     "touchScreen": "Nécessite un écran tactile",
     "mouseSteer": "Nécessite la direction à la souris",
     "mousePedals": "Nécessite les pédales à la souris",
@@ -304,6 +305,17 @@
     "rumble": {
       "label": "Vibrations"
     },
+    "vibrationKinds": {
+      "brakes": "ABS et blocages",
+      "traction": "TC et patinage",
+      "slides": "Glissades en virage",
+      "ground": "Vibreurs, herbe et bosses",
+      "hits": "Chocs et réceptions"
+    },
+    "aidsInGrips": {
+      "label": "ABS et TC dans les poignées",
+      "hint": "Pour les manettes dont les gâchettes ne vibrent pas"
+    },
     "steeringRate": {
       "label": "Vitesse de braquage"
     },
@@ -426,6 +438,11 @@
         "low": "Faible",
         "high": "Élevé"
       }
+    },
+    "touchVibrate": {
+      "label": "Faire vibrer le téléphone",
+      "hint": "La vibration doit aussi être activée dans les réglages du téléphone",
+      "off": "Ce navigateur ne peut pas faire vibrer l’appareil"
     },
     "tiltSteer": {
       "label": "Inclinaison pour braquer"
@@ -1317,6 +1334,7 @@
     "runSetupWizard": "Lancer l’assistant de configuration",
     "runSetup": "Lancer",
     "touch": "Tactile",
+    "vibration": "Vibrations",
     "tilt": {
       "title": "Direction par inclinaison",
       "resetWhat": "la direction par inclinaison",

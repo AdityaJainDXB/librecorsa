@@ -223,6 +223,7 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildNeutralTelemetryPacket, buildTelemetryPacket, chassisAngles, TelemetryOutScheduler, type TelemetryOutPacket } from "@/lib/input/telemetry-out";
 import { telemetryCarFigures } from "@/lib/input/telemetry-car";
 import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
+import { PhoneVibration } from "@/lib/input/phone-vibration";
 import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assist";
 import { noteDevicePicked, noteDriving } from "@/lib/input/inputs-in-use";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
@@ -3194,10 +3195,12 @@ export class DriveSession {
     };
 
     const haptics = new GamepadHaptics();
+    const phoneVibration = new PhoneVibration();
     const dualSense = new DualSenseDriver();
     const ownedByDualSense = (padId: string) => dualSenseHid.ownsPad(padId);
     this.silenceFeedback = () => {
       haptics.stop();
+      phoneVibration.stop();
       dualSense.stop();
       wheelFfb.stop();
     };
@@ -6423,6 +6426,7 @@ export class DriveSession {
         shownAtMs = performance.now();
         return;
       }
+      phoneVibration.stop();
       // A clip's sound pass: no frames run while hidden but the mix goes on (the tap's runs still come), so the
       // pass holds now and starts over when the page is back
       if (clipRun?.sound) holdClipSoundNow?.(clipRun);
@@ -6438,6 +6442,7 @@ export class DriveSession {
     // page-side WebHID stop commands (`emergencyStop`), as no later promise may run
     const onPageHide = () => {
       clearTouchInputs();
+      phoneVibration.stop();
       wheelFfb.stop();
       simWorker?.post({ type: "ffb", op: "emergencyStop" });
       webHidFfb.emergencyStop();
@@ -10184,13 +10189,15 @@ export class DriveSession {
         // A manual start holds the car on the grid through the lights with its engine live (a race in the worker holds
         // its car there: the controls go on, which keep its clock running); an assisted one stops it
         // (not while an AI race's grid stands before its lights, after qualifying: the car waits still)
+        // (never on the touch controls, which have nothing to hold as the clutch: they get the assisted launch, whatever
+        // the setting says, and a controller plugged in has its own again)
+        const launchOf = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox, touch: touchInput.active };
         const mpManualStart = mpRace
-          ? mpRace.start.startType !== "rolling" && !settingsNow.autoGearbox && (mpRace.start.manualStart ?? settingsNow.race.launch === "manual")
+          ? startLaunch({ ...launchOf, startType: mpRace.start.startType, manualStart: mpRace.start.manualStart }) === "manual"
           : false;
-        const gridHeld = raceInWorker
-          ? aiField.playerFrozen && aiField.manualStart && !aiField.gridStanding
-          : (aiField?.playerFrozen === true && aiField.manualStart && !aiField.gridStanding) ||
-            (mpFrame?.phase === "lights" && mpManualStart);
+        const aiManualStart = aiField?.manualStart === true && !launchOf.touch;
+        const gridHeld =
+          (aiField?.playerFrozen === true && aiManualStart && !aiField.gridStanding) || (!raceInWorker && mpFrame?.phase === "lights" && mpManualStart);
         if (!raceInWorker) {
           physics.gridHold = gridHeld;
           // A race is on for the car whatever its class (its tyres keep a heat history), from the lights to its flag
@@ -10290,7 +10297,7 @@ export class DriveSession {
           ? undefined
           : rollingAutoLimiterMs({
               paceMs: rollingPaceMs,
-              assisted: launchAssisted({ autoGearbox: settingsNow.autoGearbox, ownLaunch: settingsNow.race.launch, roomManualStart: mpRace?.start.manualStart }),
+              assisted: launchAssisted({ ...launchOf, roomManualStart: mpRace?.start.manualStart }),
               autopilot: physics.aiAutopilot,
             });
         const effectiveLimiterMs =
@@ -10498,7 +10505,15 @@ export class DriveSession {
         triggerSlipAlwaysOn: padTuning.triggerSlipAlwaysOn,
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
+        kinds: padTuning.vibration,
+        aidsInGrips: padTuning.aidsInGrips,
         skipPad: ownedByDualSense,
+      });
+      // The phone itself, while the player drives with its touch controls (not on the autopilot or the cool-down lap)
+      const phoneFeels = settingsNow.touch.vibrate && touchInput.active && driving && !leadIn.active && !physics.aiAutopilot;
+      phoneVibration.update(feltTel, dtSeconds, phoneFeels, {
+        kinds: settingsNow.touch.vibration,
+        brakePeaks,
       });
       dualSense.update(feltTel, dtSeconds, {
         driving,
@@ -10507,6 +10522,8 @@ export class DriveSession {
         triggerSlipAlwaysOn: padTuning.triggerSlipAlwaysOn,
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
+        kinds: padTuning.vibration,
+        aidsInGrips: padTuning.aidsInGrips,
         triggerPedals,
         driverColor: settingsNow.profile.color,
         vehicle: vehicleNow,
@@ -10838,7 +10855,7 @@ export class DriveSession {
       // (a manual start never sees the assisted start's cue). The countdown pip as the player is put on an online grid
       {
         const entry = multiplayerSync.raceStatus;
-        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox };
+        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox, touch: touchInput.active };
         let notice: StartNotice | undefined;
         if (mpRace && mpFrame?.phase === "countdown") {
           notice = {
@@ -10850,7 +10867,7 @@ export class DriveSession {
           };
         } else if (aiField?.gridStanding && physics.telemetry.race?.phase === "lights") {
           // An AI race's grid after qualifying, standing before its lights: a manual start gets its tip there too
-          const launch = aiField.manualStart ? "manual" : "assisted";
+          const launch = aiField.manualStart && !own.touch ? "manual" : "assisted";
           notice = { leftS: physics.telemetry.race.countdownS ?? 0, clock: false, grid: true, launch, penalties: true };
         } else if (!mpRace && entry.state === "joined" && entry.startsMs !== null) {
           // A scheduled race: its lights on this device's clock, its rules the same for everyone (penalties on)
@@ -13697,6 +13714,7 @@ export class DriveSession {
       vr.dispose();
       wakeLock.dispose();
       haptics.stop();
+      phoneVibration.stop();
       dualSense.stop();
       opponentAudio.dispose();
       roomTraffic?.dispose();
