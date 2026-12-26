@@ -6,7 +6,9 @@
  * race (it put the car back on the start as new).
  *
  * The starting fuel is held with them: in a race that burns none the slider filled or drained the tank at once, and in
- * one that does the new load went in at the next tow.
+ * one that does the new load went in at the next tow. So is the rest of the setup (owner, the same day): springs, bars,
+ * dampers, differential, gearing, ride height, toe, caster, ducts, aero package and wings. The electronics' dials, the
+ * ones the driver turns from the seat, stay theirs.
  *
  * The rule and the Garage's rows are run; the session and the page need a browser to draw, so their guards are read
  * from the sources.
@@ -66,21 +68,26 @@ async function main(): Promise<void> {
   const render = (element: React.ReactElement) =>
     renderToStaticMarkup(React.createElement(IntlProvider, { locale: "en", messages, timeZone: "UTC", children: element })).replace(/&#x27;/g, "'");
   const { DEFAULT_CHASSIS_SETUP } = await import("../../src/lib/sim/car-setup");
-  const { setupSheet } = await import("../../src/lib/sim/setup-sheet");
+  const { setupSheet, SETUP_CLASS } = await import("../../src/lib/sim/setup-sheet");
+  const { liveriesForCar } = await import("../../src/lib/track-data");
+  const { CARS } = await import("../../src/lib/cars/car-registry");
+  /** A car of the garage's that drives this physics (the class's own id where none is listed) */
+  const carOf = (vehicle: string) => (CARS.find((c) => c.physics === vehicle)?.id ?? vehicle) as Parameters<typeof liveriesForCar>[0];
+  const { FACTORY_PRESETS } = await import("../../src/lib/sim/car-setup");
   const { TYRE_SETUP_LIMITS } = await import("../../src/lib/sim/tyre-setup");
   const firstPage = setupSheet("amg-gt3", TYRE_SETUP_LIMITS["amg-gt3"], tyreSetup, "pro")[0].id;
   /** The Garage opened on another of its pages (a server render draws the one it starts on): its page state starts there */
-  const onPage = (page: string, draw: () => string): string => {
+  const onPage = (page: string, draw: () => string, startsOn = firstPage): string => {
     const react = React as unknown as { useState: (initial: unknown) => unknown };
     const real = react.useState;
-    react.useState = (initial) => real(initial === firstPage ? page : initial);
+    react.useState = (initial) => real(initial === startsOn ? page : initial);
     try {
       return draw();
     } finally {
       react.useState = real;
     }
   };
-  const garage = (race: { phase: string; lightsOn: number } | undefined, pitLane = true, fuelDeltaKg = 0) =>
+  const garage = (race: { phase: string; lightsOn: number } | undefined, pitLane = true, fuelDeltaKg = 0, vehicle = "amg-gt3") =>
     render(
       React.createElement(EngineersGarage, {
         telemetry: {
@@ -96,8 +103,9 @@ async function main(): Promise<void> {
           tireOptimalTempC: [75, 95],
           tireOptimalPsi: [26, 28],
         },
-        vehicleModel: "amg-gt3",
-        carId: "amg-gt3",
+        vehicleModel: vehicle,
+        carId: carOf(vehicle),
+        selectedLivery: liveriesForCar(carOf(vehicle))[0] ?? { id: "factory" },
         tireCompound: "medium",
         tyreSetup,
         defaultTyreSetup: tyreSetup,
@@ -125,7 +133,6 @@ async function main(): Promise<void> {
   const racing = garage({ phase: "racing", lightsOn: 0 });
   check("racing: compound, pressures and camber are all held", HELD.every((l) => off(racing, l) === true), HELD.every((l) => off(racing, l) === true) ? "" : states(racing, HELD));
   check("... and the compound row says the tyres change in the pits, on the Pit page", racing.includes(PITS));
-  check("... the toe on the same page stays the driver's (only the tyres are held)", off(racing, "Front toe") === false, `${off(racing, "Front toe")}`);
   check("the start lights coming on: held", off(garage({ phase: "lights", lightsOn: 3 }), "Tyre compound") === true);
   for (const [what, race] of [
     ["the grid before the lights", { phase: "lights", lightsOn: 0 }],
@@ -138,27 +145,89 @@ async function main(): Promise<void> {
   const noPits = garage({ phase: "racing", lightsOn: 0 }, false);
   check("a circuit with no pit lane: held, and says these tyres stay on to the flag", off(noPits, "Tyre compound") === true && noPits.includes("No pit lane here: these tyres stay on to the flag.") && !noPits.includes(PITS));
 
-  console.log("The starting fuel");
+  console.log("The rest of the setup, every car's every page");
+  const LOCKED = "Locked during a race.";
   const FUEL = "No fuel goes in or out during a race.";
-  const fuelPage = (race: Parameters<typeof garage>[0], pitLane = true, fuelDeltaKg = 0) => onPage("fuel", () => garage(race, pitLane, fuelDeltaKg));
-  for (const [what, race] of [
-    ["racing", { phase: "racing", lightsOn: 0 }],
-    ["the start lights coming on", { phase: "lights", lightsOn: 1 }],
-  ] as const) {
-    const html = fuelPage(race);
-    check(`${what}: the slider is held and says why`, off(html, "Starting fuel") === true && html.includes(FUEL), `${off(html, "Starting fuel")}`);
+  const escape = (text: string) => text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  /** Every setting row drawn: its label, whether its control is off, and the line under the label */
+  const rowsOf = (html: string) =>
+    [...html.matchAll(/<label id="([^"]+)-label"[^>]*>([^<]*)<\/label>/g)].map(([, id, label]) => ({
+      label,
+      off: (html.match(new RegExp(`<(?:input|div)[^>]*aria-labelledby="${id}-label"[^>]*>`))?.[0] ?? "").includes('aria-disabled="true"'),
+      line: html.match(new RegExp(`id="${id}-hint"[^>]*>([^<]*)<`))?.[1] ?? "",
+    }));
+  const RACING = { phase: "racing", lightsOn: 0 };
+  const GRID = { phase: "lights", lightsOn: 0 };
+  const wrong: string[] = [];
+  const seen = { cars: 0, setup: 0, dials: 0, aero: 0 };
+  // (a car this copy does not list is drawn as the first one, its sheet still its own: not worth a warning a page)
+  const warn = console.warn;
+  console.warn = (...said: unknown[]) => void (String(said[0]).startsWith("Unknown car") || warn(...said));
+  for (const vehicle of Object.keys(SETUP_CLASS) as (keyof typeof SETUP_CLASS)[]) {
+    const sheet = setupSheet(vehicle, TYRE_SETUP_LIMITS[vehicle], tyreSetup, "pro");
+    seen.cars++;
+    for (const group of sheet) {
+      const draw = (race: typeof RACING) => rowsOf(onPage(group.id, () => garage(race, true, 0, vehicle), sheet[0].id));
+      const racingRows = draw(RACING);
+      const gridRows = draw(GRID);
+      // The page's own settings are its last rows, in the sheet's order (the car's card and the extras come first)
+      const own = <T,>(rows: T[]) => rows.slice(rows.length - group.params.length);
+      group.params.forEach((q, i) => {
+        const where = `${vehicle} ${group.id}.${q.id}`;
+        const held = own(racingRows)[i];
+        const free = own(gridRows)[i];
+        if (!held || !free) return void wrong.push(`${where}: no row`);
+        if (free.off) wrong.push(`${where}: off on the grid`);
+        if (q.writes === "tuner") {
+          seen.dials++;
+          if (held.off || held.line === LOCKED) wrong.push(`${where}: the driver's dial is held`);
+        } else {
+          seen.setup++;
+          const reason = q.id === "fuelDeltaKg" ? FUEL : LOCKED;
+          if (!held.off) wrong.push(`${where}: free in a race`);
+          else if (held.line !== reason) wrong.push(`${where}: says ${JSON.stringify(held.line)}`);
+          if (q.label && held.label !== escape(q.label)) wrong.push(`${where}: row is ${held.label}`);
+        }
+      });
+      const aeroHeld = racingRows.find((r) => r.label === "Aero package");
+      if (aeroHeld) {
+        seen.aero++;
+        const aeroFree = gridRows.find((r) => r.label === "Aero package");
+        if (!aeroHeld.off || aeroHeld.line !== LOCKED) wrong.push(`${vehicle} aero package: ${aeroHeld.off} ${aeroHeld.line}`);
+        if (aeroFree?.off !== false) wrong.push(`${vehicle} aero package: off on the grid`);
+      }
+    }
   }
-  check("a circuit with no pit lane: held too", off(fuelPage({ phase: "racing", lightsOn: 0 }, false), "Starting fuel") === true);
+  console.warn = warn;
+  check(
+    "racing: every workshop setting is held with its reason, the dials stay on, all free on the grid",
+    wrong.length === 0 && seen.setup > 500 && seen.dials > 100 && seen.aero > 5,
+    wrong.length ? `${wrong.length}: ${wrong.slice(0, 6).join("; ")}` : `${seen.cars} cars, ${seen.setup} settings, ${seen.dials} dials, ${seen.aero} aero rows`,
+  );
   for (const [what, race] of [
-    ["the grid before the lights", { phase: "lights", lightsOn: 0 }],
+    ["the start lights coming on", { phase: "lights", lightsOn: 1 }],
+    ["a circuit with no pit lane", RACING],
+  ] as const) {
+    const html = onPage("fuel", () => garage(race, what !== "a circuit with no pit lane"));
+    check(`${what}: the fuel is held too`, off(html, "Starting fuel") === true && html.includes(FUEL), `${off(html, "Starting fuel")}`);
+  }
+  for (const [what, race] of [
     ["after the flag", { phase: "finished", lightsOn: 0 }],
     ["practice and qualifying", undefined],
   ] as const) {
-    const html = fuelPage(race);
+    const html = onPage("fuel", () => garage(race));
     check(`${what}: the fuel is free`, off(html, "Starting fuel") === false && !html.includes(FUEL), `${off(html, "Starting fuel")}`);
   }
-  check("a changed load has no page reset in a race (it could put nothing back)", !fuelPage({ phase: "racing", lightsOn: 0 }, true, 10).includes("Reset page"));
-  check("... and has one on the grid", fuelPage({ phase: "lights", lightsOn: 0 }, true, 10).includes("Reset page"));
+  /** Whether the button with this label or aria-label is off */
+  const buttonOff = (html: string, name: string) => {
+    const tag = [...html.matchAll(/<button[^>]*>(?:(?!<\/button>).)*<\/button>/g)].map((m) => m[0]).find((b) => b.includes(`aria-label="${name}"`) || b.includes(`>${name}<`));
+    return tag ? tag.slice(0, tag.indexOf(">")).includes('aria-disabled="true"') : null;
+  };
+  const factoryName = (messages.menu.garage as unknown as Record<string, string>).loadFactoryAria.replace("{name}", FACTORY_PRESETS["amg-gt3"]![0].name);
+  check("Reset all and a factory setup (nothing but the setup) are off in a race, and free on the grid", buttonOff(racing, "Reset all") === true && buttonOff(racing, factoryName) === true && buttonOff(garage(GRID), "Reset all") === false && buttonOff(garage(GRID), factoryName) === false, `${buttonOff(racing, "Reset all")} ${buttonOff(racing, factoryName)}`);
+  check("... saving the setup stays", buttonOff(racing, "Save") === false, `${buttonOff(racing, "Save")}`);
+  check("a changed load has no page reset in a race (it could put nothing back)", !onPage("fuel", () => garage(RACING, true, 10)).includes("Reset page"));
+  check("... and has one on the grid", onPage("fuel", () => garage(GRID, true, 10)).includes("Reset page"));
 
   const fixed = render(React.createElement(CarPhysicsSwitch, { lockedReason: "Car is fixed for this race" }));
   const free = render(React.createElement(CarPhysicsSwitch, {}));
@@ -166,6 +235,8 @@ async function main(): Promise<void> {
   check("... and is the driver's otherwise", off(free, "Physics") === false, `${off(free, "Physics")}`);
   const sheet = source("src/components/menu/EngineersGarage.tsx");
   check("the Garage hands the switch the car's lock (a career's car, an online race's)", sheet.includes('<CarPhysicsSwitch lockedReason={careerCar ? tx("carSeasonReason") : carLocked ? tx("carFixedReason") : undefined} />'));
+
+  check("Undo pressed in a race says what stayed", /note\.undo\?\.\(\);\s*(?:\/\/[^\n]*\n\s*)?if \(raceHeld\) setNote\(tx\("raceKept"\)\);/.test(sheet));
 
   console.log("The game refuses it too");
   const session = source("src/lib/drive-session.ts");
@@ -185,8 +256,11 @@ async function main(): Promise<void> {
   check("... takes no physics switch in an online race", between(page, "subscribeF1ModPhysics(() => {", "[session]").includes('if (session?.race.kind === "mp") return;'));
   check("... says what stayed when a setup is loaded in a race", page.includes('text: sessionRef.current?.setupHeldByRace() ? `${applied} · ${tr("menu.garage.raceKept")}` : applied,'));
   const chassisCall = between(session, "this.setChassisSetup = (setup) => {", "this.setTimeTrial = ");
-  check("a setup set in a race keeps the fuel the car had", chassisCall.includes("this.setupHeldByRace() ? { ...setup, fuelDeltaKg: this.snapshot.chassisSetup.fuelDeltaKg } : setup"));
-  check("... and the page saves what was kept, not the load asked for", between(page, "const handleChangeChassisSetup", "}, [session]);").includes("session?.setupHeldByRace() ? session.getSnapshot().chassisSetup : next"));
+  check("a setup set in a race reaches neither the car nor the player's own", /this\.setChassisSetup = \(setup\) => \{\s*(?:\/\/[^\n]*\n\s*)?if \(disposed \|\| this\.setupHeldByRace\(\)\) return;/.test(session));
+  check("... nor another aero package", /this\.setAeroPreset = \(preset\) => \{\s*if \(disposed \|\| this\.setupHeldByRace\(\)\) return;\s*physics\.aeroPreset = preset;/.test(session));
+  check("... the page saves none of it", between(page, "const handleChangeChassisSetup", "}, [session]);").includes("if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;"));
+  check("... shows the package the race started on", between(page, "const handleAeroPresetChange", "}, [session]);").includes("if (setupLockRef.current?.aero || session?.setupHeldByRace()) return;"));
+  check("... and puts a package on the car through the session only", page.includes("session?.setAeroPreset(preset);") && !page.includes("session.car.aeroPreset ="));
   check("a career round puts its road and tyre on before the race starts, not after it", /getTrackEnv\(\)\.setConditions\([\s\S]*session\?\.fitRecommendedTyre\(true\);/.test(between(page, "applyConditions: (c) => {", "  });")));
 
   console.log("Every language");
@@ -194,9 +268,10 @@ async function main(): Promise<void> {
   const english = messagesOf("en").menu.garage as Record<string, string>;
   const missing = locales.flatMap((locale) => {
     const garageOf = messagesOf(locale).menu.garage as Record<string, string>;
-    return ["tyresInPits", "tyresNoPitLane", "raceKept", "fuelInRace"].filter((k) => !garageOf[k] || (locale !== "en" && garageOf[k] === english[k])).map((k) => `${locale}.${k}`);
+    return ["tyresInPits", "tyresNoPitLane", "raceKept", "fuelInRace", "lockedInRace", "raceFixedSetup"].filter((k) => !garageOf[k] || (locale !== "en" && garageOf[k] === english[k])).map((k) => `${locale}.${k}`);
   });
   check("the lines are written in all 14", missing.length === 0, missing.join(", "));
+  check("a fixed-setup race's note no longer says the tyre stays free", english.raceFixedSetup.includes("before the start lights"), english.raceFixedSetup);
 
   if (failed) {
     console.log(`\n${failed} check(s) failed`);

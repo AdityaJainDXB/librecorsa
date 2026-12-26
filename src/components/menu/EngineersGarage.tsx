@@ -200,13 +200,13 @@ export const EngineersGarage: React.FC<
    */
   const lock = p.trialLock ?? null;
   const tyreHeld = lock !== null && !lock.race;
-  /** A race under way holds the tyres and the fuel (race-setup-lock.ts; the game refuses the change too) */
+  /** A race under way holds the setup, the electronics apart (race-setup-lock.ts; the game refuses the change too) */
   const raceHeld = raceHoldsSetup(p.telemetry.race);
   // (a circuit with a pit lane has the pit's telemetry)
   const inPits = raceHeld ? tx(p.telemetry.pit ? "tyresInPits" : "tyresNoPitLane") : undefined;
   const setupHeld = Boolean(lock?.setup);
   const canTune = Boolean(p.onChangeLiveTuner);
-  const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
+  const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld && !raceHeld;
 
   // Presets, per car
   const [presets, setPresets] = useState<GaragePreset[]>([]);
@@ -255,8 +255,11 @@ export const EngineersGarage: React.FC<
     p.onChangeAeroPreset(s.aero);
     p.onChangeLiveTuner?.(s.tuner);
   };
-  const fuelHeld = (q: SetupParam) => raceHeld && q.id === "fuelDeltaKg";
-  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis && !fuelHeld(q) : q.writes === "tuner" ? canTune : !setupHeld && !raceHeld);
+  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : !setupHeld && !raceHeld);
+  /** Why a row is off in a race (the starting fuel has its own line); the electronics' dials stay on */
+  const raceReason = (q: SetupParam) => (!raceHeld || q.writes === "tuner" ? undefined : tx(q.id === "fuelDeltaKg" ? "fuelInRace" : "lockedInRace"));
+  /** Why an action that writes nothing but the setup is off: the challenge's or race's own rule, or a race under way */
+  const heldReason = setupHeld ? lock?.hint : raceHeld ? tx("lockedInRace") : undefined;
   /** What an action that writes a whole setup says, with what it could not change */
   const withKept = (text: string) => (raceHeld ? `${text} · ${tx("raceKept")}` : text);
   const apply = (q: SetupParam, v: number) => {
@@ -597,7 +600,8 @@ export const EngineersGarage: React.FC<
           key={x}
           label={tx("aeroPackage")}
           hint={lock?.aero ? lock.hint : [tx(AERO_PRESET_HINT[activePreset]), effect].filter(Boolean).join(" ")}
-          disabled={Boolean(lock?.aero)}
+          disabled={Boolean(lock?.aero) || raceHeld}
+          disabledReason={raceHeld && !lock?.aero ? tx("lockedInRace") : undefined}
           stacked
         >
           <Segmented<AeroSetupPreset>
@@ -749,7 +753,7 @@ export const EngineersGarage: React.FC<
             icon={<Icon name="reset" />}
             onClick={resetAll}
             title={tx("resetAllTitle")}
-            disabledReason={setupHeld ? lock?.hint : undefined}
+            disabledReason={heldReason}
           >
             {tx("resetAll")}
           </Button>
@@ -896,7 +900,7 @@ export const EngineersGarage: React.FC<
                     block
                     onClick={() => loadFactoryPreset(f)}
                     aria-label={tx("loadFactoryAria", { name: f.name })}
-                    disabledReason={setupHeld ? lock?.hint : undefined}
+                    disabledReason={heldReason}
                   >
                     <span className="truncate">{f.name}</span>
                     <span className="lc-hint ms-2 shrink-0">{tx("factory")}</span>
@@ -946,7 +950,9 @@ export const EngineersGarage: React.FC<
                       variant="ghost"
                       onClick={() => {
                         note.undo?.();
-                        setNoteState(null);
+                        // (pressed once the start lights are on, it puts only the electronics back, and says so)
+                        if (raceHeld) setNote(tx("raceKept"));
+                        else setNoteState(null);
                       }}
                     >
                       {tx("undo")}
@@ -1001,12 +1007,8 @@ export const EngineersGarage: React.FC<
           }
         >
           {group.extras?.map(extra)}
-          {/* Camber sits on pages without the compound row (and a one-tyre car has no row to say it) */}
-          {inPits && group.params.some((q) => q.writes === "tyre") && (!group.extras?.includes("compound") || vehicleModelSpec(car.physics).onlyTyre) ? (
-            <p role="note" className="lc-hint m-0 text-lc-fog">{inPits}</p>
-          ) : null}
           {group.params.map((q) => (
-            <SetupRow key={q.id} q={q} value={q.get(st)} disabled={!canWrite(q)} reason={fuelHeld(q) ? tx("fuelInRace") : undefined} format={formatOf(q)} onChange={(v) => apply(q, v)} />
+            <SetupRow key={q.id} q={q} value={q.get(st)} disabled={!canWrite(q)} reason={raceReason(q)} format={formatOf(q)} onChange={(v) => apply(q, v)} />
           ))}
         </Card>
         {live ? (

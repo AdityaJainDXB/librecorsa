@@ -1350,8 +1350,8 @@ export class DriveSession {
    */
   readonly fitRecommendedTyre: (newConditions: boolean) => void;
   /**
-   * A race under way holds the car's tyres (race-tyre-lock.ts): the four tyre calls here change nothing on the car,
-   * only the crew's stop does
+   * A race under way holds the car's setup (race-setup-lock.ts): the tyre calls here, `setChassisSetup` and
+   * `setAeroPreset` change nothing on the car; only the crew's stop changes the tyres
    */
   readonly setupHeldByRace: () => boolean;
   /** A career round's own race setup, skill and drivers (null: the player's own again) */
@@ -1364,9 +1364,10 @@ export class DriveSession {
   readonly setPitStrategy: (patch: Partial<PitStrategyState>) => void;
   /** The Pit limiter key (outside the speed-limit zone, where it is on by itself) */
   readonly togglePitLimiter: () => void;
-  /** The garage's tyre and chassis setup, and the live tuner, on the car */
+  /** The garage's tyre and chassis setup, aero package, and the live tuner, on the car */
   readonly setTyreSetup: (setup: TyreSetup) => void;
   readonly setChassisSetup: (setup: ChassisSetup) => void;
+  readonly setAeroPreset: (preset: AeroSetupPreset) => void;
   readonly setLiveTuner: (patch: LiveTunerPatch) => void;
   /** Applies a Multi-Position Switch (MPS) live-tuner preset slot (0..3) and flashes wheel/HUD confirmation */
   readonly applyLiveTunerPreset: (index: number) => void;
@@ -5645,12 +5646,16 @@ export class DriveSession {
       this.publish({ tyreSetup: setup });
     };
     this.setChassisSetup = (setup) => {
-      if (disposed) return;
-      // (a race under way takes no fuel in or out: the car keeps what the player last gave it)
-      const safe = clampChassisToCarSheet(vehicleNow, this.setupHeldByRace() ? { ...setup, fuelDeltaKg: this.snapshot.chassisSetup.fuelDeltaKg } : setup);
+      // (a race under way takes no workshop change: the car and the player's own setup stay as they started it)
+      if (disposed || this.setupHeldByRace()) return;
+      const safe = clampChassisToCarSheet(vehicleNow, setup);
       // The garage keeps the player's own setup; the time trial's fuel (and baseline when fixedSetup) stays on the car
       physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : raceFixedOn() ? DEFAULT_CHASSIS_SETUP : safe);
       this.publish({ chassisSetup: safe });
+    };
+    this.setAeroPreset = (preset) => {
+      if (disposed || this.setupHeldByRace()) return;
+      physics.aeroPreset = preset;
     };
     this.setTimeTrial = (rules) => {
       if (disposed) return;

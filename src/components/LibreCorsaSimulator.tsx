@@ -1051,9 +1051,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
 
   const handleAeroPresetChange = useCallback((preset: AeroSetupPreset) => {
-    if (setupLockRef.current?.aero) return;
+    // (a race under way keeps the package it started on, as the car does)
+    if (setupLockRef.current?.aero || session?.setupHeldByRace()) return;
     setAeroPreset(preset);
-    if (session) session.car.aeroPreset = preset;
+    session?.setAeroPreset(preset);
   }, [session]);
 
   // The preferences only change the settings: the session applies them to the car and the scene
@@ -1081,17 +1082,16 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
-    // (a race under way takes no pressures or camber, so none are saved as if it had)
+    // (a race under way takes none of the setup, so nothing is saved as if it had)
     if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
 
   const handleChangeChassisSetup = useCallback((next: ChassisSetup) => {
-    if (setupLockRef.current?.setup) return;
+    if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;
     session?.setChassisSetup(next);
-    // (in a race the session keeps the fuel: what it kept is saved, not what was asked)
-    saveChassisSetup(vehicleModelRef.current, session?.setupHeldByRace() ? session.getSnapshot().chassisSetup : next);
+    saveChassisSetup(vehicleModelRef.current, next);
   }, [session]);
 
   /** Swaps the player's car (the run starts over with it); the player's own pick goes through handleChangeCar */
@@ -2194,7 +2194,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       handleChangeLiveTuner(resolved.tuner);
       const applied = tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) });
       setSetupBoardNotice({
-        // (in a race the rest of it goes on, its tyres and fuel do not)
+        // (in a race only its electronics go on)
         text: sessionRef.current?.setupHeldByRace() ? `${applied} · ${tr("menu.garage.raceKept")}` : applied,
         vehicle: targetVehicle,
         undo: () => {

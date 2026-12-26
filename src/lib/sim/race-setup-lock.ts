@@ -1,11 +1,10 @@
 /**
- * What a race holds on the player's car: from the first start light to the flag its tyres change in the pits only, and
- * no fuel goes in or out. The grid before the lights (and its countdown), practice, qualifying, free roam and the time
- * after the flag are the Garage's.
- *
- * A new compound, cold pressure or camber all fit a new set (v4-session-inputs.ts), so the three are held alike. The
- * starting fuel changes the tank at once in a race that burns none, and goes in with the race's load at the next time the
- * car is put back in one that does.
+ * What a race holds on the player's car: from the first start light to the flag the setup is the one it started on. No
+ * workshop change reaches it: tyres (another set at the crew's stop only), starting fuel, springs, bars, dampers,
+ * differential, gearing, ride height, toe, caster, brake ducts, aero package and wings. What the driver changes from the
+ * seat (the electronics' dials: TC, ABS, brake bias, engine map and the rest) stays theirs, as do assists and livery.
+ * The grid before the lights (and its countdown), practice, qualifying, free roam and the time after the flag are the
+ * Garage's; a setup can be looked at and saved at any time.
  */
 import type { RaceStatus } from "@/types/f1";
 
