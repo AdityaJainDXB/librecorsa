@@ -462,6 +462,8 @@ pub struct V4DriveState {
     pub diff_cache: SalisburyCache,
     /// An automatic's down-shift is on ([`VehiclePhysics::auto_request_shift`]): the clutch waits for the engine.
     pub rev_match: bool,
+    /// An up-shift is on and its clutch slips ([`VehiclePhysics::v4_upshift_clutch_nm`]) until the engine meets the gear.
+    pub upshift_slips: bool,
     /// The engine's inertia in a brake-by-wire car's rear brakes.
     pub engine_spin: crate::v4::brake_by_wire_v4::EngineSpin,
 }
@@ -727,6 +729,19 @@ pub struct VehiclePhysics {
     pub v4_dirty_air: Option<crate::v4::wake_v4::DirtyAirV4>,
     /// V4: the car's rules ban inerters ([`Self::ban_v4_inerters`]).
     pub v4_inerters_banned: bool,
+    /// V4: what the control unit lets the clutch pass on an up-shift until the engine turns with the new gear (N·m);
+    /// `None` keeps it home. V3 ignores it.
+    pub v4_upshift_clutch_nm: Option<f64>,
+    /// V4: when the control unit starts letting the clutch out after an up-shift and when it is home (s after the
+    /// paddle), in place of the config's `upshiftClutch`; `None` keeps the config's. V3 ignores it.
+    pub v4_upshift_clutch_s: Option<[f64; 2]>,
+    /// V4: how long a dog box's control unit takes to give the drive back after an up-shift's cut (s;
+    /// [`crate::v4::driveline_v4::UPSHIFT_RAMP_S`]). V3 ignores it.
+    pub v4_upshift_ramp_s: f64,
+    /// V4: the engine's swept volume (L), which sets its drag with the throttle open and the spark cut
+    /// ([`crate::v4::driveline_v4::open_throttle_drag_nm`]) in a car with a dog box; `None` where it isn't known. V3
+    /// ignores it.
+    pub v4_engine_size_l: Option<f64>,
     /// V4: the differential's ramps' and preload's share of the config's ([`Self::set_v4_diff_share`]).
     pub v4_diff_share: [f64; 2],
     /// V4: what the config's balance and inertias are of.
@@ -1366,6 +1381,10 @@ impl VehiclePhysics {
             v4_underside: None,
             v4_dirty_air: None,
             v4_inerters_banned: false,
+            v4_upshift_clutch_nm: None,
+            v4_upshift_clutch_s: None,
+            v4_upshift_ramp_s: crate::v4::driveline_v4::UPSHIFT_RAMP_S,
+            v4_engine_size_l: None,
             v4_diff_share: [1.0; 2],
             v4_mass_figures: MassFigures::default(),
             v4_mass: MassV4::default(),
