@@ -181,6 +181,12 @@
 //! |---|---|---|---|
 //! | lc-lmdh | ×0.5 | ×0.5 | both are the LMDh rules' measure, the full difference between input and output torque (Art. 9.11: 30 % on drive, 65 % on coast, 90 N·m) |
 //! | aston-vantage-gte, nissan-gtr-gt1, audi-r8-hit, bmw-m6-gt3, mtr-496r, nissan-r32-jtcc, nissan-r33-jgtc, bmw-m1-procar, porsche-934-rsr, vw-scirocco-gtx, liana, chaparral-2d, chaparral-2d-67, ferrari-488-gte, oreca-07, porsche-911-rsr, vanwall-680, legends-car | ×0.5 | the config's | the ramps' figure is labelled "1.0 = 100 % lock", and the solve locks fully at 0.5; their preload's label ("preload torque setting") doesn't say where it is measured, so it stays |
+//! | amg-gt3 (the bmw-m4-gt3 too) | ×0.5 | the data's | its data is written field for field as the cars' above, only without the label: a figure's measure is its format's, so 1.0 is a full lock in it too |
+//! | lc-gt3 | ×0.5 | the AMG's | its figures were set from the AMG's [design], so they're of what the AMG's are |
+//!
+//! The AMG's coast and preload are its data's own on V4, 0.45 and 98 N·m ([`diff_coast_preload`]). The config's 0.58
+//! and 60 N·m were tuned while the solve locked twice as hard as the data says. The lc-gt3's 0.55 and 70 N·m were set
+//! against those, so it follows the AMG; its power figure (0.32) stays its own.
 //!
 //! Every other car's data doesn't say which it is, and keeps the config's.
 //!
@@ -686,6 +692,8 @@ pub struct AppliedCalibration {
     pub inerters_banned: bool,
     /// The differential's ramps' and preload's share of the config's ([`diff_share`]).
     pub diff_share: Option<[f64; 2]>,
+    /// `differential.settings.coast` and `.preload` ([`diff_coast_preload`]).
+    pub diff_coast_preload: Option<[f64; 2]>,
     /// What the config's balance and inertias are of ([`mass_figures`]); every identified car has one, so it is no value
     /// applied.
     pub mass_figures: Option<MassFigures>,
@@ -768,6 +776,7 @@ impl AppliedCalibration {
                 dirty_air: dirty_air(id),
                 inerters_banned: inerters_banned(id),
                 diff_share: diff_share(id),
+                diff_coast_preload: diff_coast_preload(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
                 load_curve: tyre_load_curve(id),
@@ -816,6 +825,7 @@ impl AppliedCalibration {
             || self.body_box_m.is_some()
             || self.whole_car_inertia_kg_m2.is_some()
             || self.diff_share.is_some()
+            || self.diff_coast_preload.is_some()
             || self.inerters_banned
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
@@ -832,7 +842,7 @@ impl AppliedCalibration {
     /// rear], tyreConstruction, upshiftRpm, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one,
-    /// `throttleMap: [[pedal, throttle], …]` and `upshiftCut: {powerOffS, engineDrag}` on a car with its own. `tsParity` is true for a
+    /// `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]` and `upshiftCut: {powerOffS, engineDrag}` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -888,6 +898,9 @@ impl AppliedCalibration {
         });
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
+        }
+        if let Some(d) = self.diff_coast_preload {
+            json["diffCoastPreload"] = lc_sim::serde_json::json!(d);
         }
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
@@ -1481,7 +1494,17 @@ pub fn diff_share(car_id: &str) -> Option<[f64; 2]> {
         "lc-lmdh" => Some([0.5, 0.5]),
         "aston-vantage-gte" | "nissan-gtr-gt1" | "audi-r8-hit" | "bmw-m6-gt3" | "mtr-496r" | "nissan-r32-jtcc" | "nissan-r33-jgtc"
         | "bmw-m1-procar" | "porsche-934-rsr" | "vw-scirocco-gtx" | "liana" | "chaparral-2d" | "chaparral-2d-67" | "ferrari-488-gte"
-        | "oreca-07" | "porsche-911-rsr" | "vanwall-680" | "legends-car" => Some([0.5, 1.0]),
+        | "oreca-07" | "porsche-911-rsr" | "vanwall-680" | "legends-car" | "amg-gt3" | "lc-gt3" => Some([0.5, 1.0]),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s own coast ramp and preload (N·m) on V4, in place of its config's and in the config's measure, before
+/// [`diff_share`] (see the module's note).
+#[must_use]
+pub fn diff_coast_preload(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "amg-gt3" | "lc-gt3" => Some([0.45, 98.0]),
         _ => None,
     }
 }
@@ -2142,8 +2165,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
     }
 }
 
-/// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, lift, drag, aero kit, power and upshift point on
-/// `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
+/// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, differential, lift, drag, aero kit, power and upshift
+/// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
 /// ([`power_scale`]), the upshift ([`upshift_rpm`], [`upshift_cut`]) and the pedal's map ([`throttle_map`]). A car not
@@ -2172,6 +2195,9 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(share) = brake_front_share(car_id) {
         config.brakes.front_bias = share;
+    }
+    if let Some([coast, preload]) = diff_coast_preload(car_id) {
+        (config.differential.settings.coast, config.differential.settings.preload) = (coast, preload);
     }
     apply_lift(car_id, config);
     apply_drag(car_id, config);

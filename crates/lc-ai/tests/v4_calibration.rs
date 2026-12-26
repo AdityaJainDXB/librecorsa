@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, UpshiftCut, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, upshift_cut, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, UpshiftCut, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, upshift_cut, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -1090,13 +1090,29 @@ fn the_cars_whose_data_gives_the_full_difference() {
     for id in [
         "aston-vantage-gte", "nissan-gtr-gt1", "audi-r8-hit", "bmw-m6-gt3", "mtr-496r", "nissan-r32-jtcc", "nissan-r33-jgtc", "bmw-m1-procar",
         "porsche-934-rsr", "vw-scirocco-gtx", "liana", "chaparral-2d", "chaparral-2d-67", "ferrari-488-gte", "oreca-07", "porsche-911-rsr",
-        "vanwall-680", "legends-car",
+        "vanwall-680", "legends-car", "amg-gt3", "bmw-m4-gt3", "lc-gt3",
     ] {
         assert_eq!(diff_share(id), Some([0.5, 1.0]), "{id}");
     }
-    for id in ["lc26", "lc25", "f12026-car", "f1-2007", "amg-gt3", "lc-gt3", "bmw-m4-gt3", "mx5-gt4", "cat04", "zonda-c12r", "ka100", "mx5-cup", "mclaren-mp4-13", "fr35-2014", "euronascar", "a-mod"] {
+    for id in ["lc26", "lc25", "f12026-car", "f1-2007", "mx5-gt4", "cat04", "zonda-c12r", "ka100", "mx5-cup", "mclaren-mp4-13", "fr35-2014", "euronascar", "a-mod"] {
         assert_eq!(diff_share(id), None, "{id}");
     }
+}
+
+/// The AMG, and the LC-GT3 set from it, on the coast and preload of the AMG's data: on V4 only.
+#[test]
+fn the_amgs_differential_is_its_datas() {
+    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap().differential.settings;
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        assert_eq!(diff_coast_preload(id), Some([0.45, 98.0]), "{id}");
+        let d = spawned_config(SimWorld::on_flat_ground(), id).0.differential.settings;
+        assert_eq!((d.power, d.coast, d.preload), (base.power, 0.45, 98.0), "{id}");
+        let on_v3 = spawned_config(SimWorld::on_flat_ground().with_physics_model(lc_sim::PhysicsModel::V3), id).0.differential.settings;
+        assert_eq!((on_v3.power, on_v3.coast, on_v3.preload), (base.power, base.coast, base.preload), "{id} on V3");
+    }
+    assert_eq!(diff_coast_preload("bmw-m6-gt3"), None);
+    let j = AppliedCalibration::of(Some("amg-gt3"), lc_sim::PhysicsModel::V4).to_json();
+    assert_eq!(j["diffCoastPreload"], lc_sim::serde_json::json!([0.45, 98.0]));
 }
 
 #[test]
