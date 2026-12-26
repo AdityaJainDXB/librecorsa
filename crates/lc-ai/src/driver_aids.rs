@@ -139,6 +139,11 @@ const TC_SLIDE_FULL_FROM_LEVEL: f64 = 3.0;
 /// V4's TC holds its target: a cut in proportion to the slip over it settles well above it, so more torque is taken for
 /// as long as the slip stays over, this share of it a second for each whole peak of slip over (at a TC2 of 12).
 const TC_V4_HOLD_RATE: f64 = 14.0;
+/// V4's TC 1 share, in place of the table's 2.0. A corner takes less off a level's target the lower the level, so at 2.0
+/// the driven tyres kept nearly twice their peak slip mid-corner and TC 1 did not stop a spin: on a floored exit from
+/// 0.9 to 1.15 g the GT cars slid 25 degrees in the median (most 76), against 5 at TC 2. At 1.4 it is 7 (most 28, and
+/// back).
+const TC_V4_LEVEL_1_PEAK_SHARE: f64 = 1.4;
 /// `ABS_LEVEL_PEAK_SHARE`, levels 1 to 12; a non-factory ABS's dry ladder is its [`NonFactoryAbsDry::peak_share`].
 pub const ABS_LEVEL_PEAK_SHARE: [f64; 12] = [1.6, 1.2, 0.98, 0.93, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
 const ENDURANCE_ABS_MAPS: [[f64; 3]; 12] = [
@@ -1727,10 +1732,10 @@ impl DriverAids {
     /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip. V4 has one share a level for every car; V3's
     /// TC 1 is the car's own.
     fn tc_share(&self, level: usize, model: PhysicsModel) -> f64 {
-        if level == 1 && model != PhysicsModel::V4 {
-            self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0])
-        } else {
-            TC_LEVEL_PEAK_SHARE[level - 1]
+        match (level, model) {
+            (1, PhysicsModel::V4) => TC_V4_LEVEL_1_PEAK_SHARE,
+            (1, _) => self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]),
+            _ => TC_LEVEL_PEAK_SHARE[level - 1],
         }
     }
 
