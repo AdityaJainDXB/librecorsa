@@ -1082,7 +1082,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
     // (a race under way takes no pressures or camber, so none are saved as if it had)
-    if (setupLockRef.current?.setup || session?.tyresHeld()) return;
+    if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
@@ -1090,7 +1090,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleChangeChassisSetup = useCallback((next: ChassisSetup) => {
     if (setupLockRef.current?.setup) return;
     session?.setChassisSetup(next);
-    saveChassisSetup(vehicleModelRef.current, next);
+    // (in a race the session keeps the fuel: what it kept is saved, not what was asked)
+    saveChassisSetup(vehicleModelRef.current, session?.setupHeldByRace() ? session.getSnapshot().chassisSetup : next);
   }, [session]);
 
   /** Swaps the player's car (the run starts over with it); the player's own pick goes through handleChangeCar */
@@ -2193,8 +2194,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       handleChangeLiveTuner(resolved.tuner);
       const applied = tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) });
       setSetupBoardNotice({
-        // (in a race the rest of it goes on, its tyres do not)
-        text: sessionRef.current?.tyresHeld() ? `${applied} · ${tr("menu.garage.tyresKept")}` : applied,
+        // (in a race the rest of it goes on, its tyres and fuel do not)
+        text: sessionRef.current?.setupHeldByRace() ? `${applied} · ${tr("menu.garage.raceKept")}` : applied,
         vehicle: targetVehicle,
         undo: () => {
           if (vehicleModelRef.current !== targetVehicle || sessionRef.current !== startSession) return;

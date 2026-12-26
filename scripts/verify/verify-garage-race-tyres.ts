@@ -5,6 +5,9 @@
  * loaded setup or share code, other conditions picked mid-race, the pit crew apart, and the physics switch of an online
  * race (it put the car back on the start as new).
  *
+ * The starting fuel is held with them: in a race that burns none the slider filled or drained the tank at once, and in
+ * one that does the new load went in at the next tow.
+ *
  * The rule and the Garage's rows are run; the session and the page need a browser to draw, so their guards are read
  * from the sources.
  *
@@ -47,12 +50,12 @@ function between(text: string, from: string, to: string): string {
 
 async function main(): Promise<void> {
   console.log("The rule");
-  const { raceHoldsTyres } = await import("../../src/lib/sim/race-tyre-lock");
-  check("no race (practice, qualifying, free roam): free", !raceHoldsTyres(undefined) && !raceHoldsTyres(null));
-  check("the grid before the first light, its countdown too: free", !raceHoldsTyres({ phase: "lights", lightsOn: 0 }));
-  check("from the first start light: held", raceHoldsTyres({ phase: "lights", lightsOn: 1 }) && raceHoldsTyres({ phase: "lights", lightsOn: 5 }));
-  check("racing, a rolling start's formation too: held", raceHoldsTyres({ phase: "racing", lightsOn: 0 }));
-  check("after the flag: free", !raceHoldsTyres({ phase: "finished", lightsOn: 0 }));
+  const { raceHoldsSetup } = await import("../../src/lib/sim/race-setup-lock");
+  check("no race (practice, qualifying, free roam): free", !raceHoldsSetup(undefined) && !raceHoldsSetup(null));
+  check("the grid before the first light, its countdown too: free", !raceHoldsSetup({ phase: "lights", lightsOn: 0 }));
+  check("from the first start light: held", raceHoldsSetup({ phase: "lights", lightsOn: 1 }) && raceHoldsSetup({ phase: "lights", lightsOn: 5 }));
+  check("racing, a rolling start's formation too: held", raceHoldsSetup({ phase: "racing", lightsOn: 0 }));
+  check("after the flag: free", !raceHoldsSetup({ phase: "finished", lightsOn: 0 }));
 
   console.log("The Garage");
   const messages = messagesOf("en");
@@ -62,7 +65,22 @@ async function main(): Promise<void> {
   const tyreSetup = { coldPressurePsi: { fl: 27, fr: 27, rl: 27, rr: 27 }, camberDeg: { front: -3, rear: -2 } };
   const render = (element: React.ReactElement) =>
     renderToStaticMarkup(React.createElement(IntlProvider, { locale: "en", messages, timeZone: "UTC", children: element })).replace(/&#x27;/g, "'");
-  const garage = (race: { phase: string; lightsOn: number } | undefined, pitLane = true) =>
+  const { DEFAULT_CHASSIS_SETUP } = await import("../../src/lib/sim/car-setup");
+  const { setupSheet } = await import("../../src/lib/sim/setup-sheet");
+  const { TYRE_SETUP_LIMITS } = await import("../../src/lib/sim/tyre-setup");
+  const firstPage = setupSheet("amg-gt3", TYRE_SETUP_LIMITS["amg-gt3"], tyreSetup, "pro")[0].id;
+  /** The Garage opened on another of its pages (a server render draws the one it starts on): its page state starts there */
+  const onPage = (page: string, draw: () => string): string => {
+    const react = React as unknown as { useState: (initial: unknown) => unknown };
+    const real = react.useState;
+    react.useState = (initial) => real(initial === firstPage ? page : initial);
+    try {
+      return draw();
+    } finally {
+      react.useState = real;
+    }
+  };
+  const garage = (race: { phase: string; lightsOn: number } | undefined, pitLane = true, fuelDeltaKg = 0) =>
     render(
       React.createElement(EngineersGarage, {
         telemetry: {
@@ -83,6 +101,7 @@ async function main(): Promise<void> {
         tireCompound: "medium",
         tyreSetup,
         defaultTyreSetup: tyreSetup,
+        chassisSetup: { ...DEFAULT_CHASSIS_SETUP, fuelDeltaKg },
         aeroPreset: "balanced",
         assistPreset: "pro",
         onChangeTireCompound: () => {},
@@ -119,6 +138,28 @@ async function main(): Promise<void> {
   const noPits = garage({ phase: "racing", lightsOn: 0 }, false);
   check("a circuit with no pit lane: held, and says these tyres stay on to the flag", off(noPits, "Tyre compound") === true && noPits.includes("No pit lane here: these tyres stay on to the flag.") && !noPits.includes(PITS));
 
+  console.log("The starting fuel");
+  const FUEL = "No fuel goes in or out during a race.";
+  const fuelPage = (race: Parameters<typeof garage>[0], pitLane = true, fuelDeltaKg = 0) => onPage("fuel", () => garage(race, pitLane, fuelDeltaKg));
+  for (const [what, race] of [
+    ["racing", { phase: "racing", lightsOn: 0 }],
+    ["the start lights coming on", { phase: "lights", lightsOn: 1 }],
+  ] as const) {
+    const html = fuelPage(race);
+    check(`${what}: the slider is held and says why`, off(html, "Starting fuel") === true && html.includes(FUEL), `${off(html, "Starting fuel")}`);
+  }
+  check("a circuit with no pit lane: held too", off(fuelPage({ phase: "racing", lightsOn: 0 }, false), "Starting fuel") === true);
+  for (const [what, race] of [
+    ["the grid before the lights", { phase: "lights", lightsOn: 0 }],
+    ["after the flag", { phase: "finished", lightsOn: 0 }],
+    ["practice and qualifying", undefined],
+  ] as const) {
+    const html = fuelPage(race);
+    check(`${what}: the fuel is free`, off(html, "Starting fuel") === false && !html.includes(FUEL), `${off(html, "Starting fuel")}`);
+  }
+  check("a changed load has no page reset in a race (it could put nothing back)", !fuelPage({ phase: "racing", lightsOn: 0 }, true, 10).includes("Reset page"));
+  check("... and has one on the grid", fuelPage({ phase: "lights", lightsOn: 0 }, true, 10).includes("Reset page"));
+
   const fixed = render(React.createElement(CarPhysicsSwitch, { lockedReason: "Car is fixed for this race" }));
   const free = render(React.createElement(CarPhysicsSwitch, {}));
   check("the physics switch of a fixed car is off and says why", off(fixed, "Physics") === true && fixed.includes("Car is fixed for this race"), `${off(fixed, "Physics")}`);
@@ -128,21 +169,24 @@ async function main(): Promise<void> {
 
   console.log("The game refuses it too");
   const session = source("src/lib/drive-session.ts");
-  check("a race holds them from the frame after it took the car, never in practice", session.includes('this.tyresHeld = () => raceHasCar && raceNow().kind !== "practice";'));
+  check("a race holds them from the frame after it took the car, never in practice", session.includes('this.setupHeldByRace = () => raceHasCar && raceNow().kind !== "practice";'));
   const frame = between(session, "if (trackEnv.weatherRestarts !== glassRestarts) {", "// The sky updates at 10 Hz");
-  check("... the hold is set after the frame's own call for the road's tyre, so a race just begun gets it", frame.indexOf("raceHasCar = raceHoldsTyres(physics.telemetry.race);") > frame.indexOf("this.fitRecommendedTyre(false)"));
+  check("... the hold is set after the frame's own call for the road's tyre, so a race just begun gets it", frame.indexOf("raceHasCar = raceHoldsSetup(physics.telemetry.race);") > frame.indexOf("this.fitRecommendedTyre(false)"));
   check("... and a new run lets go of it, before the run's own tyres go back on", /raceHasCar = false;[\s\S]*this\.setTireCompound\(own\)/.test(between(session, "this.resetRun = (reason) => {", "exitReplay();")));
-  check("a compound set on the session is refused", /this\.setTireCompound = \(compound\) => \{\s*if \(!this\.tyresHeld\(\)\) fitCompound\(compound\);/.test(session));
-  check("... a pick of the player's own too", /this\.pickTireCompound = \(compound\) => \{\s*if \(this\.tyresHeld\(\)\) return;/.test(session));
-  check("... a new set for other conditions too", between(session, "this.fitRecommendedTyre = (newConditions) => {", "this.setPitStrategy").includes("if (tyrePicked || this.tyresHeld()) return;"));
-  check("... and a pressure or camber change", /this\.setTyreSetup = \(setup\) => \{[^}]*?if \(disposed \|\| this\.tyresHeld\(\)\) return;/.test(session));
+  check("a compound set on the session is refused", /this\.setTireCompound = \(compound\) => \{\s*if \(!this\.setupHeldByRace\(\)\) fitCompound\(compound\);/.test(session));
+  check("... a pick of the player's own too", /this\.pickTireCompound = \(compound\) => \{\s*if \(this\.setupHeldByRace\(\)\) return;/.test(session));
+  check("... a new set for other conditions too", between(session, "this.fitRecommendedTyre = (newConditions) => {", "this.setPitStrategy").includes("if (tyrePicked || this.setupHeldByRace()) return;"));
+  check("... and a pressure or camber change", /this\.setTyreSetup = \(setup\) => \{[^}]*?if \(disposed \|\| this\.setupHeldByRace\(\)\) return;/.test(session));
   const stop = between(session, "const servicePitStop = ", "const repairCar = ");
   check("the pit crew still changes them", stop.includes("else fitCompound(compound);") && !stop.includes("this.setTireCompound"));
   check("an online race takes no physics switch on the car (it would start it over as new)", session.includes('if (disposed || (raceNow().kind === "mp" && car === carIdNow)) return;'));
   const page = source("src/components/LibreCorsaSimulator.tsx");
-  check("the page saves no pressures or camber a race refused", between(page, "const handleChangeTyreSetup", "}, [session]);").includes("session?.tyresHeld()) return;"));
+  check("the page saves no pressures or camber a race refused", between(page, "const handleChangeTyreSetup", "}, [session]);").includes("session?.setupHeldByRace()) return;"));
   check("... takes no physics switch in an online race", between(page, "subscribeF1ModPhysics(() => {", "[session]").includes('if (session?.race.kind === "mp") return;'));
-  check("... says the tyres stayed when a setup is loaded in a race", page.includes('text: sessionRef.current?.tyresHeld() ? `${applied} · ${tr("menu.garage.tyresKept")}` : applied,'));
+  check("... says what stayed when a setup is loaded in a race", page.includes('text: sessionRef.current?.setupHeldByRace() ? `${applied} · ${tr("menu.garage.raceKept")}` : applied,'));
+  const chassisCall = between(session, "this.setChassisSetup = (setup) => {", "this.setTimeTrial = ");
+  check("a setup set in a race keeps the fuel the car had", chassisCall.includes("this.setupHeldByRace() ? { ...setup, fuelDeltaKg: this.snapshot.chassisSetup.fuelDeltaKg } : setup"));
+  check("... and the page saves what was kept, not the load asked for", between(page, "const handleChangeChassisSetup", "}, [session]);").includes("session?.setupHeldByRace() ? session.getSnapshot().chassisSetup : next"));
   check("a career round puts its road and tyre on before the race starts, not after it", /getTrackEnv\(\)\.setConditions\([\s\S]*session\?\.fitRecommendedTyre\(true\);/.test(between(page, "applyConditions: (c) => {", "  });")));
 
   console.log("Every language");
@@ -150,15 +194,15 @@ async function main(): Promise<void> {
   const english = messagesOf("en").menu.garage as Record<string, string>;
   const missing = locales.flatMap((locale) => {
     const garageOf = messagesOf(locale).menu.garage as Record<string, string>;
-    return ["tyresInPits", "tyresNoPitLane", "tyresKept"].filter((k) => !garageOf[k] || (locale !== "en" && garageOf[k] === english[k])).map((k) => `${locale}.${k}`);
+    return ["tyresInPits", "tyresNoPitLane", "raceKept", "fuelInRace"].filter((k) => !garageOf[k] || (locale !== "en" && garageOf[k] === english[k])).map((k) => `${locale}.${k}`);
   });
-  check("the three lines are written in all 14", missing.length === 0, missing.join(", "));
+  check("the lines are written in all 14", missing.length === 0, missing.join(", "));
 
   if (failed) {
     console.log(`\n${failed} check(s) failed`);
     process.exit(1);
   }
-  console.log("\nall race tyre checks passed");
+  console.log("\nall race setup checks passed");
 }
 
 void main();

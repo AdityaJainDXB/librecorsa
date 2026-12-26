@@ -415,7 +415,7 @@ export { autoCompoundFor, DEFAULT_AERO_PRESET };
 import { neutralControl, neutralWords } from "@/lib/input/neutral-control";
 import { timeTrialConditions } from "@/lib/sim/time-trial-lock";
 import { putOwnSetupBack, putRaceFixedSetup, raceHoldsFixedSetup } from "@/lib/sim/race-fixed-setup";
-import { raceHoldsTyres } from "@/lib/sim/race-tyre-lock";
+import { raceHoldsSetup } from "@/lib/sim/race-setup-lock";
 import { axleSlipFromTelemetry, createAxleSlipSample } from "@/lib/sim/tyre-slip";
 import { carMirrorsOn, clampFov, DEFAULT_KEYBOARD_TUNING, type PlayerSettings } from "@/lib/settings/player-settings";
 import { freeRoamDamage } from "@/lib/settings/free-roam-damage";
@@ -1353,7 +1353,7 @@ export class DriveSession {
    * A race under way holds the car's tyres (race-tyre-lock.ts): the four tyre calls here change nothing on the car,
    * only the crew's stop does
    */
-  readonly tyresHeld: () => boolean;
+  readonly setupHeldByRace: () => boolean;
   /** A career round's own race setup, skill and drivers (null: the player's own again) */
   readonly setRaceOverride: (override: RaceOverride | null) => void;
   /** The race setup the next start uses: the override's, else the player's */
@@ -5579,11 +5579,11 @@ export class DriveSession {
      */
     let preStopCompound: TireCompound | null = null;
     /**
-     * The race had the car on the last frame drawn (`raceHoldsTyres`). A new run lets go of it, and it is set after that
+     * The race had the car on the last frame drawn (`raceHoldsSetup`). A new run lets go of it, and it is set after that
      * frame's own call for the road's tyre, so a race just begun still goes out on it
      */
     let raceHasCar = false;
-    this.tyresHeld = () => raceHasCar && raceNow().kind !== "practice";
+    this.setupHeldByRace = () => raceHasCar && raceNow().kind !== "practice";
     const fitCompound = (compound: TireCompound) => {
       // A time trial runs its one tyre
       if (disposed || (timeTrialOn() && compound !== timeTrial?.compound)) return;
@@ -5593,12 +5593,12 @@ export class DriveSession {
       this.publish({ tireCompound: compound });
     };
     this.setTireCompound = (compound) => {
-      if (!this.tyresHeld()) fitCompound(compound);
+      if (!this.setupHeldByRace()) fitCompound(compound);
     };
     /** The player picked the tyre themselves since the conditions were last picked: the road's call leaves it on */
     let tyrePicked = false;
     this.pickTireCompound = (compound) => {
-      if (this.tyresHeld()) return;
+      if (this.setupHeldByRace()) return;
       tyrePicked = true;
       fitCompound(compound);
     };
@@ -5606,7 +5606,7 @@ export class DriveSession {
       if (disposed) return;
       if (newConditions) tyrePicked = false;
       // Other conditions mid-race give no new set either: the pick above is forgotten for the next start
-      if (tyrePicked || this.tyresHeld()) return;
+      if (tyrePicked || this.setupHeldByRace()) return;
       const fit = playerTyreFit(getTrackEnv().weather.lineWaterMm, physics.tireCompound, physics.tyreCompounds);
       if (fit) this.setTireCompound(fit);
     };
@@ -5639,14 +5639,15 @@ export class DriveSession {
     };
     this.setTyreSetup = (setup) => {
       // (a pressure or a camber change fits a new set in V4)
-      if (disposed || this.tyresHeld()) return;
+      if (disposed || this.setupHeldByRace()) return;
       // A fixed-setup time trial keeps factory tyre pressures & camber on the car while preserving the player's saved setup
       physics.setTyreSetup(fixedSetupOn() ? this.snapshot.defaultTyreSetup : setup);
       this.publish({ tyreSetup: setup });
     };
     this.setChassisSetup = (setup) => {
       if (disposed) return;
-      const safe = clampChassisToCarSheet(vehicleNow, setup);
+      // (a race under way takes no fuel in or out: the car keeps what the player last gave it)
+      const safe = clampChassisToCarSheet(vehicleNow, this.setupHeldByRace() ? { ...setup, fuelDeltaKg: this.snapshot.chassisSetup.fuelDeltaKg } : setup);
       // The garage keeps the player's own setup; the time trial's fuel (and baseline when fixedSetup) stays on the car
       physics.applyChassisSetup?.(timeTrialOn() ? lowestFuelSetup(timeTrial?.fixedSetup ? DEFAULT_CHASSIS_SETUP : safe) : raceFixedOn() ? DEFAULT_CHASSIS_SETUP : safe);
       this.publish({ chassisSetup: safe });
@@ -12867,7 +12868,7 @@ export class DriveSession {
         // and the car takes the tyre the restarted road calls for (an online race's grid has its own, race-entry.ts)
         if (raceNow().kind !== "mp") this.fitRecommendedTyre(false);
       }
-      raceHasCar = raceHoldsTyres(physics.telemetry.race);
+      raceHasCar = raceHoldsSetup(physics.telemetry.race);
       // The sky updates at 10 Hz; the ripples' clock and the rain around the camera with each drawn frame, below
       if (nowMs - lastSkyMs > 100) {
         lastSkyMs = nowMs;

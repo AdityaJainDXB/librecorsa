@@ -16,7 +16,7 @@ import {
   WING_CLICK_DEG,
 } from "@/lib/sim/car-setup";
 import { AERO_PACKAGE_QUOTE_KMH, aeroPackageEffect, hasOneAeroPackage } from "@/lib/sim/aero-package";
-import { raceHoldsTyres } from "@/lib/sim/race-tyre-lock";
+import { raceHoldsSetup } from "@/lib/sim/race-setup-lock";
 import { clampSetupToSheet, savedTuner, setupSheet, type SetupGroup, type SetupParam, type SetupState } from "@/lib/sim/setup-sheet";
 import {
   buildSharedSetup,
@@ -112,9 +112,11 @@ const SetupRow: React.FC<{
   q: SetupParam;
   value: number;
   disabled: boolean;
+  /** Why the row is off, in place of its hint */
+  reason?: string;
   format: (v: number) => string;
   onChange: (v: number) => void;
-}> = ({ q, value, disabled, format, onChange }) => {
+}> = ({ q, value, disabled, reason, format, onChange }) => {
   const tx = useTranslations("menu.garage");
   const tuner = q.writes === "tuner";
   const base = tuner ? undefined : q.base;
@@ -146,6 +148,7 @@ const SetupRow: React.FC<{
         label={label}
         hint={hint}
         disabled={disabled}
+        disabledReason={reason}
         changed={changed}
         onReset={changed ? () => change(q.base) : undefined}
         resetLabel={tx("resetRow", { setting: label.toLowerCase(), value: format(q.base) })}
@@ -197,10 +200,10 @@ export const EngineersGarage: React.FC<
    */
   const lock = p.trialLock ?? null;
   const tyreHeld = lock !== null && !lock.race;
-  /** A race under way holds the tyres: they change at a stop (race-tyre-lock.ts; the game refuses the change too) */
-  const raceTyres = raceHoldsTyres(p.telemetry.race);
+  /** A race under way holds the tyres and the fuel (race-setup-lock.ts; the game refuses the change too) */
+  const raceHeld = raceHoldsSetup(p.telemetry.race);
   // (a circuit with a pit lane has the pit's telemetry)
-  const inPits = raceTyres ? tx(p.telemetry.pit ? "tyresInPits" : "tyresNoPitLane") : undefined;
+  const inPits = raceHeld ? tx(p.telemetry.pit ? "tyresInPits" : "tyresNoPitLane") : undefined;
   const setupHeld = Boolean(lock?.setup);
   const canTune = Boolean(p.onChangeLiveTuner);
   const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
@@ -252,9 +255,10 @@ export const EngineersGarage: React.FC<
     p.onChangeAeroPreset(s.aero);
     p.onChangeLiveTuner?.(s.tuner);
   };
-  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : !setupHeld && !raceTyres);
-  /** What an action that writes a whole setup says, with the tyres it could not change */
-  const withTyresKept = (text: string) => (raceTyres ? `${text} · ${tx("tyresKept")}` : text);
+  const fuelHeld = (q: SetupParam) => raceHeld && q.id === "fuelDeltaKg";
+  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis && !fuelHeld(q) : q.writes === "tuner" ? canTune : !setupHeld && !raceHeld);
+  /** What an action that writes a whole setup says, with what it could not change */
+  const withKept = (text: string) => (raceHeld ? `${text} · ${tx("raceKept")}` : text);
   const apply = (q: SetupParam, v: number) => {
     const next = q.set(st, v);
     if (q.writes === "chassis") p.onChangeChassisSetup?.(next.chassis);
@@ -268,7 +272,7 @@ export const EngineersGarage: React.FC<
     for (const q of g.params) if (q.writes !== "tuner") next = q.set(next, q.base);
     if (g.params.some((q) => q.writes === "chassis")) p.onChangeChassisSetup?.(next.chassis);
     if (g.params.some((q) => q.writes === "tyre")) p.onChangeTyreSetup(next.tyre);
-    setNote(withTyresKept(tx("pageReset", { page: g.label })), () => restore(before));
+    setNote(withKept(tx("pageReset", { page: g.label })), () => restore(before));
   };
 
   const savePreset = () => {
@@ -325,7 +329,7 @@ export const EngineersGarage: React.FC<
     if (carTyreCompounds(p.vehicleModel).includes(x.compound)) p.onChangeTireCompound(x.compound);
     if (AERO_PRESETS.includes(x.aero)) p.onChangeAeroPreset(x.aero);
     p.onChangeLiveTuner?.(loaded.tuner);
-    setNote(withTyresKept(tx("loaded", { name: x.name })), () => restore(before));
+    setNote(withKept(tx("loaded", { name: x.name })), () => restore(before));
   };
   /** A factory setup: the car's baseline with the preset's changes, loaded as a saved one is */
   const loadFactoryPreset = (f: FactoryPreset) =>
@@ -423,12 +427,12 @@ export const EngineersGarage: React.FC<
     loadPreset(asPreset);
     if (save) {
       if (presets.length >= GARAGE_PRESETS_MAX) {
-        setNote(withTyresKept(tx("appliedListFull", { name: finalName, max: String(GARAGE_PRESETS_MAX) })), () => restore(before));
+        setNote(withKept(tx("appliedListFull", { name: finalName, max: String(GARAGE_PRESETS_MAX) })), () => restore(before));
       } else {
         const next = [asPreset, ...presets].slice(0, GARAGE_PRESETS_MAX);
         setPresets(next);
         if (!saveGaragePresets(p.vehicleModel, next)) {
-          setNote(withTyresKept(tx("appliedSaveBlocked", { name: finalName })), () => restore(before));
+          setNote(withKept(tx("appliedSaveBlocked", { name: finalName })), () => restore(before));
         }
       }
     }
@@ -470,7 +474,7 @@ export const EngineersGarage: React.FC<
     p.onChangeChassisSetup?.({ ...DEFAULT_CHASSIS_SETUP });
     p.onChangeTyreSetup(p.defaultTyreSetup);
     p.onChangeAeroPreset("balanced");
-    setNote(withTyresKept(tx("allReset")), () => restore(before));
+    setNote(withKept(tx("allReset")), () => restore(before));
   };
 
   // The car browser takes the garage's place while it is open; Ⓑ / Esc (or Garage) comes back to the Change car button
@@ -536,7 +540,7 @@ export const EngineersGarage: React.FC<
       return <SettingRow key={x} label={tx("tyreCompound")} hint={tx("specCompound", { tyre: onlyTyre })}>{null}</SettingRow>;
     if (x === "compound")
       return (
-        <SettingRow key={x} label={tx("tyreCompound")} hint={tyreHeld ? lock?.hint : inPits} disabled={tyreHeld || raceTyres} stacked>
+        <SettingRow key={x} label={tx("tyreCompound")} hint={tyreHeld ? lock?.hint : inPits} disabled={tyreHeld || raceHeld} stacked>
           <Segmented<TireCompound>
             fill
             byContent
@@ -988,7 +992,8 @@ export const EngineersGarage: React.FC<
         <Card
           aria-label={group.label}
           action={
-            groupChanged && !setupHeld ? (
+            // (nothing to reset where the page's changes are all held)
+            groupChanged && !setupHeld && group.params.some((q) => isChanged(q, st) && canWrite(q)) ? (
               <Button size="sm" variant="ghost" icon={<Icon name="reset" />} onClick={() => resetGroup(group)} title={tx("resetPageTitle")}>
                 {tx("resetPage", { count: String(groupChanged) })}
               </Button>
@@ -1001,7 +1006,7 @@ export const EngineersGarage: React.FC<
             <p role="note" className="lc-hint m-0 text-lc-fog">{inPits}</p>
           ) : null}
           {group.params.map((q) => (
-            <SetupRow key={q.id} q={q} value={q.get(st)} disabled={!canWrite(q)} format={formatOf(q)} onChange={(v) => apply(q, v)} />
+            <SetupRow key={q.id} q={q} value={q.get(st)} disabled={!canWrite(q)} reason={fuelHeld(q) ? tx("fuelInRace") : undefined} format={formatOf(q)} onChange={(v) => apply(q, v)} />
           ))}
         </Card>
         {live ? (
