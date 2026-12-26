@@ -1325,7 +1325,10 @@ fn a_coast_curve_above_its_engines_bound_is_scaled_down_on_v4_only() {
         7.958 * litres * (1.30 * friction + 1.05 + turbo_bar)
     };
     // (car, litres, stroke, 75 % of its redline, the turbine's bar, its data's curve there)
-    for (id, litres, stroke, rpm, turbo, data) in [("mx5-cup", 2.0, 91.2, 5625.0, 0.0, 90.0 * (5625.0 - 780.0) / (7500.0 - 780.0))] {
+    for (id, litres, stroke, rpm, turbo, data) in [
+        ("mx5-cup", 2.0, 91.2, 5625.0, 0.0, 90.0 * (5625.0 - 780.0) / (7500.0 - 780.0)),
+        ("porsche-934-rsr", 3.0, 70.4, 5250.0, 0.15, 120.0 * (5250.0 - 900.0) / (6000.0 - 900.0)),
+    ] {
         let k = coast_scale(id).unwrap();
         assert!((k - bound(litres, stroke, rpm, turbo) / data).abs() < 0.001, "{id}: {k}");
         let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");

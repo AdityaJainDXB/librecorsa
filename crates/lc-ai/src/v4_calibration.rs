@@ -434,6 +434,7 @@
 //! | Car | Engine | At | Data | Upper bound | Factor |
 //! |---|---|---|---|---|---|
 //! | mx5-cup | 2.0 l four, 91.2 mm stroke | 5625 rpm | 64.9 Nm | 58.2 Nm | 0.896 |
+//! | porsche-934-rsr | 3.0 l turbo flat six, 70.4 mm stroke | 5250 rpm ([`redline_rpm`]) | 102.4 Nm | 76.9 Nm | 0.751 |
 //!
 //! **KA100** (ka100; [`power_scale`], [`rotating_inertia`]): against a real KA100's qualifying log (local only, not
 //! in the repo), its data's kart had half the drive and 25–30 % less lateral grip. The data's part, fixed here: the
@@ -2149,6 +2150,7 @@ fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
 pub fn coast_scale(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "mx5-cup" => Some(0.896),
+        "porsche-934-rsr" => Some(0.751),
         _ => None,
     }
 }
