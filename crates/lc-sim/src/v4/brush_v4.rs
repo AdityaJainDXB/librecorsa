@@ -24,12 +24,13 @@
 //!   smooth through zero slip, with no sign switch on the slip's direction.
 //! - The road's unevenness across the patch ([`lc_track::EnvelopedContact::strip_dz`]) loads a strip standing higher.
 //!
-//! On the car the brush runs on the compound's own curve ([`brush_v4_curve`] with its [`BrushTyre`]), the shape the
-//! data's grip and peak slip were measured and tuned with: its combined-slip exponent in each strip's `θ`, its fullness
-//! on the rising branch (slope `3 (1 + f)` at zero slip) and its small grip loss with sliding speed. Without those, a
-//! driven rear lost more of its combined grip on a circle than the data's squarer envelope gives, and the car spun under
-//! power where the data's car holds. Its fall past the peak is not the compound's (V3's, a share of the slip alone, near
-//! 0.85 from 15° to 90° on most cars and none at all on three) but the sliding law's above.
+//! On the car the brush runs on the compound's own curve ([`brush_v4_curve`] with its [`BrushTyre`]): its combined-slip
+//! exponent in each strip's `θ` and its small grip loss with sliding speed. Without those, a driven rear lost more of its
+//! combined grip on a circle than the data's squarer envelope gives, and the car spun under power where the data's car
+//! holds. A curve's fullness `f` on the rising branch (slope `3 (1 + f)` at zero slip) is worked here too, but no car's
+//! tyre carries one: it puts the peak short of the slip the data gives for it (`vehicle::state`). Its fall past the peak
+//! is not the compound's (V3's, a share of the slip alone, near 0.85 from 15° to 90° on most cars and none at all on
+//! three) but the sliding law's above.
 
 use crate::brush_tyre::BrushTyre;
 use crate::js;

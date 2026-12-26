@@ -191,7 +191,7 @@ pub struct WheelState {
     /// lag's and the scrub's reading of how far the tyre slides.
     pub combined_slip: f64,
     /// Combined slip over the slip where the tyre's force is highest (1 at the most grip), what an aid or a driver aims
-    /// at: `combined_slip` under V3 and on a tyre without a fullness, more of it on one with (`force_peak_share`).
+    /// at: `combined_slip`, for no tyre has its peak short of its data's (V4 reads no fullness, V3 aims at the data's).
     pub slip_of_peak: f64,
     pub circle_fraction: f64,
     /// V4: the aligning moment's lever behind the patch centre (m); 0 under V3.
@@ -848,6 +848,18 @@ fn lut(points: &[[f64; 2]]) -> Lut {
     Lut::new(points).expect("a config table is a valid Lut")
 }
 
+/// A compound's runtimes, front and rear. V4 puts the tyre's peak at the slip its data gives for it: it reads no
+/// `curve_fullness`, which would move the peak short of that; V3 keeps it, as the TS car.
+fn tyre_pair_of(data: &TyresCompoundData, model: PhysicsModel) -> [TyreRuntime; 2] {
+    let mut pair = [create_tyre_runtime(data, false), create_tyre_runtime(data, true)];
+    if model == PhysicsModel::V4 {
+        for brush in pair.iter_mut().filter_map(|t| t.brush.as_mut()) {
+            brush.fullness = 0.0;
+        }
+    }
+    pair
+}
+
 /// `mkWheel` before the blanket state and static geometry run.
 fn make_wheel(i: usize, cfg: &CarPhysicsConfig, a: f64, b: f64, ffb_trail: f64, brake: (f64, BrakeCompoundKind)) -> WheelState {
     let ch = &cfg.chassis;
@@ -1167,7 +1179,7 @@ impl VehiclePhysics {
             make_wheel(i, &cfg, cg_to_front_m, cg_to_rear_m, ffb_mechanical_trail_m, (brake_start_temp_c, brake_compound))
         });
         let soft = cfg.compound_data(compound).expect("the car has its compound");
-        let tyre_pair = [create_tyre_runtime(soft, false), create_tyre_runtime(soft, true)];
+        let tyre_pair = tyre_pair_of(soft, model);
         let py = cfg.aero.floor_offset_y + 0.2;
         let outline: Vec<OutlinePoint> = body_outline(&cfg, &tyre_pair[0].data, body_plan.as_deref().or(ch.body_plan.as_deref()));
         let wall_probe_points: Vec<Vec3> = outline.iter().map(|p| Vec3::new(p.x, py, p.z)).collect();
@@ -1583,7 +1595,7 @@ impl VehiclePhysics {
             return i;
         }
         let data = self.config.compound_data(compound).expect("the car has the compound");
-        let mut pair = [create_tyre_runtime(data, false), create_tyre_runtime(data, true)];
+        let mut pair = tyre_pair_of(data, self.model);
         if let Some((_, cure)) = self.v4_cure_by_compound.iter().find(|(c, _)| *c == compound) {
             pair[0].v4_cure = *cure;
             pair[1].v4_cure = *cure;

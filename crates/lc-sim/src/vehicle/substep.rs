@@ -1003,8 +1003,8 @@ impl VehiclePhysics {
                 w.mu_y = mu_y;
                 w.mu_x = mu_x;
                 w.grip_state = base;
-                // What the aids and the drivers aim at. V4: where the force is highest, short of the data's peak on a
-                // tyre with a fullness; V3: the data's peak, as the TS car
+                // What the aids and the drivers aim at. V4: where the force is highest (the data's peak, V4's tyres
+                // carrying no fullness); V3: the data's peak, as the TS car
                 let peak_share = if v4 { tyre.brush.as_ref().map_or(1.0, BrushTyre::force_peak_share) } else { 1.0 };
                 let tan_aim = tan_peak * peak_share;
                 w.peak_slip_angle_rad = det64::atan(tan_aim);
