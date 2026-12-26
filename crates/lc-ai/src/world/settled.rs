@@ -136,6 +136,7 @@ impl SettledCar {
         // car are built on the config
         if i.model == PhysicsModel::V4 && let Some(id) = i.car_id.as_deref() {
             crate::v4_calibration::apply_wheelbase(id, &mut config);
+            crate::v4_calibration::apply_track_widths(id, &mut config);
             crate::v4_calibration::apply_rear_hardpoints(id, &mut config);
             crate::v4_calibration::apply_mass(id, &mut config);
             crate::v4_calibration::apply_grip_and_brakes(id, &mut config);

@@ -57,7 +57,8 @@ const AT_RIDE: [(&str, Ends, Ends, Ends); 28] = [
     ("nissan-r33-jgtc", [-3.70, -3.13], [0.22, 0.18], [33.0, -76.0]),
     ("oreca-07", [-3.01, -2.28], [-0.03, 0.15], [12.0, 73.0]),
     ("porsche-911-rsr", [-3.58, -3.09], [-0.08, 0.09], [54.0, 38.0]),
-    ("porsche-934-rsr", [-1.43, -2.67], [-0.15, 0.00], [97.0, 0.0]),
+    // The front's roll centre on the car's 1481 mm track (track_widths_m), 97.0 on its data's 1430
+    ("porsche-934-rsr", [-1.43, -2.67], [-0.15, 0.00], [100.5, 0.0]),
     ("vanwall-680", [-3.01, -2.33], [-0.09, 0.01], [47.0, 25.0]),
     // The rear on its droop stop; the front's toe is Volkswagen's setting, not the data's −0.69
     ("vw-scirocco-gtx", [0.28, -1.57], [-0.125, 0.09], [189.0, 35.0]),

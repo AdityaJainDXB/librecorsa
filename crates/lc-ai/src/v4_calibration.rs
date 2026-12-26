@@ -564,6 +564,10 @@
 //! | treaded | vw-scirocco-gtx (185/60 R14), liana (a road car), legends-car (205/60 R13, treaded) |
 //! | radial slick | every other car (cat04: the 2011 car's 205/55 R13 radials), and a car not known |
 //!
+//! **Track** ([`track_widths_m`], applied by [`apply_track_widths`]) in place of the config's: the Porsche 934's 1481 and
+//! 1506 mm (Ultimate Car Page, https://www.ultimatecarpage.com/spec/1663/Porsche-934.html), against its data's 1430 and
+//! 1501 mm, whose front its data's own drawing stands 9 cm wider.
+//!
 //! **Wheelbase** ([`wheelbase_m`], applied by [`apply_wheelbase`]) in place of the config's: the Nissan GT-R GT1's is
 //! 2.780 m on Nissan's 2010 GT1 sheet (length 4730 mm, width 2040, wheelbase 2780, tracks 1675 / 1710; reproduced at
 //! https://motorward.com/?p=10262). The config has the sheet's width and tracks on a 2.590 m wheelbase, which passes 7 %
@@ -819,6 +823,8 @@ pub struct AppliedCalibration {
     pub physics_model: Option<String>,
     /// `chassis.wheelbase` (m; [`wheelbase_m`]).
     pub wheelbase_m: Option<f64>,
+    /// `chassis.trackWidthFront`/`Rear` (m; [`track_widths_m`]).
+    pub track_widths_m: Option<[f64; 2]>,
     /// `chassis.totalMassKg`, with the driver and no fuel (kg).
     pub mass_kg: Option<f64>,
     /// `chassis.unsprungMassFront` and `Rear` (kg; [`unsprung_mass_kg`]).
@@ -927,6 +933,7 @@ impl AppliedCalibration {
             (Some(id), lc_sim::PhysicsModel::V4) => Self {
                 physics_model,
                 wheelbase_m: wheelbase_m(id),
+                track_widths_m: track_widths_m(id),
                 mass_kg: chassis_mass_kg(id),
                 unsprung_mass_kg: unsprung_mass_kg(id),
                 body_box_m: body_box_m(id),
@@ -981,7 +988,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -1015,7 +1022,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `camberTrimDeg: [front, rear]` and `torqueAnchors: [[rpm, Nm], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `camberTrimDeg: [front, rear]`, `torqueAnchors: [[rpm, Nm], …]` and `trackWidthsM: [front, rear]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1091,6 +1098,9 @@ impl AppliedCalibration {
         }
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
+        }
+        if let Some(t) = self.track_widths_m {
+            json["trackWidthsM"] = lc_sim::serde_json::json!(t);
         }
         if let Some(a) = self.torque_anchors {
             json["torqueAnchors"] = lc_sim::serde_json::json!(a);
@@ -1574,6 +1584,22 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
         // config's 1043 is 80 kg under it
         "mx5-cup" => Some(2475.0 * 0.453_592_37),
         _ => None,
+    }
+}
+
+/// Car `car_id`'s track widths on V4, front and rear (m), in place of its config's (the module's **Track**).
+#[must_use]
+pub fn track_widths_m(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "porsche-934-rsr" => Some([1.481, 1.506]),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s V4 track widths on `config` ([`track_widths_m`]).
+pub fn apply_track_widths(car_id: &str, config: &mut CarPhysicsConfig) {
+    if let Some([front, rear]) = track_widths_m(car_id) {
+        (config.chassis.track_width_front, config.chassis.track_width_rear) = (front, rear);
     }
 }
 
