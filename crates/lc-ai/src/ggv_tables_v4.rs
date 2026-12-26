@@ -391,9 +391,9 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 /// `porsche-911-rsr` on V4, on the GT3 medium.
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.653, 1.745, 1.832, 1.958, 2.137, 2.357, 2.58, 2.666],
-    brake_g: &[1.597, 1.661, 1.742, 1.813, 1.856, 1.903, 1.951, 2.003],
-    accel_g: &[0.867, 0.491, 0.456, 0.355, 0.239, 0.141, 0.056, -0.292],
+    lat_g: &[1.59, 1.684, 1.781, 1.916, 2.127, 2.377, 2.625, 2.695],
+    brake_g: &[1.598, 1.677, 1.759, 1.818, 1.857, 1.904, 1.953, 2.005],
+    accel_g: &[0.871, 0.625, 0.414, 0.363, 0.253, 0.094, 0.054, -0.305],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
     wheelbase_m: 2.523,
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "829a2fb93af2dc01"),
+    ("porsche-911-rsr", "112ea98381962ae6"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),
