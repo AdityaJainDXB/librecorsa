@@ -39,9 +39,9 @@ use lc_sim::setup_wire::{ChassisSetup, SetupWireError, decode_chassis_setup_wire
 use lc_sim::sim_realism::{FULL_REALISM, SimRealismFlags};
 use lc_sim::vehicle::contact::WallQuery;
 use lc_sim::vehicle::step::VehicleEnv;
-use lc_sim::vehicle::{CoolingSteps, PerAxle, Vec3, VehicleEvent, VehicleInputs, VehiclePhysics};
+use lc_sim::vehicle::{CoolingSteps, PerAxle, Vec3, VehicleEvent, VehicleInputs, VehiclePhysics, WheelState};
 use lc_track::asphalt_thermal::{AsphaltEnv, AsphaltParams, AsphaltThermalGrid};
-use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, wetness_from_water};
+use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, best_grip, project_wheels_to_track_s_lat, wetness_from_water};
 use lc_track::{FlatGroundQuery, GroundQuery, SectorFlux64, SurfaceKind, TrackCodecError, TrackColliderQuery, TrackEvolution, TrackEvolutionSample, TrackWallQuery};
 use sha2::{Digest, Sha256};
 
@@ -60,7 +60,7 @@ pub use snapshot::{MAX_SNAPSHOT_SLOTS, SnapshotRing};
 use crate::circuit::{CircuitRules, DEFAULT_PIT_LIMIT_KMH, OvertakingRules};
 use crate::contact_box::{ContactBox, contact_box_of_vehicle};
 use crate::control::{AiCarControl, AiControlCarState, AiControlMode, KNOCK_LATERAL_MS, KNOCK_WALL_MS, KNOCK_YAW_RADS};
-use crate::driver::{AiDriverConfig, AiDriverState, CarProjection};
+use crate::driver::{AiDriverConfig, AiDriverState, CarProjection, ROAD_READ_STEPS};
 use crate::driver_aids::{DriverAids, DriverAidsConfig, DriverDevices};
 use crate::energy_rules::{EnergyButtons, EnergyRules, Lines, RaceControl, judge};
 use crate::lap_clock::LapClock;
@@ -113,6 +113,8 @@ impl Ground {
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct RoadFrame {
     pub heading_rad: f64,
+    /// The road's direction here (world x and z; both 0 on a road with no AI track).
+    pub tangent: [f64; 2],
     pub curvature: f64,
     pub s_m: f64,
     pub lateral_m: f64,
@@ -122,9 +124,58 @@ pub struct RoadFrame {
     pub line_curvature: Option<f64>,
 }
 
+/// A car's four wheels along the lap and across it (m), as the track evolution orders them: FR, FL, RR, RL.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+struct WheelsOnRoad {
+    s: [f64; 4],
+    lat: [f64; 4],
+}
+
+/// The vehicle's wheel (LF, RF, LR, RR) in each place of the track evolution's order (FR, FL, RR, RL).
+const EVOLUTION_WHEELS: [usize; 4] = [1, 0, 3, 2];
+
+impl WheelsOnRoad {
+    /// Each wheel where it stands beside the car (`project_wheels_to_track_s_lat`); by the wheelbase and track where the
+    /// road's direction is not known.
+    fn of(v: &VehiclePhysics, road: &RoadFrame, lap_m: f64) -> Self {
+        let mut out = Self::default();
+        let [tx, tz] = road.tangent;
+        let known = tx != 0.0 || tz != 0.0;
+        let wheels = EVOLUTION_WHEELS.map(|i| known.then_some((v.wheels[i].hardpoint_world.x, v.wheels[i].hardpoint_world.z)));
+        let ch = &v.config.chassis;
+        let half_track = 0.25 * (ch.track_width_front + ch.track_width_rear);
+        project_wheels_to_track_s_lat(
+            road.s_m,
+            road.lateral_m,
+            lap_m,
+            (v.position.x, v.position.z),
+            (tx, tz),
+            (-tz, tx),
+            &wheels,
+            v.wheelbase_m,
+            half_track,
+            &mut out.s,
+            &mut out.lat,
+        );
+        out
+    }
+}
+
+/// The share of its grip a V4 tyre has where the track evolution samples `grip` on a road this wet. The cars' dry grip is
+/// fitted to real qualifying laps, driven on a line with its rubber down: that line is the whole of it, and less rubber
+/// and marbles each take from it. In the wet the whole of it is on the road that is best there, with less rubber: a
+/// polished line takes from it.
+pub(crate) fn share_of_best(grip: f64, wetness: f64) -> f64 {
+    crate::js::min(1.0, grip / best_grip(wetness))
+}
+
 /// Steps two cars must be apart before their next touch is a new contact episode (1 s): one incident is logged per
 /// episode, not per step of it. This model's own choice.
 pub const EPISODE_CLEAR_STEPS: u64 = 500;
+
+/// m/s: a V4 car lays no rubber slower than this (track-environment.ts `MIN_ROLLING_MS`): one standing on the grid would
+/// lay a lap's worth a second.
+const ROLLING_MS: f64 = 1.0;
 
 /// m/s: a barrier touch slower than this does not count towards a car's `wall_contact_s` (the TS car's
 /// `WALL_CONTACT_MIN_SPEED_MS`).
@@ -224,6 +275,8 @@ pub struct CarSlot {
     /// The last barrier hit of the step (`speed_ms`, `local_x`, `local_z`).
     wall_hit: Option<(f64, f64, f64)>,
     evolution: TrackEvolutionSample,
+    /// Where its wheels were on the road as this step started, for the rubber they take grip from and lay (V4).
+    wheels_at: WheelsOnRoad,
     /// The garage's view of the car: its baseline, its tables and the setup on it.
     garage: Option<SlotGarage>,
     /// The player's driver layer (steering assist, rim-rate limit, TC, ABS) on a car the caller drives; `None`: the
@@ -312,6 +365,7 @@ impl CarSlot {
             lap: LapClock::default(),
             wall_hit: None,
             evolution: TrackEvolutionSample::default(),
+            wheels_at: WheelsOnRoad::default(),
             garage: None,
             aids: None,
             devices: None,
@@ -401,6 +455,17 @@ impl CarSlot {
         true
     }
 
+    /// A car with no flaps that no driver of the sim's has. The page did not always give such a car its place on the lap,
+    /// and the laps on the boards were driven that way: an even road takes it as if it had none.
+    fn unplaced_on_even_road(&self) -> bool {
+        self.driver.is_none() && !self.vehicle.drs_fitted
+    }
+
+    /// How far along the lap an even road is read and warmed by this car (its warmth is all there is to read on it).
+    fn even_road_s(&self) -> f64 {
+        if self.unplaced_on_even_road() { self.odometer_m } else { self.road.s_m }
+    }
+
     /// Phase 1: one fixed step of this car alone.
     #[allow(clippy::too_many_arguments)]
     fn step_alone(
@@ -408,16 +473,41 @@ impl CarSlot {
         input: &VehicleInputs,
         full_2khz: bool,
         env: &VehicleEnv<'_>,
-        evo: Option<(&TrackEvolution, f64, f64)>,
+        evo: Option<EvolvingRoad<'_>>,
         ai: Option<AiView<'_>>,
         pit_lane: Option<&PitLane>,
         pit_limit_ms: f64,
     ) {
         self.contact = false;
         self.vehicle.ai_lite_physics = self.ai_lite && !full_2khz;
-        if let Some((e, wetness, severity)) = evo {
+        if let Some(EvolvingRoad { e, wetness, severity, even }) = evo {
             let r = self.road;
-            e.sample_into(r.s_m, r.lateral_m, r.racing_line_lat_m, wetness, severity, &mut self.evolution);
+            let s = if even { self.even_road_s() } else { r.s_m };
+            e.sample_into(s, r.lateral_m, r.racing_line_lat_m, wetness, severity, &mut self.evolution);
+            if even {
+                // All of its tyres' grip everywhere on it, and no marbles
+                (self.evolution.wheel_grip_multiplier, self.evolution.wheel_marble_level) = ([1.0; 4], [0.0; 4]);
+                if let Some(d) = self.driver.as_mut() {
+                    d.road_grip = Some(1.0);
+                }
+            } else if self.vehicle.model == PhysicsModel::V4 {
+                // V4: each wheel on the rubber, the marbles and the water under it
+                let on = WheelsOnRoad::of(&self.vehicle, &r, e.track_length_m());
+                let water = EVOLUTION_WHEELS.map(|i| self.vehicle.wheel_water_depth_mm(i));
+                // (a dry wheel beside a wet one is dry, as the tyre has it: `VehiclePhysics::wheel_wetness`)
+                let no_film = if water.iter().any(|&mm| mm > 0.0) { 0.0 } else { self.vehicle.wetness };
+                e.sample_wheels_into(&on.s, &on.lat, r.racing_line_lat_m, &water, no_film, severity, &mut self.evolution);
+                for (g, i) in self.evolution.wheel_grip_multiplier.iter_mut().zip(EVOLUTION_WHEELS) {
+                    *g = share_of_best(*g, self.vehicle.wheel_wetness(i));
+                }
+                self.wheels_at = on;
+                // (a driver new or put back on the road reads it at once)
+                if let (Some(d), Some(a)) = (self.driver.as_mut(), ai)
+                    && (a.reads_road || d.road_grip.is_none())
+                {
+                    d.read_road(a.track, e, &self.vehicle, r.s_m, severity);
+                }
+            }
             self.vehicle.set_track_evolution_sample(Some(&self.evolution));
         }
         let mut vin = *input;
@@ -481,7 +571,9 @@ impl CarSlot {
         // The 2026 energy rules this step (V4)
         self.energy.apply(&mut self.vehicle, &vin, ai_energy);
         self.vehicle.step(FIXED_DT, &vin, env);
-        if self.recover_if_lost(env, ai) {
+        // (on an even road back to where it last stood, as before; elsewhere to the middle of the road)
+        let unplaced = evo.is_some_and(|r| r.even) && self.unplaced_on_even_road();
+        if self.recover_if_lost(env, if unplaced { None } else { ai }) {
             return;
         }
         self.observe_track_limits_v4(env.ground, ai.map(|a| a.track));
@@ -619,12 +711,24 @@ fn ai_flap_press(v: &VehiclePhysics, vin: &VehicleInputs) -> bool {
     v.telemetry.drs_available && !v.drs_open && vin.throttle > 0.95
 }
 
+/// The live road as a car finds it in phase 1: its evolution, how wet it is and what that costs, and whether it is even
+/// ([`SimWorld::road_is_even`]).
+#[derive(Clone, Copy)]
+struct EvolvingRoad<'a> {
+    e: &'a TrackEvolution,
+    wetness: f64,
+    severity: f64,
+    even: bool,
+}
+
 /// What a car's driver reads of the field in phase 1: the AI track, every car's place (slot order) and its own slot.
 #[derive(Clone, Copy)]
 struct AiView<'a> {
     track: &'a AiTrack,
     cars: &'a [CarProjection],
     me: usize,
+    /// This is its driver's step to read the road ahead ([`ROAD_READ_STEPS`]).
+    reads_road: bool,
 }
 
 /// The AI track and phase 0's fixed scratch.
@@ -733,6 +837,9 @@ pub struct SimWorld {
     live: [LiveControls; MAX_GRID_CARS],
     /// The page's class lines on the AI track and the plans built on them ([`field`]).
     field_lines: field::FieldLines,
+    /// Each grid place's racing line while no driver of the sim's has its car ([`Self::set_road_line`]): a line's id, 0
+    /// the middle of the road.
+    road_line: [u8; MAX_GRID_CARS],
     /// The circuit's pit lane geometry and pit boxes ([`pit`]), shared cheaply across snapshots.
     pit_lane: Option<Arc<PitLane>>,
     /// The last `FieldCommand` latched, and the record of them when one is kept.
@@ -802,6 +909,7 @@ impl SimWorld {
             damage_levels: [DamageLevel::default(); MAX_GRID_CARS],
             engine_wear: [false; MAX_GRID_CARS],
             field_lines: field::FieldLines::default(),
+            road_line: [0; MAX_GRID_CARS],
             pit_lane: None,
             field_cmd_seq: None,
             field_cmd_log: None,
@@ -959,7 +1067,7 @@ impl SimWorld {
     fn step_cars(&mut self, inputs: &[VehicleInputs; MAX_GRID_CARS]) {
         let ground = &self.ground;
         let walls = self.walls.as_ref();
-        let evo = self.track_evolution.as_ref().map(|e| (e, self.wetness, self.wet_severity));
+        let evo = self.track_evolution.as_ref().map(|e| EvolvingRoad { e, wetness: self.wetness, severity: self.wet_severity, even: self.road_is_even() });
         let full = self.all_full_2khz;
         let n = self.slots.len();
         let field = self.ai.as_deref().map(|f| (&f.track, &f.cars[..n + f.remote_count]));
@@ -967,6 +1075,7 @@ impl SimWorld {
         let circuit = self.circuit.as_deref();
         let pit_limit_ms = circuit.map_or(DEFAULT_PIT_LIMIT_KMH, |c| c.pit_limit_kmh) / 3.6;
         let v4 = self.physics_model == PhysicsModel::V4;
+        let steps = self.steps;
         let run = |i: usize, slot: &mut CarSlot| {
             // A car withdrawn from the race stands where it was parked
             if slot.field.withdrawn {
@@ -992,7 +1101,7 @@ impl SimWorld {
                 env.flaps_barred = Some(&barred);
                 env.drs_eligible_at_detection = Some(&eligible);
             }
-            let ai = field.map(|(track, cars)| AiView { track, cars, me: i });
+            let ai = field.map(|(track, cars)| AiView { track, cars, me: i, reads_road: (steps + i as u64) % ROAD_READ_STEPS == 0 });
             slot.step_alone(&inputs[i], full, &env, evo, ai, pit_lane, pit_limit_ms);
         };
         #[cfg(feature = "parallel")]
@@ -1348,6 +1457,12 @@ impl SimWorld {
         }
     }
 
+    /// A V4 tyre has the whole of its grip everywhere on the road: a time trial's ([`Self::hold_full_grip`]), or one the
+    /// session has given as even ([`TrackSurface`]).
+    fn road_is_even(&self) -> bool {
+        self.physics_model == PhysicsModel::V4 && (self.full_grip_held || self.track_surface.is_some_and(|t| t.even))
+    }
+
     /// Starts the live track evolution (`track_length_m` a lap, the road at `base_track_temp_c`, rubber at its
     /// natural level) in place of any before: from the next step every car lays rubber and marbles where it drives
     /// and reads the road's grip there, and in a V4 world the two-layer asphalt runs. Without an AI track a car's
@@ -1371,8 +1486,8 @@ impl SimWorld {
         self.evolution_auto = false;
     }
 
-    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate at once, the preset's rubber
-    /// at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
+    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate, whether it is even and the rain
+    /// on it at once, the preset's rubber at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
     ///
     /// # Errors
     /// JSON that is not a surface; nothing changes.
@@ -1386,7 +1501,7 @@ impl SimWorld {
     }
 
     /// Time trials: the road held at full grip, rubber 1 everywhere and no marbles, from now and in any new evolution;
-    /// let go, it evolves again from where it is.
+    /// let go, it evolves again from where it is. A V4 tyre has all of its grip everywhere on it.
     pub fn hold_full_grip(&mut self, on: bool) {
         self.full_grip_held = on;
         if let Some(e) = self.track_evolution.as_mut() {
@@ -1441,14 +1556,32 @@ impl SimWorld {
     }
 
     /// Phase 3: each car, in slot order, lays rubber and marbles and heats the road where it is (its sliding power
-    /// at its road frame); in a V4 world the asphalt then steps one fixed step; every car's odometer moves on.
+    /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls, and only
+    /// what the water under it lets through (its dry share, an estimate), unless the road is even); in a V4 world rain takes
+    /// rubber and marbles off a road that isn't even, and the asphalt steps one fixed step; every car's odometer moves on.
     fn evolve_track(&mut self) {
+        let even = self.road_is_even();
         if let Some(e) = self.track_evolution.as_mut() {
             for slot in &self.slots {
-                let r = slot.road;
-                e.deposit_car_pass(r.s_m, r.lateral_m, r.racing_line_lat_m, sliding_power_w(&slot.vehicle), FIXED_DT);
+                let (r, v) = (slot.road, &slot.vehicle);
+                if even {
+                    e.deposit_car_pass(slot.even_road_s(), r.lateral_m, r.racing_line_lat_m, sliding_power_w(v), FIXED_DT);
+                } else if v.model == PhysicsModel::V4 {
+                    let speed = v.speed_ms();
+                    if speed > ROLLING_MS {
+                        for (k, i) in EVOLUTION_WHEELS.into_iter().enumerate() {
+                            let (s, lat, dry) = (slot.wheels_at.s[k], slot.wheels_at.lat[k], 1.0 - v.wheel_wetness(i));
+                            e.deposit_wheel_pass(s, lat, r.racing_line_lat_m, wheel_sliding_power_w(&v.wheels[i], speed), FIXED_DT * dry);
+                        }
+                    }
+                } else {
+                    e.deposit_car_pass(r.s_m, r.lateral_m, r.racing_line_lat_m, sliding_power_w(v), FIXED_DT);
+                }
             }
             if self.physics_model == PhysicsModel::V4 {
+                if let Some(t) = self.track_surface.filter(|t| !even && t.rain > 0.0) {
+                    e.rain_on(t.rain, FIXED_DT);
+                }
                 let base = e.base_track_temp_c;
                 let wind = lc_math::det64::sqrt(self.wind_xz[0] * self.wind_xz[0] + self.wind_xz[1] * self.wind_xz[1]);
                 let env = match self.sky {
@@ -1674,7 +1807,11 @@ impl SimWorld {
             f.cars[i] = CarProjection { s: p.s, lateral_m: seen_lat, speed_ms: speed };
             f.emitters[i] = WakeEmitterCar { s_meters: p.s, lateral_offset_m: p.lateral_m, speed_ms: speed };
             f.hinted[i] = true;
-            let line = slot.driver.as_ref().map_or(0.0, |d| crate::spline::sample_grid(&d.plan.n, p.s, d.plan.ds) + d.cfg.line_offset_m);
+            // Its driver's line, or for a car a player has the one it was given
+            let line = match slot.driver.as_ref() {
+                Some(d) => crate::spline::sample_grid(&d.plan.n, p.s, d.plan.ds) + d.cfg.line_offset_m,
+                None => self.field_lines.at(self.road_line[usize::from(slot.car_index)], &f.track, p.s),
+            };
             // A V4 driver on its line turns as the line does, not as the road's centre: through a corner its line
             // cuts, the centre's bend is far tighter (Spielberg's Turn 1, R 20 m on the centre at lap m 325, read as
             // 1.6 rad/s of slide at 39 m/s, a spin each lap). Its control reads against the nearer bend (bend_yaw_rate)
@@ -1682,7 +1819,7 @@ impl SimWorld {
                 Some(d) if slot.vehicle.model == PhysicsModel::V4 => Some(crate::spline::sample_grid(&d.plan.kappa, p.s, d.plan.ds)),
                 _ => None,
             };
-            slot.road = RoadFrame { heading_rad: lc_math::det64::atan2(p.tx, p.tz), curvature: p.kappa, s_m: p.s, lateral_m: p.lateral_m, racing_line_lat_m: line, line_curvature };
+            slot.road = RoadFrame { heading_rad: lc_math::det64::atan2(p.tx, p.tz), tangent: [p.tx, p.tz], curvature: p.kappa, s_m: p.s, lateral_m: p.lateral_m, racing_line_lat_m: line, line_curvature };
         }
         f.remote_count = 0;
         let len = f.track.length_m;
@@ -2061,6 +2198,12 @@ fn sliding_power_w(v: &VehiclePhysics) -> f64 {
     for w in &v.wheels {
         p += (w.fx * w.slip_ratio).abs() * speed + (w.fy * w.slip_angle_rad).abs() * speed;
     }
+    if p.is_finite() { p } else { 0.0 }
+}
+
+/// One tyre's part of [`sliding_power_w`] (W).
+fn wheel_sliding_power_w(w: &WheelState, speed: f64) -> f64 {
+    let p = (w.fx * w.slip_ratio).abs() * speed + (w.fy * w.slip_angle_rad).abs() * speed;
     if p.is_finite() { p } else { 0.0 }
 }
 

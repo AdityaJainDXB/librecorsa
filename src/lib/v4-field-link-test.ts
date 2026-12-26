@@ -377,6 +377,8 @@ async function main(): Promise<void> {
     let ok = line.length === j.samples.length * 2;
     for (let i = 1; ok && i < line.length / 2; i++) ok = line[i * 2] > line[i * 2 - 2] && Number.isFinite(line[i * 2 + 1]);
     check("6. the line: [s, n] pairs, s rising, n finite", ok);
+    const elsewhere = Object.assign(Object.create(track) as typeof track, { id: "elsewhere" });
+    check("6. the line is worked out once for each circuit and line", fieldLine(track, "gt3") === line && fieldLine(track, "f1") !== line && fieldLine(elsewhere, "gt3") !== line);
   }
 
   // 6b. A line V4's driver is moved off (v4-line-moves.ts): each circuit's own stretches alone, each on its own line

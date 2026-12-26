@@ -136,7 +136,7 @@ import { type CarSimProfile, F12026CarSim } from "@/lib/sim/f12026-car/F12026Car
 import { V4AiField } from "@/lib/sim/v4-ai-field";
 import { settleV4GridAhead } from "@/lib/sim/v4-grid-ahead";
 import { followPlacements, V4FieldCar, V4FieldPlayerCar } from "@/lib/sim/v4-field-car";
-import { aiTrackJson, V4FieldLink } from "@/lib/v4-field-link";
+import { aiTrackJson, fieldLine, V4FieldLink } from "@/lib/v4-field-link";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
 import { raceOpponentCap, rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import { raceSetupFor } from "@/lib/sim/session-race-setup";
@@ -2937,16 +2937,17 @@ export class DriveSession {
             },
             // The road's temperature the TS track evolution starts from (the session's weather)
             baseTrackTempC: () => getTrackEnv().trackEvolution.baseTrackTempC,
-            // A car with flaps (they are the cars with a lap's energy too) is placed on the lap; no other is, so its
-            // physics stays as it is
-            lapTrack: () => (physics.overtakingRules === undefined ? null : aiTrackJson(track)),
+            // Every car is placed on the lap: its flaps and its lap's energy go by it, and the rubber and the marbles
+            // under each tyre, which lie along its class's racing line
+            lapTrack: () => aiTrackJson(track),
+            playerLine: () => fieldLine(track, physics.racingLineId ?? "f1"),
             // What the session tells the TS car (weather, tyres, aero, race, fuel use), the circuit it is built with and
             // the page's damage level, for V4
             session: {
               state: (out) => {
                 if (!physics.v4SessionState) return false;
                 physics.v4SessionState(out);
-                v4EnvironmentState(out, getTrackEnv());
+                v4EnvironmentState(out, getTrackEnv(), raceNow().kind === "practice" && !quali);
                 return true;
               },
               damageLevel: () => v4DamageLevel,

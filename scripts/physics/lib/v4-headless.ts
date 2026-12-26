@@ -293,12 +293,15 @@ async function pageStart(vehicle: VehicleModelId, c: Circuit, start: Omit<StartP
     colliders: () => c.colliders,
     trackLine: () => c.track,
     baseTrackTempC: () => env.trackEvolution.baseTrackTempC,
-    // drive-session.ts's line, which verify-v4-lap-place.ts holds: a car with flaps is placed on the lap, no other is
-    lapTrack: () => (car.overtakingRules === undefined ? null : aiTrackJson(c.track)),
+    // drive-session.ts's lines, which verify-v4-lap-place.ts holds: every car is placed on the lap, and the road's rubber
+    // lies along its class's racing line
+    lapTrack: () => aiTrackJson(c.track),
+    playerLine: () => fieldLine(c.track, car.racingLineId ?? 'f1'),
     session: {
       state: (out) => {
         car.v4SessionState!(out);
-        v4EnvironmentState(out, env);
+        // (a car alone with no race and no qualifying: a practice's road)
+        v4EnvironmentState(out, env, true);
         return true;
       },
       damageLevel: () => damage,
