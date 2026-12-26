@@ -630,7 +630,7 @@ mod tests {
         );
         assert_eq!(
             abi_layout_fingerprint_hex(),
-            "34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966"
+            "cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5"
         );
         assert_eq!(abi_total_bytes(), 27_648);
         assert_eq!(wasm_has_threads(), cfg!(feature = "wasm-threads"));

@@ -622,8 +622,24 @@ abi_struct! {
         track_limit_flags: u32 = 1176,
         /// m: max inboard tread distance past the track edge per wheel (FL, FR, RL, RR) since the last publish.
         wheel_off_edge_m: [f32; 4] = 1180,
+        /// kW: the drivetrain's power out of the gearbox, engine and motor together (`driveshaft_power_w`).
+        total_power_kw: f32 = 1196,
+        /// J: what is left of the lap's deployment on a car whose lap is capped, as far as the store holds it; −1 on a
+        /// car with no cap (under the 2026 rules the lap has none: the whole store is left).
+        ers_deploy_left_j: f32 = 1200,
+        /// J: what this lap may still recharge under the 2026 rules.
+        ers_recharge_left_j: f32 = 1204,
+        /// J: that recharge limit; 0 where the car has none, and no reading of what is left.
+        ers_recharge_limit_j: f32 = 1208,
+        /// °C: each brake disc's core, FL, FR, RL, RR.
+        brake_core_temp_c: [f32; 4] = 1212,
+        /// Each pad's friction as a share of its best (`mu_factor`), FL, FR, RL, RR.
+        brake_pad_mu: [f32; 4] = 1228,
+        /// 0 new .. 1 worn out, `[corner][inner, mid, outer]` as `tyre_surface_temp_c`: each tread band's wear
+        /// (`tyre_wear` is the three's mean).
+        tyre_band_wear: [[f32; 3]; 4] = 1244,
         /// Reserved.
-        _reserved: [u8; 340] = 1196,
+        _reserved: [u8; 244] = 1292,
     }
 }
 
@@ -1325,7 +1341,7 @@ mod tests {
 
     /// Pinned so any layout change is a deliberate, reviewed edit (an [`ABI_VERSION`] bump unless it only takes
     /// reserved bytes; see there). NEON-ARCH cross-checks this hash against the TS mirror.
-    const PINNED_LAYOUT_SHA256: &str = "34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966";
+    const PINNED_LAYOUT_SHA256: &str = "cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5";
 
     #[test]
     fn layout_fingerprint() {

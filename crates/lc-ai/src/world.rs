@@ -2390,6 +2390,20 @@ fn hud_overtake_state(e: &EnergyRules, v: &VehiclePhysics) -> u8 {
     }
 }
 
+/// The lap's energy left (J). Under the 2026 rules a lap's recharge is limited and its deployment is not; a car with a
+/// deploy allowance a lap has what is left of that, as far as its store holds it.
+fn write_hud_lap_energy(h: &mut HudFrame, v: &VehiclePhysics) {
+    let cap = v.config.ers.deploy_per_lap_j;
+    let capped = v.ers2026.is_none() && has_battery(v) && cap > 0.0 && cap.is_finite();
+    h.ers_deploy_left_j = if capped { finite32(crate::js::max(0.0, crate::js::min(cap - v.lap_deploy_j, v.ers_energy_j))) } else { -1.0 };
+    if v.ers2026.is_some() && has_battery(v) {
+        // (no limit, behind the safety car in Low Grip: both read as none)
+        let limit = v.ers_recharge_limit_j();
+        h.ers_recharge_limit_j = finite32(limit);
+        h.ers_recharge_left_j = finite32(crate::js::max(0.0, limit - v.lap_harvest_j));
+    }
+}
+
 fn write_hud_v4(h: &mut HudFrame, slot: &CarSlot) {
     let v = &slot.vehicle;
     h.chassis_twist_rad = finite32(v.chassis_twist_rad);
@@ -2403,7 +2417,12 @@ fn write_hud_v4(h: &mut HudFrame, slot: &CarSlot) {
         h.hydroplane_lift_frac[i] = finite32(crate::js::clamp(w.hydroplane_ratio, 0.0, 1.0));
         h.lock_share[i] = finite32(crate::js::clamp(-w.slip_ratio, 0.0, 1.0));
         h.marble_pickup[i] = finite32(crate::js::clamp(v.wheel_marble_level[i], 0.0, 1.0));
+        h.brake_core_temp_c[i] = finite32(w.brake_disc.core_temp_c);
+        h.brake_pad_mu[i] = finite32(w.brake_disc.mu_factor);
+        h.tyre_band_wear[i] = w.band_wear.map(finite32);
     }
+    h.total_power_kw = finite32(v.driveshaft_power_w / 1000.0);
+    write_hud_lap_energy(h, v);
     let wk = &v.v4_wake;
     h.wake_df_deficit = finite32(1.0 - 0.5 * (wk.front_downforce_multiplier + wk.rear_downforce_multiplier));
     h.wake_cooling_deficit = finite32(1.0 - wk.cooling_airflow_multiplier);
@@ -3607,6 +3626,48 @@ mod pose_frame_tests {
             assert_eq!(h.flag_bits & hud_flag::HAS_BATTERY != 0, battery, "{code}: battery");
             println!("{code}: {:?} N down, {} N drag, coolant {} °C derate {}, bias {}", h.downforce_n, h.drag_n, h.coolant_temp_c, h.power_derate, h.brake_bias_front);
         }
+    }
+
+    #[test]
+    fn the_hud_carries_the_power_the_brakes_the_tread_bands_and_the_laps_energy() {
+        use lc_sim::abi::{self, HudFrame, InputCommand, SAB_TOTAL_BYTES};
+        let mut w = SimWorld::on_flat_ground();
+        w.spawn_car(0, VEHICLE_CODE_LC26, 0.0, 0.0, 0.0, 0.0, 30.0).expect("spawns");
+        let mut sab = vec![0u8; SAB_TOTAL_BYTES];
+        let mut cmd = InputCommand::zeroed();
+        cmd.throttle = 1.0;
+        cmd.steer = 0.2;
+        cmd.write_le(&mut sab[abi::sab_cmd_offset(0)..]);
+        w.step_sab_image(&mut sab, 500).expect("steps");
+        let h = HudFrame::read_le(&sab[abi::sab_hud_offset(0)..]);
+        let v = &w.cars()[0].vehicle;
+        assert_eq!(h.total_power_kw, (v.driveshaft_power_w / 1000.0) as f32);
+        assert!(h.total_power_kw > 100.0, "flat out: {} kW", h.total_power_kw);
+        for (i, wh) in v.wheels.iter().enumerate() {
+            assert_eq!(h.brake_core_temp_c[i], wh.brake_disc.core_temp_c as f32, "corner {i}");
+            assert_eq!(h.brake_pad_mu[i], wh.brake_disc.mu_factor as f32, "corner {i}");
+            assert_eq!(h.tyre_band_wear[i], wh.band_wear.map(|x| x as f32), "corner {i}");
+        }
+        assert!(h.brake_core_temp_c.iter().all(|&t| t > 0.0) && h.tyre_band_wear.iter().flatten().any(|&x| x > 0.0));
+        // The 2026 rules: a limit on the lap's recharge, none on its deployment
+        let limit = v.ers_recharge_limit_j();
+        assert_eq!(h.ers_recharge_limit_j, limit as f32);
+        assert_eq!(h.ers_recharge_left_j, (limit - v.lap_harvest_j) as f32);
+        assert_eq!(h.ers_deploy_left_j, -1.0);
+        // A cap on the lap's deployment: what is left of it, as far as the store holds it
+        let v = &mut w.cars_mut()[0].vehicle;
+        v.ers2026 = None;
+        v.config.ers.deploy_per_lap_j = 4_000_000.0;
+        (v.lap_deploy_j, v.ers_energy_j) = (1_500_000.0, 3_000_000.0);
+        let mut h = HudFrame::zeroed();
+        write_hud_lap_energy(&mut h, v);
+        assert_eq!((h.ers_deploy_left_j, h.ers_recharge_limit_j), (2_500_000.0, 0.0));
+        v.ers_energy_j = 1_000_000.0;
+        write_hud_lap_energy(&mut h, v);
+        assert_eq!(h.ers_deploy_left_j, 1_000_000.0);
+        v.config.ers.deploy_per_lap_j = f64::INFINITY;
+        write_hud_lap_energy(&mut h, v);
+        assert_eq!(h.ers_deploy_left_j, -1.0);
     }
 
     #[test]

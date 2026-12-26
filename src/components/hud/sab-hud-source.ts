@@ -490,6 +490,10 @@ export class SabHudRuntime implements HotTelemetrySource {
   /** The driven car's tyres as its grip temperature needs them (`setTyreGrip`) */
   private gripBrush = true;
   private readonly channelsNow = new ChannelsNow(() => this.mirror, () => this.raw);
+  /** The discs' cores, the pads' friction and each band's wear: the mirror's once a frame has come */
+  private readonly brakeCores = quad(undefined);
+  private readonly padMus = quad(undefined);
+  private readonly bandWears = band3x4(undefined);
   /** V4's damage as the HUD reads it, refilled from each frame */
   private readonly damageNow: PlayerDamageStatus = newDamageStatus();
   private readonly tunerNow = new TunerNow();
@@ -544,7 +548,8 @@ export class SabHudRuntime implements HotTelemetrySource {
     m.tireDirtyLevel = quad(m.tireDirtyLevel);
     // (the driven car's, which works it out from V4's engine: `carrySession`)
     m.turboBoostBar = NaN;
-    // What V4 publishes nowhere: no reading (a layout shows a dash, or nothing), never the starting telemetry's number
+    // What no frame has given yet, or V4 publishes nowhere: no reading (a layout shows a dash, or nothing), never the
+    // starting telemetry's number
     m.totalPowerKw = NaN;
     m.aeroCopFrontPct = NaN;
     m.ffbClipping = false;
@@ -814,6 +819,9 @@ export class SabHudRuntime implements HotTelemetrySource {
     m.trackLimits = s.trackLimits;
     m.lowGrip = s.lowGrip;
     m.overtakingRules = s.overtakingRules;
+    // The 2026 rules limit no lap's deployment: what is left of it is the whole store, which V4 publishes (`lowGrip` is
+    // there exactly on a car under those rules). Whole joules, so the field stays a small integer and a poll allocates none
+    if (s.lowGrip !== undefined) m.ersDeployLeftJ = Math.round(this.frame.get(F.ers_energy_j));
     m.drivingInput = s.drivingInput;
     m.aiAutopilot = s.aiAutopilot;
     m.recovery = s.recovery;
@@ -990,6 +998,14 @@ export class SabHudRuntime implements HotTelemetrySource {
       r.brakeDiscTempC[c] = disc;
       r.brakePadTempC[c] = dv.getFloat32(fb + F.brake_pad_temp_c.offset + c * F.brake_pad_temp_c.stride, true);
       m.brakeTempsC[c] = Math.round(disc);
+      this.brakeCores[c] = Math.round(dv.getFloat32(fb + F.brake_core_temp_c.offset + c * F.brake_core_temp_c.stride, true));
+      this.padMus[c] = Math.round(dv.getFloat32(fb + F.brake_pad_mu.offset + c * F.brake_pad_mu.stride, true) * 1000) / 1000;
+      // Each band's tread worn (%), left to right as the temperatures are
+      const wears = this.bandWears[c];
+      for (let s = 0; s < 3; s++) {
+        const from = c * 3 + (left ? 2 - s : s);
+        wears[s] = Math.round(dv.getFloat32(fb + F.tyre_band_wear.offset + from * F.tyre_band_wear.stride, true) * 100);
+      }
       m.tireGrainLevel![c] = dv.getFloat32(fb + F.tyre_graining.offset + c * F.tyre_graining.stride, true);
       m.tireBlisterLevel![c] = dv.getFloat32(fb + F.tyre_blistering.offset + c * F.tyre_blistering.stride, true);
       // (0..1 of the deepest flat spot the model lets a tyre have, V4's own severity)
@@ -1005,6 +1021,18 @@ export class SabHudRuntime implements HotTelemetrySource {
       r.damageBody[c] = dv.getFloat32(fb + F.damage_body.offset + c * F.damage_body.stride, true);
       r.damageSuspension[c] = dv.getFloat32(fb + F.damage_suspension.offset + c * F.damage_suspension.stride, true);
     }
+    m.brakeCoreTempsC = this.brakeCores;
+    m.brakePadMuFactor = this.padMus;
+    m.tireBandWearPct = this.bandWears;
+    // The drivetrain's power, engine and motor together
+    m.totalPowerKw = dv.getFloat32(fb + F.total_power_kw.offset, true);
+    // The lap's energy left (whole joules, so the fields stay small integers and a poll allocates none): a capped lap's
+    // deployment (the 2026 rules' is in `carrySession`), and the recharge where the lap has a limit
+    const deployLeft = dv.getFloat32(fb + F.ers_deploy_left_j.offset, true);
+    m.ersDeployLeftJ = deployLeft >= 0 ? Math.round(deployLeft) : undefined;
+    const rechargeLimit = dv.getFloat32(fb + F.ers_recharge_limit_j.offset, true);
+    m.ersRechargeLimitJ = rechargeLimit > 0 ? Math.round(rechargeLimit) : undefined;
+    m.ersRechargeLeftJ = rechargeLimit > 0 ? Math.round(dv.getFloat32(fb + F.ers_recharge_left_j.offset, true)) : undefined;
     r.damageOverall = dv.getFloat32(fb + F.damage_overall.offset, true);
     r.damageFlags = dv.getUint32(fb + F.damage_flags.offset, true);
     // The aero loads also into the telemetry the driving layouts read, as the TS car gives them
