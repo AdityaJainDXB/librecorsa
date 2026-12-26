@@ -12,8 +12,8 @@
 //! tyre has at its peak at this road speed), so `L` is a share of the peak the tyre has at that speed.
 //!
 //! The heat that stays in the tread (its skin and bulk, `tyre_flash_thermal`, `thermal_v4`) comes on top. A locked wheel
-//! rubs on one spot and gets hotter still ([`crate::v4::thermal_v4::held_patch_heat`]); grip does not read that heat:
-//! the locked figures below were measured with it in them, and the slick's level is stated with it.
+//! rubs on one spot and gets hotter still: the locked figures below were measured with that heat in them, and the
+//! slick's level is stated with it, so nothing adds it here.
 //!
 //! `L`, the share left at speed, and `v_fade` are a matter of the rubber and the road ([`Slide`]). A slick has two levels,
 //! one along its wheel and one across it, and a slip between the two keeps the level between, by the square of the share
