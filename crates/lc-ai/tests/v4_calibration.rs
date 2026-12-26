@@ -84,8 +84,11 @@ fn spawned_config(mut w: SimWorld, id: &str) -> (CarPhysicsConfig, f64) {
     ((*v.config).clone(), v.ffb_reference_nm)
 }
 
+/// A compound, its axle, its μ `[across, along]` at the reference load, and its two load curves.
+type DryMu = (PhysicsTyreCompound, &'static str, [f64; 2], [Vec<[f64; 2]>; 2]);
+
 /// Every dry μ a tyre's data gives, front and rear: `[across, along]` at the reference load, then along the load curves.
-fn dry_mu(c: &CarPhysicsConfig) -> Vec<(PhysicsTyreCompound, &'static str, [f64; 2], [Vec<[f64; 2]>; 2])> {
+fn dry_mu(c: &CarPhysicsConfig) -> Vec<DryMu> {
     let mut out = Vec::new();
     for (compound, t) in &c.tyre_compounds {
         if matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet) {
@@ -197,7 +200,7 @@ fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
 fn the_amg_runs_its_homologated_gears_on_v4_only() {
     let listed = [3.0, 2.125, 1.667, 1.381, 1.208, 1.083];
     let on = |w: SimWorld, id: &str| {
-        let Some(json) = fleet_config(if id == "bmw-m4-gt3" { "amg-gt3" } else { id }) else { return None };
+        let json = fleet_config(if id == "bmw-m4-gt3" { "amg-gt3" } else { id })?;
         let mut w = w;
         w.register_car_config_json(70, &format!(r#"{{"config": {json}, "carId": "{id}"}}"#)).unwrap();
         w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
@@ -230,18 +233,28 @@ fn the_amg_runs_its_homologated_gears_on_v4_only() {
 #[test]
 fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
     let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
-    // Brake torque (none: the config's)
-    for (id, nm) in [("ferrari-488-gte", None), ("porsche-911-rsr", None), ("aston-vantage-gte", None), ("bmw-m6-gt3", Some(4600.0))] {
+    // Brake torque (none: the config's, its data's)
+    assert_eq!(base.brakes.max_torque_nm, 4850.0);
+    for (id, nm) in [
+        ("ferrari-488-gte", Some(4800.0)),
+        ("porsche-911-rsr", Some(4650.0)),
+        ("aston-vantage-gte", Some(4740.0)),
+        ("bmw-m6-gt3", Some(4830.0)),
+        ("amg-gt3", None),
+        ("bmw-m4-gt3", None),
+        ("lc-gt3", None),
+    ] {
         assert_eq!(brake_torque_nm(id), nm, "{id}");
-        assert_eq!(spawned_config(SimWorld::on_flat_ground(), id).0.brakes.max_torque_nm, nm.unwrap_or(base.brakes.max_torque_nm), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground(), id).0.brakes.max_torque_nm, nm.unwrap_or(4850.0), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.brakes.max_torque_nm, 4850.0, "{id}: V3 keeps the config the TS sim has");
     }
     // Any other car keeps its config
     let (unlisted, ffb) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
     assert_eq!((unlisted.brakes.max_torque_nm, unlisted.tyre_compounds.clone(), ffb), (base.brakes.max_torque_nm, base.tyre_compounds, FFB_REFERENCE_NM));
     assert_eq!((grip_scale("ferrari-488"), brake_torque_nm("ferrari-488"), chassis_mass_kg("ferrari-488")), (None, None, None));
     // The RSR brakes on its data's front share too, not its config's
-    assert_eq!(brake_front_share("porsche-911-rsr"), Some(0.64));
-    assert_eq!(spawned_config(SimWorld::on_flat_ground(), "porsche-911-rsr").0.brakes.front_bias, 0.64);
+    assert_eq!(brake_front_share("porsche-911-rsr"), Some(0.66));
+    assert_eq!(spawned_config(SimWorld::on_flat_ground(), "porsche-911-rsr").0.brakes.front_bias, 0.66);
     assert_eq!(spawned_config(SimWorld::on_flat_ground(), "ferrari-488"), (unlisted.clone(), ffb));
     // The Oreca keeps its mass; its tyres, brakes and kit are its own tests
     assert_eq!(chassis_mass_kg("oreca-07"), None);
@@ -254,16 +267,7 @@ fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
         [chassis_mass_kg("ferrari-488-gte"), chassis_mass_kg("aston-vantage-gte"), chassis_mass_kg("bmw-m6-gt3"), chassis_mass_kg("porsche-911-rsr")],
         [Some(1335.0), Some(1330.0), Some(1405.0), None]
     );
-    // The AMG takes the brakes its real weight needs (its mass is its own test); the LMDh has the lateral scale alone
-    assert_eq!(brake_torque_nm("amg-gt3"), Some(5600.0));
-    let amg_cfg = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
-    assert_eq!(amg_cfg.brakes.max_torque_nm, 4850.0);
-    let mut w = SimWorld::on_flat_ground();
-    w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
-    assert_eq!(w.cars()[0].vehicle.config.brakes.max_torque_nm, 5600.0);
-    let mut w = SimWorld::on_flat_ground_v3();
-    w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
-    assert_eq!(w.cars()[0].vehicle.config.brakes.max_torque_nm, 4850.0, "V3 keeps the config the TS sim has");
+    // The LMDh has the lateral scale alone
     assert_eq!((grip_scale("lc-lmdh"), brake_torque_nm("lc-lmdh")), (Some(GripScale { lateral: 0.95, longitudinal: 1.0 }), None));
 }
 
@@ -339,7 +343,7 @@ fn the_lc_gt3_runs_the_amgs_weight_brakes_and_drag_on_v4_only() {
     let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0;
     let c = spawned_config(SimWorld::on_flat_ground(), id).0;
     let k = AMG_MASS_KG / plain.chassis.total_mass_kg;
-    assert_eq!((c.chassis.total_mass_kg, c.brakes.max_torque_nm, c.aero.drag), (AMG_MASS_KG, 5600.0, plain.aero.drag * 1.07));
+    assert_eq!((c.chassis.total_mass_kg, c.brakes.max_torque_nm, c.aero.drag), (AMG_MASS_KG, 4850.0, plain.aero.drag * 1.07));
     let (i, p) = (&c.chassis.inertia, &plain.chassis.inertia);
     assert_eq!([i.pitch, i.roll, i.yaw], [p.pitch * k, p.roll * k, p.yaw * k], "the inertias scale with the mass");
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "V3 keeps the config the TS sim has");
@@ -774,6 +778,44 @@ fn locks_at(id: &str, config: &str, kmh: f64) -> [Option<f64>; 2] {
         }
     }
     at
+}
+
+/// The speed (km/h) and the axle a car first locks at in a stop from 200 km/h, the full pedal down in 0.2 s and no aid, on
+/// `config`; `None`: never.
+fn first_lock(id: &str, config: &str) -> Option<(f64, &'static str)> {
+    let mut w = SimWorld::on_flat_ground();
+    w.register_car_config_json(70, &format!(r#"{{"config": {config}, "carId": "{id}"}}"#)).unwrap();
+    w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 200.0 / 3.6).unwrap();
+    let mut inputs = [VehicleInputs::default(); MAX_GRID_CARS];
+    for k in 0..4000 {
+        inputs[0].brake = ((f64::from(k) - 150.0) / 100.0).clamp(0.0, 1.0);
+        w.step_500hz(&inputs);
+        let v = &w.cars()[0].vehicle;
+        let slip = |axle: usize| v.wheels[2 * axle].slip_ratio.min(v.wheels[2 * axle + 1].slip_ratio);
+        if slip(0).min(slip(1)) < -0.3 {
+            return Some((v.speed_ms() * 3.6, if slip(0) < slip(1) { "front" } else { "rear" }));
+        }
+        if v.speed_ms() < 8.0 {
+            break;
+        }
+    }
+    None
+}
+
+/// The GTEs, which have no ABS, and the M6 with its off: a stop from high speed locks nothing until about 100 km/h, and does
+/// there. On their data's 3900, 3800, 3750 and 4046 Nm no stop locked anything.
+#[test]
+fn the_gtes_and_the_m6_can_lock_a_wheel_at_the_end_of_a_stop() {
+    for (id, axle) in [("porsche-911-rsr", "rear"), ("ferrari-488-gte", "rear"), ("aston-vantage-gte", "front"), ("bmw-m6-gt3", "front")] {
+        let Some(config) = fleet_config(id) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        let got = first_lock(id, &config);
+        println!("{id}: first lock {got:?}");
+        let (kmh, first) = got.unwrap_or_else(|| panic!("{id} never locks a wheel"));
+        assert!((95.0..=110.0).contains(&kmh) && first == axle, "{id}: its {first}s at {kmh:.0} km/h");
+    }
 }
 
 #[test]
@@ -1240,6 +1282,22 @@ fn the_amgs_differential_is_its_datas() {
     assert_eq!(diff_coast_preload("bmw-m6-gt3"), None);
     let j = AppliedCalibration::of(Some("amg-gt3"), lc_sim::PhysicsModel::V4).to_json();
     assert_eq!(j["diffCoastPreload"], lc_sim::serde_json::json!([0.45, 98.0]));
+}
+
+/// The Vantage's preload is the other GTEs' and the M6's, for the 8 N·m of its data: on V4 only, with its config's coast.
+#[test]
+fn the_vantages_differential_has_its_classs_preload() {
+    assert_eq!(diff_coast_preload("aston-vantage-gte"), Some([0.6, 100.0]));
+    let Some(config) = fleet_config("aston-vantage-gte") else {
+        println!("SKIP  the Vantage's own config: the fleet is not exported here");
+        return;
+    };
+    let own = CarPhysicsConfig::from_json_str(&config).unwrap().differential.settings;
+    assert_eq!((own.coast, own.preload), (0.6, 8.0));
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "bmw-m6-gt3"] {
+        let class = CarPhysicsConfig::from_json_str(&fleet_config(id).unwrap()).unwrap().differential.settings;
+        assert_eq!(class.preload, 100.0, "{id}");
+    }
 }
 
 #[test]

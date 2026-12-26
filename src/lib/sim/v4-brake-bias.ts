@@ -15,7 +15,7 @@ import type { CarPhysicsConfig } from "./f12026-car/F12026CarConfig";
 export const V4_BRAKE_FRONT_SHARE: Readonly<Partial<Record<VehicleModelId, number>>> = {
   "zonda-c12r": 0.673,
   "copa-montana": 0.635,
-  "porsche-911-rsr": 0.64,
+  "porsche-911-rsr": 0.66,
   "f12026-car": 0.565,
   "mclaren-mp4-13": 0.565,
   "fr35-2014": 0.57,
