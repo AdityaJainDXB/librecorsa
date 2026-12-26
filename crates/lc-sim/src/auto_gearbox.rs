@@ -75,7 +75,7 @@ pub fn create_auto_shift_input() -> AutoShiftInput {
 /// How long a manual shift holds off the auto shift that would undo it (s).
 pub const MANUAL_OVERRIDE_S: f64 = 1.0;
 const LIFT_THROTTLE: f64 = 0.02;
-const BRAKING: f64 = 0.05;
+pub(crate) const BRAKING: f64 = 0.05;
 const LIMITER_BAND_RPM: f64 = 200.0;
 
 /// `ManualShiftOverride`: the driver's last paddle shift with the auto box on.
