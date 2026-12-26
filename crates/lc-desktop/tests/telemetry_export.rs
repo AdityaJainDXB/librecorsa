@@ -28,7 +28,7 @@ use tokio_tungstenite::tungstenite::Message;
 
 type Ws = tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
 
-const ABI: &str = "34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966";
+const ABI: &str = "cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5";
 /// Steps per `step` request: one HUD publish per 10 ms bin, so each bin holds exactly one frame
 const STEPS: u32 = 5;
 /// `step` requests in a drive: 1.5 s of simulation
