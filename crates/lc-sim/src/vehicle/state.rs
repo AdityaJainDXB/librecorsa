@@ -721,6 +721,8 @@ pub struct VehiclePhysics {
     pub v4_tyre_construction: crate::v4::belt::TyreConstruction,
     /// V4: how far above their drawn position each axle's wheels stand at static ride (m; [`Self::set_v4_ride_offset_m`]).
     pub v4_ride_offset_m: [f64; 2],
+    /// V4: camber added to each axle's wheels, front and rear (°, + top out; [`Self::set_v4_camber_trim_deg`]).
+    pub v4_camber_trim_deg: [f64; 2],
     /// V4: the rear axle is solid, and how far out its springs sit ([`Self::set_v4_solid_rear_axle`]).
     pub v4_solid_rear_axle: Option<f64>,
     /// V4: where the ends of the car's underside meet the road ([`Self::set_v4_underside`]).
@@ -1389,6 +1391,7 @@ impl VehiclePhysics {
             v4_tyre_mass_kg: None,
             v4_tyre_construction: crate::v4::belt::TyreConstruction::RadialSlick,
             v4_ride_offset_m: [0.0; 2],
+            v4_camber_trim_deg: [0.0; 2],
             v4_solid_rear_axle: None,
             v4_underside: None,
             v4_dirty_air: None,
@@ -2008,6 +2011,13 @@ impl VehiclePhysics {
     pub fn set_v4_ride_offset_m(&mut self, offset_m: [f64; 2]) {
         self.v4_ride_offset_m = offset_m;
         self.v4_susp.params = None;
+    }
+
+    /// V4: camber each axle's wheels have on top of the suspension's own (°, + top out, front and rear), for a car whose
+    /// alignment at rest a document gives in place of its data's. The garage's camber and its changes stay under it. V3
+    /// ignores it.
+    pub fn set_v4_camber_trim_deg(&mut self, trim_deg: [f64; 2]) {
+        self.v4_camber_trim_deg = trim_deg;
     }
 
     /// V4: the rear wheels sit on a solid axle, whose springs and dampers stand `spring_base` of the way from the car's

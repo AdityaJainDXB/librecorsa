@@ -40,6 +40,10 @@ pub fn measured_on(car: &VehiclePhysics, car_id: &str) -> String {
     if car.v4_ride_offset_m != [0.0; 2] {
         h.update(format!("|{:?}", car.v4_ride_offset_m).as_bytes());
     }
+    // And one aligned to a document's camber
+    if car.v4_camber_trim_deg != [0.0; 2] {
+        h.update(format!("|camber trim {:?}", car.v4_camber_trim_deg).as_bytes());
+    }
     // And one whose rear wheels are sprung on their own
     if let Some(spring_base) = car.v4_solid_rear_axle {
         h.update(format!("|solid rear axle {spring_base:?}").as_bytes());
@@ -325,9 +329,9 @@ pub const GGV4_MTR_496R: GgvTable = GgvTable {
 /// `mx5-cup` on V4, on the GT3 hard.
 pub const GGV4_MX5_CUP: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.084, 1.131, 1.145, 1.151, 1.156, 1.159, 1.159, 1.18],
-    brake_g: &[1.332, 1.358, 1.382, 1.411, 1.458, 1.503, 1.569, 1.633],
-    accel_g: &[0.38, 0.327, 0.221, 0.133, 0.035, -0.043, -0.109, -0.393],
+    lat_g: &[1.087, 1.139, 1.147, 1.152, 1.158, 1.162, 1.163, 1.181],
+    brake_g: &[1.339, 1.367, 1.387, 1.415, 1.455, 1.504, 1.565, 1.628],
+    accel_g: &[0.378, 0.325, 0.219, 0.098, 0.033, -0.044, -0.11, -0.393],
     compression_gain: 1.0,
     lock_road_deg: 486.0 / 15.5,
     wheelbase_m: 2.31,
@@ -476,7 +480,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("ligier-jsp4", "667c2bee188a651e"),
     ("mclaren-mp4-13", "c7e0dc172bbf2935"),
     ("mtr-496r", "48fb04386908365c"),
-    ("mx5-cup", "9c18108fbb1e73ec"),
+    ("mx5-cup", "fb386f3acb9c4784"),
     ("mx5-gt4", "0b719015010249cd"),
     ("nissan-gtr-gt1", "1a3cd02c14229888"),
     ("nissan-r32-jtcc", "084fc870d20e0001"),

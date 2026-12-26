@@ -599,7 +599,7 @@
 //! | liana | 0.06, 135, −0.03 | Suzuki's 0.125 at rest, 0.03 (below) |
 //! | ligier-jsp4 | 0.10, 99, −0.06 | 0.50, −86, 0.33 |
 //! | mtr-496r | 0 | 0.70, −163, 0.25 |
-//! | mx5-cup | 0.28, 125, −0.14 | −0.26, 158, 0.10 |
+//! | mx5-cup | 0.28, 125, −0.14; the guide's −0.08 (**Ride height**) | −0.26, 158, 0.10; the guide's 0.27 |
 //! | mx5-gt4 | −0.20, 125, 0.10 | −0.30, 158, 0.11 |
 //! | nissan-r32-jtcc | −0.40, −116, −0.20 | −0.20, −162, −0.06 |
 //! | nissan-r33-jgtc | 0.50, −126, 0.23 | 0.50, −180, 0.16 |
@@ -716,6 +716,17 @@
 //! wheels no longer lean in as both rise (2.3° at 30 mm), and its springs and dampers stand 0.80 of the way out
 //! (ATTACH_REL_POS). At the wheels the springs held the body's roll 1.56 times as hard as the data's, and 30 % of
 //! the brake at four fifths of its cornering swung it 14° at 140 km/h, now 3°. No figure for the real car's is published.
+//!
+//! The MX-5 Cup stands on its series' set-up guide in place of its data's upright (Flis Performance, "ND2 Mazda MX-5
+//! Cup User Guide", 15 January 2026, section 14,
+//! https://flisperformance.com/wp-content/uploads/2026/01/ND.2-Flis-Performance-Mazda-MX-5-User-Guide-2026-01-15.pdf):
+//! its recommended toe, 1.5 mm out a front wheel and 1 mm in a rear one, and camber, −2.8° front and −3.0° rear, "a
+//! very good starting point". The guide gives the toe in millimetres and not the diameter it is measured at; read here
+//! at the tyre's 610 mm [guess], −0.141° and +0.094° (at its 17 in rim it would be −0.199° and +0.133°, 0.06° and
+//! 0.04° more a wheel). The links give it −0.29° and −1.02° of camber and −0.06° and −0.18° of toe at its ride height,
+//! so V4 adds +0.29° and +1.02° to the camber it is given ([`camber_trim_deg`]) and runs −0.08° and +0.27° of static
+//! toe. The figures hold at rest, with the driver and the default fuel; the garage's changes go on top. On its data's
+//! upright it stood at −3.07° and −4.01°, with 0.05° of rear toe-out.
 //!
 //! Two makers' figures bear the heights out: at rest the Liana's rear camber is 0.2° from Suzuki's +0.6° and the Scirocco's
 //! front at Volkswagen's +0.33° within 0.02°, where the data's own figures are 0.7° and 0.9° out. The cars whose points are
@@ -884,6 +895,8 @@ pub struct AppliedCalibration {
     /// How far above its drawn position each axle stands at static ride (m; [`ride_offset_m`]). The car's own data, so no
     /// value applied.
     pub ride_offset_m: Option<[f64; 2]>,
+    /// Camber added at each axle, front and rear (°; [`camber_trim_deg`]).
+    pub camber_trim_deg: Option<[f64; 2]>,
     /// Its splitter, sills and tail meet the road ([`crate::v4_underside`]). The car's own model, so no value applied.
     pub underside: bool,
     /// The rear suspension's points in place of the config's ([`rear_hardpoints`]). The car's own data, so no value applied.
@@ -943,6 +956,7 @@ impl AppliedCalibration {
                 disc_geometry: disc_geometry(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
+                camber_trim_deg: camber_trim_deg(id),
                 underside: crate::v4_underside::underside(id).is_some(),
                 rear_hardpoints: rear_hardpoints(id),
                 solid_rear_axle: solid_rear_axle(id),
@@ -977,6 +991,7 @@ impl AppliedCalibration {
             || self.upshift_ramp_s.is_some()
             || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
+            || self.camber_trim_deg.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -987,7 +1002,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]` and `camberTrimDeg: [front, rear]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1063,6 +1078,9 @@ impl AppliedCalibration {
         }
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
+        }
+        if let Some(c) = self.camber_trim_deg {
+            json["camberTrimDeg"] = lc_sim::serde_json::json!(c);
         }
         json
     }
@@ -2248,7 +2266,8 @@ pub fn static_toe_deg(car_id: &str) -> Option<[f64; 2]> {
         // With what the links add, the front stands at Volkswagen's, out 15′ over both wheels
         "vw-scirocco-gtx" => [0.075, 0.06],
         "zonda-c12r" => [-0.23, 0.22],
-        "mx5-cup" => [-0.14, 0.10],
+        // The series' set-up guide's, at rest, with what the links add there (the module's **Ride height**)
+        "mx5-cup" => [-0.077, 0.271],
         "euronascar" => [-0.10, 0.0],
         // Their profiles' own
         "audi-r8-hit" => [-0.04, 0.06],
@@ -2299,6 +2318,16 @@ pub fn ride_offset_m(car_id: &str) -> Option<[f64; 2]> {
         "legends-car" => [0.0200, 0.0],
         _ => return None,
     })
+}
+
+/// Camber added to what car `car_id`'s wheels are given on V4, front and rear (°, + top out), so that it stands at a
+/// document's camber rather than its data's (the module's **Ride height**); `None` for a car that stands at its data's.
+#[must_use]
+pub fn camber_trim_deg(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "mx5-cup" => Some([0.293, 1.017]),
+        _ => None,
+    }
 }
 
 /// Car `car_id`'s rear suspension on V4 in place of its config's, its data's own points in the config's order (m; the
