@@ -631,8 +631,10 @@
 //! Panhard rod's height, and runs their two wheels as one axle: no camber when both rise together, no lift off the outer
 //! tyre's own arm, and the links' slope turns the axle as the body rolls. Its springs and dampers stand 0.61 of the way out
 //! to the wheels (ATTACH_REL_POS), so as the body rolls they hold the axle with 0.37 of what they would at the wheels, where
-//! the config has them. The Euro NASCAR's config has such arms already, one a wheel; its wheels lean in as both rise (2.3°
-//! at 30 mm).
+//! the config has them. The Euro NASCAR's config has such arms already, one a wheel, so V4 takes those: as one axle its
+//! wheels no longer lean in as both rise (2.3° at 30 mm), and its springs and dampers stand 0.80 of the way out
+//! (ATTACH_REL_POS). At the wheels the springs held the body's roll 1.56 times as hard as the data's, and 30 % of
+//! the brake at four fifths of its cornering swung it 14° at 140 km/h, now 3°. No figure for the real car's is published.
 //!
 //! Two makers' figures bear the heights out: at rest the Liana's rear camber is 0.2° from Suzuki's +0.6° and the Scirocco's
 //! front at Volkswagen's +0.33° within 0.02°, where the data's own figures are 0.7° and 0.9° out. The cars whose points are
@@ -885,7 +887,7 @@ impl AppliedCalibration {
     /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftClutchS: [release,
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
-    /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` on a car with one. `tsParity` is true for a
+    /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -2048,8 +2050,8 @@ pub fn rear_hardpoints(car_id: &str) -> Option<[[f64; 3]; 8]> {
 /// A solid rear axle as V4 runs it.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SolidRearAxle {
-    /// The arms that stand in for its links, in the config's order (m).
-    pub arms: [[f64; 3]; 8],
+    /// The arms that stand in for its links, in the config's order (m); `None`: the config's own do already.
+    pub arms: Option<[[f64; 3]; 8]>,
     /// How far out its springs and dampers stand, over half the track.
     pub spring_base: f64,
 }
@@ -2062,7 +2064,7 @@ pub fn solid_rear_axle(car_id: &str) -> Option<SolidRearAxle> {
         // They meet on the centreline (0.651 m in) at the Panhard rod's middle, 41.5 mm under the wheel centre (AXLE J3_CAR,
         // J3_AXLE), and rise to the front as the config's do
         "legends-car" => Some(SolidRearAxle {
-            arms: [
+            arms: Some([
                 [0.45, -0.0044, 0.1],
                 [0.45, -0.0174, -0.1],
                 [0.45, -0.0378, 0.1],
@@ -2071,16 +2073,17 @@ pub fn solid_rear_axle(car_id: &str) -> Option<SolidRearAxle> {
                 [0.05, -0.05, 0.0],
                 [0.45, -0.0341, -0.1],
                 [0.05, 0.0, -0.1],
-            ],
+            ]),
             spring_base: 0.61,
         }),
+        "euronascar" => Some(SolidRearAxle { arms: None, spring_base: 0.8 }),
         _ => None,
     }
 }
 
 /// Car `car_id`'s V4 rear suspension points on `config` ([`rear_hardpoints`], [`solid_rear_axle`]).
 pub fn apply_rear_hardpoints(car_id: &str, config: &mut CarPhysicsConfig) {
-    if let Some(points) = rear_hardpoints(car_id).or_else(|| solid_rear_axle(car_id).map(|a| a.arms)) {
+    if let Some(points) = rear_hardpoints(car_id).or_else(|| solid_rear_axle(car_id).and_then(|a| a.arms)) {
         config.suspensions.rear.hardpoints = Some(points.to_vec());
     }
 }
