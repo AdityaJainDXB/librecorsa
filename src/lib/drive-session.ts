@@ -11161,8 +11161,8 @@ export class DriveSession {
         const t = physics.telemetry;
         const own = physics.brakingGuide ?? null;
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
-        // the planned car's; on a wet road the weather is the same for both, and that is most of the reading)
-        const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : t.guideGrip;
+        // the planned car's; on a wet road it allows for V4's own tyres, `HudFrame.guide_grip`)
+        const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : drivenTel().guideGrip;
         shownGuide = liveGuide.update(own, { grip: guideGrip, massKg: drivenTel().guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
         if (shownGuide && (shownGuide !== own || v4Reads()) && !replaying) {
           const L = track.totalLengthM;

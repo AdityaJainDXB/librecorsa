@@ -466,7 +466,7 @@ export class V4PlaySession {
   private fxReady = false;
   private drawnTel: V4VisualBase["telemetry"] | null = null;
   /** What `drawnVisuals` hands the bridge: the TS car's corners and telemetry, the driven wheels of the car V4 runs */
-  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; dryMassKg?: number; pageLapClock?: boolean } = {
+  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; dryMassKg?: number; pageLapClock?: boolean; rules2026?: boolean } = {
     telemetry: null as unknown as V4VisualBase["telemetry"],
     tyreVisuals: undefined,
     maxSteerAngleRad: 0,
@@ -1228,6 +1228,7 @@ export class V4PlaySession {
     vb.dryMassKg = this.spawnedMassKg ?? config?.chassis.totalMassKg;
     // With the page's lap clock, the sectors are that clock's too (never the sim's beside the page's lap time)
     vb.pageLapClock = this.drive.sabHud?.hasLapClock === true;
+    vb.rules2026 = config ? config.ers.regulations === "f1-2026" : undefined;
     const tyres = this.visual.update(p, pos, quat, vb, ground, dtS, this.hudReadings(), this.drive.sabHud?.raw ?? null);
     this.drawnTel = this.visual.telemetry;
     if (this.drawnTel) this.hudTold?.setBrakeSlip(worstBrakingSlip(this.drawnTel, V4_BRAKE_PEAKS));

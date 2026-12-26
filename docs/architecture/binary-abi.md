@@ -38,9 +38,9 @@ Structs are listed with dependencies first: `SimSharedHeader`, `InputCommand`, `
 `HudFrame`, `TrackSectorEntry`, `TrackSectorFluxBuffer`, then `SimSharedBuffer`. Nested arrays flatten, so
 `[[f32;3];4]` is `kind=f32 count=12` and `[[CarPoseFrame;20];3]` is `kind=CarPoseFrame count=60`.
 
-The SHA-256 of the text (12,023 bytes) is pinned on both sides:
+The SHA-256 of the text (14,783 bytes) is pinned on both sides:
 
-    acf8efcf29b47f42ddaaeb5413bfd3952bc08abe490177362cca8dabf33d020e
+    fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695
 
 Any layout change means updating both sides, re-pinning the digest and bumping `ABI_VERSION`. The flag bits and the
 WebSocket frame header below are outside the fingerprint, because they move no struct offsets.
@@ -237,7 +237,8 @@ Every section offset is a multiple of 64.
 | 608 | 16 | `lock_share` | f32[4] |
 | 624 | 16 | `marble_pickup` | f32[4] |
 | 640 | 16 | `susp_travel_m` | f32[4] |
-| 656 | 48 | `_pad_corners` | u8[48] |
+| 656 | 4 | `guide_grip` | f32 |
+| 660 | 44 | `_pad_corners` | u8[44] |
 | 704 | 320 | `radar` | RadarEntry[20] |
 | 1024 | 4 | `sim_step_us` | f32 |
 | 1028 | 4 | `physics_version` | u32 |
@@ -360,7 +361,7 @@ Each publish and each committed command does `add(wake_word, 1)` and then `notif
 |---|---|
 | `InputCommand.flags` | 0 `SHIFT_UP`, 1 `SHIFT_DOWN`, 2 `NEUTRAL`, 3 `SELECT_REVERSE`, 4 `SELECT_FIRST`, 5 `TOGGLE_AERO`, 6 `OVERTAKE`, 7 `MANUAL_OVERRIDE`, 8 `STEER_RIM`, 9 `CLUTCH_BOUND`, 10 `HANDBRAKE_BOUND`, 11 `PIT_LIMITER` |
 | `CarPoseFrame.flags` | 0 `VALID`, 1 `PLAYER`, 2 `ON_TRACK`, 3 `WALL_CONTACT`, 4 `IN_PIT`, 5 `RETIRED`, 6 `BRAKE_LIGHT`, 7 `HEADLIGHTS`, 8 `RAIN_LIGHT`, 9 `ERS_HARVEST_LIGHT` |
-| `HudFrame.flag_bits` | 0 `GREEN`, 1 `YELLOW`, 2 `DOUBLE_YELLOW`, 3 `SAFETY_CAR`, 4 `VSC`, 5 `RED`, 6 `BLUE`, 7 `CHEQUERED`, 8 `PIT_LIMITER`, 9 `TC_ACTIVE`, 10 `ABS_ACTIVE`, 11 `LAP_INVALID`, 12 `WALL_CONTACT`, 13 `ENGINE_STALLED`, 14 `HAS_BATTERY` |
+| `HudFrame.flag_bits` | 0 `GREEN`, 1 `YELLOW`, 2 `DOUBLE_YELLOW`, 3 `SAFETY_CAR`, 4 `VSC`, 5 `RED`, 6 `BLUE`, 7 `CHEQUERED`, 8 `PIT_LIMITER`, 9 `TC_ACTIVE`, 10 `ABS_ACTIVE`, 11 `LAP_INVALID`, 12 `WALL_CONTACT`, 13 `ENGINE_STALLED`, 14 `HAS_BATTERY`, 15 `ERS_BOOST`, 16 `OVERTAKE_AUTO`, 17 `MOTOR_PUSH` |
 | `HudFrame.drs_or_aero_queue` | 0 `ZONE`, 1 `AVAILABLE`, 2 `OPEN`, 3 `QUEUED`, 4 `STRAIGHT_AHEAD` |
 | `RadarEntry.flags_and_pos` | bits 0–7 race position; 8 `VALID`, 9 `LAPPED`, 10 `LAPPING`, 11 `SAME_LAP_AHEAD`, 12 `BLUE_FLAGGED` |
 | `active_aero_mode` | 0 `Z_MODE`, 1 `X_MODE` |

@@ -5,12 +5,17 @@
  *  1. The bridge, given a V4 frame over a TS record with other values: the drawn tyres' grain and blister and the braking
  *     guide's mass are V4's, whatever the record says, and the record is left as it was
  *  2. The car's heading against the road, from V4's rotation: the TS car's measure
- *  3. The page takes each of these from V4 (drive-session.ts, v4-session-adapter.ts)
+ *  3. The motor's push, the Boost, the Automatic Overtake and the guide's grip from V4's frame: the lamps and the pad
+ *     read V4's, the Overtake lamp says "in use" while the Automatic Overtake fires, and a frame without them (all 0)
+ *     turns nothing on and leaves the guide's grip alone
+ *  4. The page takes each of these from V4 (drive-session.ts, v4-session-adapter.ts)
  *
  *   npx tsx scripts/verify/verify-v4-readers.ts
  */
 import { readFileSync } from "node:fs";
 import * as THREE from "three";
+import { ersButtons } from "../../src/components/hud/ers-buttons";
+import { HUD_FLAG, HUD_OVERTAKE_STATE } from "../../src/lib/sim/transport/abi";
 import { headingErrorRad } from "../../src/lib/v4-readers";
 import { V4VisualBridge, type V4HudRaw, type V4HudReadings, type V4PoseLike, type V4VisualBase } from "../../src/lib/v4-visual-bridge";
 import type { CarTelemetry } from "@/types/f1";
@@ -88,14 +93,47 @@ console.log("2. the heading against the road");
   check("rolled, pitched and turned: the TS car's measure", worst < 1e-9, String(worst));
 }
 
-// ---- 3. the page
+// ---- 3. the motor and the guide's grip
 
-console.log("3. the page");
+console.log("3. the motor and the guide's grip");
+{
+  /** The TS car's record says the opposite of every flag */
+  const tsSays = (on: boolean) =>
+    ({ manualOverrideActive: on, ersBoostActive: on, overtakeAuto: on, overtakeInUse: on, overtakeAvailable: on, overtakeRace: true, lowGrip: false, guideGrip: 0.77 }) as unknown as CarTelemetry;
+  const frame = (flagBits: number, state: number, guideGrip: number, tel: CarTelemetry, rules2026: boolean) => {
+    const bridge = new V4VisualBridge();
+    bridge.update(pose, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0, w: 1 }, { telemetry: tel, maxSteerAngleRad: 0.4, rules2026 }, null, 1 / 60, hud, { simTimeS: 1, flagBits, overtakeState: state, guideGrip } as V4HudRaw);
+    return bridge.telemetry!;
+  };
+  const off = frame(0, HUD_OVERTAKE_STATE.AVAILABLE, 0.9, tsSays(true), true);
+  check("no flag: no push, no Boost, no Automatic Overtake, whatever the TS car says", off.manualOverrideActive === false && off.ersBoostActive === false && off.overtakeAuto === false && off.overtakeInUse === false);
+  const push = frame(HUD_FLAG.MOTOR_PUSH, HUD_OVERTAKE_STATE.AVAILABLE, 0.9, tsSays(false), true);
+  check("MOTOR_PUSH alone is the push", push.manualOverrideActive === true && push.ersBoostActive === false && push.overtakeAuto === false);
+  const boost = frame(HUD_FLAG.ERS_BOOST, HUD_OVERTAKE_STATE.AVAILABLE, 0.9, tsSays(false), true);
+  check("ERS_BOOST alone is the Boost", boost.ersBoostActive === true && boost.manualOverrideActive === false);
+  // The case the lamp fix left: V4's state says only whether the driver's press is in use
+  const auto = frame(HUD_FLAG.OVERTAKE_AUTO, HUD_OVERTAKE_STATE.AVAILABLE, 0.9, tsSays(false), true);
+  const lamps = ersButtons({ ...auto, overtakeRace: true, lowGrip: false } as CarTelemetry);
+  check("while the Automatic Overtake fires the lamp says so, not \"available\"", auto.overtakeInUse === true && auto.overtakeAuto === true && lamps.overtake === "auto", String(lamps.overtake));
+  const older = frame(HUD_FLAG.MOTOR_PUSH, HUD_OVERTAKE_STATE.NONE, 0.9, tsSays(false), false);
+  check("off the 2026 rules there is no Boost reading (the lamps tell the cars apart by it)", older.ersBoostActive === undefined && older.manualOverrideActive === true);
+  check("the guide's grip is V4's", off.guideGrip === 0.9, String(off.guideGrip));
+  for (const sent of [0, NaN]) {
+    const none = frame(0, HUD_OVERTAKE_STATE.NONE, sent, tsSays(false), true);
+    check(`a guide grip of ${sent} is not sent: the record's stays, never 0`, none.guideGrip === 0.77, String(none.guideGrip));
+  }
+}
+
+// ---- 4. the page
+
+console.log("4. the page");
 {
   const page = readFileSync("src/lib/drive-session.ts", "utf8");
   const adapter = readFileSync("src/lib/v4-session-adapter.ts", "utf8");
   // (which mass that is, every car: verify-v4-car-mass)
   check("the adapter gives the bridge the car's dry mass", adapter.includes("vb.dryMassKg = this.spawnedMassKg ?? config?.chassis.totalMassKg;"));
+  check("and whether it runs the 2026 rules", adapter.includes('vb.rules2026 = config ? config.ers.regulations === "f1-2026" : undefined;'));
+  check("the braking guide's grip on a wet road is the driven car's", page.includes("? 1 : drivenTel().guideGrip;"));
   check("the braking guide's mass is the driven car's", page.includes("{ grip: guideGrip, massKg: drivenTel().guideMassKg }"));
   check("on autopilot the target corner speed is worked out where V4's car is", page.includes("if (!t.aiAutopilot || v4Reads()) t.targetCornerSpeedKmh ="));
   check("the heading against the road is V4's car's", page.includes("v4CarTel.headingErrorRad = headingErrorRad(v4Quat, here.tangent, here.binormal);"));

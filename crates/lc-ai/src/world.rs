@@ -33,6 +33,7 @@ use lc_sim::config::builtin::{GarageError, GarageTables};
 use lc_sim::PhysicsModel;
 use lc_sim::serde_json;
 use lc_sim::v4::belt::TyreConstruction;
+use lc_sim::v4::thermal_v4::tread_condition_grip;
 use lc_sim::v4::wake_v4::{LagrangianWakeTrail, WakeEmitterV4, WakeSampleV4, sample_wake_field};
 use lc_sim::config::{CarPhysicsConfig, ConfigError, DamperSettingsUnits};
 use lc_sim::setup_wire::{ChassisSetup, SetupWireError, decode_chassis_setup_wire};
@@ -40,6 +41,7 @@ use lc_sim::sim_realism::{FULL_REALISM, SimRealismFlags};
 use lc_sim::vehicle::contact::WallQuery;
 use lc_sim::vehicle::step::VehicleEnv;
 use lc_sim::vehicle::{CoolingSteps, PerAxle, Vec3, VehicleEvent, VehicleInputs, VehiclePhysics};
+use lc_sim::wet_tyres::{SLICK_TRAITS, evaluate_wlf_grip_multiplier};
 use lc_track::asphalt_thermal::{AsphaltEnv, AsphaltParams, AsphaltThermalGrid};
 use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, wetness_from_water};
 use lc_track::{FlatGroundQuery, GroundQuery, SectorFlux64, SurfaceKind, TrackCodecError, TrackColliderQuery, TrackEvolution, TrackEvolutionSample, TrackWallQuery};
@@ -2236,8 +2238,32 @@ fn hud_overtake_state(e: &EnergyRules, v: &VehiclePhysics) -> u8 {
     }
 }
 
+/// `HudFrame.guide_grip`, what the page's braking guide allows for: each tyre's own grip (its tread and pressure, the
+/// rubber and marbles under it, any damage) and on a wet road the wet rubber's temperature term at a corner's slip, the
+/// four's mean. The water film is the guide's own to plan for. Read by nothing that drives a car.
+fn guide_grip(v: &VehiclePhysics) -> f64 {
+    let mut sum = 0.0;
+    for (i, w) in v.wheels.iter().enumerate() {
+        let tyre = v.tyre(usize::from(!w.is_front));
+        let c = &v.v4_heat.corners[i];
+        let cure = tread_condition_grip(c.xi_cure, w.grain_level, w.blister_level, &tyre.v4_cure);
+        let mut g = w.condition_grip * cure * v.wheel_evo_grip[i] * v.damage_grip[i];
+        let wetness = v.wheel_wetness(i);
+        if wetness > 0.0 {
+            let traits = tyre.data.wet_traits.as_ref().unwrap_or(&SLICK_TRAITS);
+            g *= evaluate_wlf_grip_multiplier(traits, w.surface_temp_c, GUIDE_SLIP_MS, w.fz, wetness);
+        }
+        sum += g;
+    }
+    sum / 4.0
+}
+
+/// The slip the guide's wet term is taken at (m/s): a corner's.
+const GUIDE_SLIP_MS: f64 = 2.0;
+
 fn write_hud_v4(h: &mut HudFrame, slot: &CarSlot) {
     let v = &slot.vehicle;
+    h.guide_grip = finite32(guide_grip(v));
     h.chassis_twist_rad = finite32(v.chassis_twist_rad);
     for (i, w) in v.wheels.iter().enumerate() {
         let c = &v.v4_heat.corners[i];
@@ -2994,6 +3020,15 @@ impl SimWorld {
             }
             if has_battery(v) {
                 flags |= hud_flag::HAS_BATTERY;
+            }
+            if v.ers_boost {
+                flags |= hud_flag::ERS_BOOST;
+            }
+            if slot.energy.auto_now {
+                flags |= hud_flag::OVERTAKE_AUTO;
+            }
+            if slot.energy.motor_push {
+                flags |= hud_flag::MOTOR_PUSH;
             }
             h.flag_bits = flags;
             write_hud_damage(&mut h, &slot.damage, &v.engine_health);

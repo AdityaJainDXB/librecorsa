@@ -46,7 +46,7 @@ export const SAB_FIELD_CMD_OFFSET = 27_456;
 export const SAB_TOTAL_BYTES = 27_648;
 
 /** SHA-256 of `layoutFingerprintText()`, pinned in abi.rs (`PINNED_LAYOUT_SHA256`) */
-export const EXPECTED_ABI_SHA256 = '34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966';
+export const EXPECTED_ABI_SHA256 = 'fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695';
 
 // ---- field tables
 
@@ -252,7 +252,8 @@ export const HudFrame = defineStruct('HudFrame', 1536, 64, [
   ['lock_share', 608, 'f32', 4],
   ['marble_pickup', 624, 'f32', 4],
   ['susp_travel_m', 640, 'f32', 4],
-  ['_pad_corners', 656, 'u8', 48],
+  ['guide_grip', 656, 'f32', 1],
+  ['_pad_corners', 660, 'u8', 44],
   ['radar', 704, 'RadarEntry', 20],
   ['sim_step_us', 1024, 'f32', 1],
   ['physics_version', 1028, 'u32', 1],
@@ -561,6 +562,9 @@ export const HUD_FLAG = {
   ENGINE_STALLED: 1 << 13,
   /** The car has a battery (hybrid or electric drive): the hybrid rows have something to show */
   HAS_BATTERY: 1 << 14,
+  ERS_BOOST: 1 << 15,
+  OVERTAKE_AUTO: 1 << 16,
+  MOTOR_PUSH: 1 << 17,
 } as const;
 
 /**

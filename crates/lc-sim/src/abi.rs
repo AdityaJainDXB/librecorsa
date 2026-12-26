@@ -572,8 +572,11 @@ abi_struct! {
         marble_pickup: [f32; 4] = 624,
         /// m.
         susp_travel_m: [f32; 4] = 640,
+        /// The grip the braking guide allows for on this car's tyres (1: a nominal tyre; on a wet road with the wet
+        /// rubber's temperature term). Read by the page's guide alone; 0: not sent.
+        guide_grip: f32 = 656,
         /// Padding.
-        _pad_corners: [u8; 48] = 656,
+        _pad_corners: [u8; 44] = 660,
         /// Nearby cars.
         radar: [RadarEntry; 20] = 704,
         /// Last sim step cost, µs.
@@ -1033,6 +1036,12 @@ pub mod hud_flag {
     pub const ENGINE_STALLED: u32 = 1 << 13;
     /// The car has a battery (hybrid or electric drive): the hybrid rows have something to show.
     pub const HAS_BATTERY: u32 = 1 << 14;
+    /// The 2026 rules' Boost is on.
+    pub const ERS_BOOST: u32 = 1 << 15;
+    /// The Automatic Overtake is firing (`overtake_state` says only whether the driver's press is in use).
+    pub const OVERTAKE_AUTO: u32 = 1 << 16;
+    /// The car's motor is asked for extra: the Boost or Overtake under the 2026 rules, else its push.
+    pub const MOTOR_PUSH: u32 = 1 << 17;
 }
 
 /// [`HudFrame::damage_flags`].
@@ -1325,7 +1334,7 @@ mod tests {
 
     /// Pinned so any layout change is a deliberate, reviewed edit (an [`ABI_VERSION`] bump unless it only takes
     /// reserved bytes; see there). NEON-ARCH cross-checks this hash against the TS mirror.
-    const PINNED_LAYOUT_SHA256: &str = "34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966";
+    const PINNED_LAYOUT_SHA256: &str = "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695";
 
     #[test]
     fn layout_fingerprint() {
