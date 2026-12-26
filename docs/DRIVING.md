@@ -48,7 +48,7 @@ The road surface is tracked across 64 sectors per lap:
 - **Rain wash-off and drying line:** Heavy rain rinses rubber back down toward `35%`. As rain eases, cars clear water from the racing line first, forming a visibly darker, higher-grip dry ribbon before the rest of the track drains.
 - **Wet groove inversion ("the wet line"):** Above `0.18` wetness, polished rubber on the dry racing line seals the asphalt pores and becomes *slicker* than unrubbered tarmac beside it, rewarding wider wet-line entries and exits.
 
-## 2026 F1 active aero and hybrid rules
+## 2026 F1-style active aero and hybrid rules
 
 Open-wheel cars follow era-appropriate overtaking rules by model year:
 
