@@ -46,8 +46,8 @@ pub const AUTO_BRAKE_DOWNSHIFT_PEDAL: f64 = 0.3;
 /// Auto box: brake pedal that counts as braking into a corner, and the least time between its downshifts (s)
 pub const AUTO_BRAKE_DOWNSHIFT_GAP_S: f64 = 0.25;
 /// V4's auto box: a gear below is taken only once it lands at this share of the redline or less, or at the car's own
-/// brake downshift point where that is lower, pedals or no pedals (the AI kickdown and the driver's lift downshift only
-/// under braking). [derived], between two ends: F1 2026 qualifying drivers'
+/// brake downshift point where that is lower, pedals or no pedals (the driver's lift downshift only on the brake, in a
+/// corner or a slide, or after one; the AI kickdown never). [derived], between two ends: F1 2026 qualifying drivers'
 /// downshifts land at a median 82 % of the lap's highest rpm (<https://api.openf1.org/v1/car_data>); GT-type racers of
 /// the 1960s shifted by hand land at 58-67 % (Revs Vehicle Dynamics Database, ODC-By 1.0:
 /// <https://purl.stanford.edu/hd122pw0365>, <https://purl.stanford.edu/yf219gg2055>,

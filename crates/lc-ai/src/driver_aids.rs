@@ -47,7 +47,7 @@ use lc_sim::brake_hydraulics::{
 };
 use lc_sim::PhysicsModel;
 use lc_sim::serde_json::{Map, Value};
-use lc_sim::vehicle::{G, VehicleInputs, VehiclePhysics};
+use lc_sim::vehicle::{AUTO_BRAKE_DOWNSHIFT_PEDAL, G, VehicleInputs, VehiclePhysics};
 use lc_sim::wet_tyres::{SLICK_TRAITS, wet_grip_factor};
 use lc_track::SurfaceKind;
 
@@ -245,6 +245,16 @@ pub const DRIVE_DOWNSHIFT_HOLD_S: f64 = 1.5;
 pub const DRIVE_DOWNSHIFT_AFTER_DOWNSHIFT_S: f64 = 0.5;
 /// The driven wheels' slip ratio over which they count as spinning (the box's own).
 const DRIVE_DOWNSHIFT_SPIN: f64 = 0.14;
+/// [derived] A lifting car is in a corner, not on a straight, over this side acceleration (g): above a 3.5 m lane change
+/// in 2 s, which reaches 0.49-0.66 g (seven cars at 100 and 200 km/h, flat ground). Straight running has no side force,
+/// over a crest either.
+const DRIVE_DOWNSHIFT_CORNER_G: f64 = 0.7;
+/// [derived] Or sliding over this body slide, the tangent of 3 degrees, whatever the side force: about twice the most
+/// that lane change reached (1.6 degrees); straight running stays under 0.01.
+const DRIVE_DOWNSHIFT_SLIDE_TAN: f64 = 0.052_407_779_283_041_2;
+/// [guess] A corner or slide still counts for this long (s) after the car is last over either line, so a dip between two
+/// parts of a corner, or a slide swinging from one side to the other, lets no gear through.
+const DRIVE_DOWNSHIFT_CORNER_HOLD_S: f64 = 0.5;
 
 fn sign(x: f64) -> f64 {
     if x > 0.0 {
@@ -1472,6 +1482,11 @@ pub struct DriverAids {
     /// Time left (s) before the box may drop another gear by drive; cleared by the next press of the brake.
     drive_hold_s: f64,
     was_braking: bool,
+    /// Time left (s) that the last corner or slide still counts.
+    corner_hold_s: f64,
+    /// It has braked into a corner, cornered or slid since the throttle was last open: the drive downshift then lands no
+    /// higher than the box's own.
+    braked_or_cornered: bool,
 }
 
 impl DriverAids {
@@ -1498,6 +1513,8 @@ impl DriverAids {
             velocity_before: [0.0; 3],
             drive_hold_s: 0.0,
             was_braking: false,
+            corner_hold_s: 0.0,
+            braked_or_cornered: false,
         };
         a.reset(v);
         a.sync_gearbox(v);
@@ -1518,6 +1535,8 @@ impl DriverAids {
         self.last_ay_ms2 = 0.0;
         self.drive_hold_s = 0.0;
         self.was_braking = false;
+        self.corner_hold_s = 0.0;
+        self.braked_or_cornered = false;
     }
 
     /// The gearbox and clutch automation onto the car, where the settings give it.
@@ -1606,14 +1625,26 @@ impl DriverAids {
     /// The gear below must land under the upshift point less the box's own margin, and stay under it for the hold at
     /// the car's present acceleration. Nothing then for the hold ([`DRIVE_DOWNSHIFT_HOLD_S`]) or until the brake is
     /// pressed again, nor within the hold of an upshift or [`DRIVE_DOWNSHIFT_AFTER_DOWNSHIFT_S`] of a downshift, so
-    /// the box cannot hunt. The shift goes through the box's own downshift guard. Manual gears, V3 and the driver's
-    /// own paddles are left as they are.
+    /// the box cannot hunt. A lift on a straight may take a gear at any landing under the ceiling, as for a fast sweeper
+    /// ahead. In a corner or a slide, on the brake, and once the car has braked into a corner (over
+    /// [`AUTO_BRAKE_DOWNSHIFT_PEDAL`], the box's own line for that, itself a [guess]), cornered or slid since the
+    /// throttle was last open, it takes none the box itself would not ([`VehiclePhysics::auto_downshift_suits`]), so no
+    /// gear drops in on loaded or sliding rear wheels. A light brake on a straight is still a straight. The shift goes
+    /// through the box's own downshift guard. Manual gears, V3 and the driver's own paddles are left as they are.
     pub fn drive_downshift(&mut self, v: &mut VehiclePhysics, vin: &VehicleInputs, h: f64) -> bool {
         let braking = vin.brake > DRIVE_DOWNSHIFT_BRAKING;
         if braking && !self.was_braking {
             self.drive_hold_s = 0.0;
         }
         self.was_braking = braking;
+        let turning =
+            self.last_ay_ms2.abs() > DRIVE_DOWNSHIFT_CORNER_G * G || v.velocity.dot(v.ex).abs() > DRIVE_DOWNSHIFT_SLIDE_TAN * v.velocity.dot(v.ez).abs();
+        self.corner_hold_s = if turning { DRIVE_DOWNSHIFT_CORNER_HOLD_S } else { js::max(0.0, self.corner_hold_s - h) };
+        if vin.brake > AUTO_BRAKE_DOWNSHIFT_PEDAL || self.corner_hold_s > 0.0 {
+            self.braked_or_cornered = true;
+        } else if !braking && vin.throttle >= DRIVE_DOWNSHIFT_THROTTLE {
+            self.braked_or_cornered = false;
+        }
         self.drive_hold_s = js::max(0.0, self.drive_hold_s - h);
         if v.model != PhysicsModel::V4 || !v.auto_shift || self.drive_hold_s > 0.0 {
             return false;
@@ -1653,7 +1684,7 @@ impl DriverAids {
         if !(here > 0.0) || below < DRIVE_DOWNSHIFT_POWER_GAIN * here {
             return false;
         }
-        if !v.auto_downshift_suits(braking) || !v.auto_request_shift(gear - 1) {
+        if !v.auto_downshift_suits(braking || self.braked_or_cornered) || !v.auto_request_shift(gear - 1) {
             return false;
         }
         self.drive_hold_s = DRIVE_DOWNSHIFT_HOLD_S;

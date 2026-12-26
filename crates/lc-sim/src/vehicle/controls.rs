@@ -342,8 +342,10 @@ impl VehiclePhysics {
     /// Whether the automatic box takes the gear below now. V4: not into first until second is under
     /// [`V4_AUTO_FIRST_GEAR_BELOW`] of the redline, and with `by_landing` not until the gear below lands at
     /// [`V4_AUTO_DOWNSHIFT_LAND`] of it or less. The box's own downshifts ask by landing whatever the pedals, so a gear
-    /// held back under braking is not dropped in mid-corner by them. The AI kickdown and the driver's lift downshift go
-    /// for drive and ask by landing only under braking: off the brake the lift downshift can still take that gear.
+    /// held back under braking is not dropped in mid-corner by them. The driver's lift downshift asks by landing on the
+    /// brake, in a corner or a slide, and after either or a braking into a corner until the throttle is open again
+    /// (lc-ai's `drive_downshift`); on a straight lift it does not, and takes the gear for a fast sweeper ahead. The AI
+    /// kickdown goes for drive and never asks by landing.
     /// A lugging engine takes the gear whatever; the paddles never ask. Always on V3. Reads the road speed of the last
     /// [`Self::update_basis`].
     #[must_use]
