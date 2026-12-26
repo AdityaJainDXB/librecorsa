@@ -287,6 +287,11 @@ export class V4FieldCar extends F12026CarSim {
     return this.tyreGrip(this.tireCompound, this.vehicle);
   }
 
+  /** None: the tow's drag comes off the car in V4, which has no figure yet for what that costs it under braking */
+  override towBrakeLossMs2(): number {
+    return 0;
+  }
+
   /** Contact between cars is V4's */
   override applyRigidBodyCollision(_posDeltaX: number, _posDeltaZ: number, _velDeltaX: number, _velDeltaZ: number, _yawRateDeltaRadS: number): void {}
 }
