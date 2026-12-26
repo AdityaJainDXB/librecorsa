@@ -32,7 +32,7 @@
 //!   keeps 0.93 at 8 m/s. Locked, a car tyre of 2010 on two dry asphalts keeps 0.74 to 0.82 at 32 km/h, 0.60 at 64 (so do
 //!   two others) and 0.58 to 0.65 at 100 (TRL PPR 496). That is one trailer on one test track, and whole cars lose less:
 //!   20 late ones stop about 12 % harder with ABS than with their wheels locked (SAE 2023-01-0616), which puts the locked
-//!   share at 0.82 to 0.87 over a stop. The law lies between the two: 0.85, 0.78 and 0.75, and 0.79 over a stop from 100.
+//!   share at 0.82 to 0.87 over a stop. The law lies between the two: 0.84, 0.77 and 0.73, and 0.78 over a stop from 100.
 //! - a period one's, [`PERIOD`]: car tyres of the 1960s and 70s fell less. TRB Research Record 621 (1976), fig. 5, at
 //!   13 m/s: 0.93 of the peak sideways on, 0.88 with the wheel locked; a car of 1964 kept 0.82 locked, much the same at
 //!   any speed (Texas Transportation Institute, Research Report 163-2F, 1974).
@@ -61,8 +61,9 @@ pub struct Slide {
 
 /// A racing slick (and a rain tyre on a dry road).
 pub const SLICK: Slide = Slide { level: 0.70, level_across: 0.80, fade_ms: 3.0 };
-/// A road tyre, on a dry road.
-pub const ROAD: Slide = Slide { level: 0.72, level_across: 0.72, fade_ms: 12.0 };
+/// A road tyre, on a dry road. The source measured a share of the real peak: while the curve overshot by 2.6 % on the
+/// road cars, 0.72 of μ was 0.70 of that peak, and it peaks at μ now.
+pub const ROAD: Slide = Slide { level: 0.70, level_across: 0.70, fade_ms: 12.0 };
 /// A tyre of the 1960s and 70s with a road tyre's rubber, on a dry road.
 pub const PERIOD: Slide = Slide { level: 0.87, level_across: 0.87, fade_ms: 3.0 };
 /// Any tyre, on a wet road.
