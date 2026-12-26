@@ -162,7 +162,10 @@ const AI_ABS_V4_TARGET: f64 = 0.95;
 const AI_ABS_V4_TARGET_REAR: f64 = 0.85;
 const AI_ABS_V4_KP: f64 = 0.3;
 const AI_ABS_V4_KI: f64 = 10.0;
-const AI_ABS_V4_FLOOR: f64 = 0.2;
+/// The least pressure the valve leaves a wheel, as for the player's ABS (`AidControl::abs_floor`): low enough that the
+/// lightest wheel can be let back to its peak. At 0.2 the inside front of a braked turn, carrying about 1 kN, stayed
+/// locked; 0.15 still did
+const AI_ABS_V4_FLOOR: f64 = 0.12;
 /// Reference speed (m/s) for V4 AI-ABS plant-gain scheduling: wheel slip rate per unit brake scales as μ / v,
 /// so scaling the PI gain down with speed below this and inversely with pad μ keeps loop gain uniform.
 const AI_ABS_V4_REF_SPEED_MS: f64 = 20.0;

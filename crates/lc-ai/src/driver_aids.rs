@@ -454,6 +454,8 @@ pub struct AidControl {
     /// `{gain, from}`.
     pub tc_wet_slide: [f64; 2],
     pub abs_gain: f64,
+    /// The least pressure the valve leaves a wheel: low enough that the lightest wheel can be let back to its peak (the
+    /// AI's ABS has its own, for the same reason). Scaled down by grip in the wet
     pub abs_floor: f64,
     pub abs_apply_share: f64,
     pub abs_release_share: f64,
