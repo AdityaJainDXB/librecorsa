@@ -678,6 +678,7 @@
     "pitStopsHint": "Chaque voiture s’arrête pour des pneus neufs. L’usure des pneus et les dégâts peuvent quand même faire rentrer une voiture au stand",
     "pickToSetUp": "Choisissez un plateau pour préparer une course contre l’IA. Elle commence quand vous appuyez sur Lancer la course",
     "startWhenReady": "Préparez la course, puis appuyez sur Lancer la course. L’essai se termine alors",
+    "startQualifyingWhenReady": "Préparez la course, puis appuyez sur Lancer {minutes} min de qualifications. L’essai se termine alors",
     "readyToRace": "Course contre l’IA",
     "startRace": "Lancer la course"
   },

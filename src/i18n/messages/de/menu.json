@@ -678,6 +678,7 @@
     "pitStopsHint": "Jedes Auto stoppt für neue Reifen. Abgefahrene Reifen und Schäden können ein Auto trotzdem an die Box zwingen",
     "pickToSetUp": "Wähle ein Starterfeld, um ein KI-Rennen einzurichten. Es startet, wenn du Rennen starten drückst",
     "startWhenReady": "Richte das Rennen ein und drücke dann Rennen starten. Damit endet das Training",
+    "startQualifyingWhenReady": "Richte das Rennen ein und drücke dann {minutes} min Qualifying starten. Damit endet das Training",
     "readyToRace": "KI-Rennen",
     "startRace": "Rennen starten"
   },

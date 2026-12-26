@@ -62,7 +62,7 @@ import { SoftwareRenderNotice } from "./SoftwareRenderNotice";
 import { TrackOutline } from "./circuit-outline";
 import { ConditionsPanel } from "./ConditionsPanel";
 import { RaceSetupPanel } from "./RaceSetupPanel";
-import { DEFAULT_RACE_SETUP, raceStartSuffix } from "@/lib/sim/race-setup";
+import { DEFAULT_RACE_SETUP, qualifyingFirstMin, raceStartSuffix } from "@/lib/sim/race-setup";
 import { bestLapForCircuit } from "@/lib/sim/ghost-store";
 import { useBestLapSummaries } from "@/lib/sim/use-best-laps";
 import { TIME_OF_DAY_LABELS, WEATHER_LABELS } from "@/lib/sim/weather";
@@ -1044,6 +1044,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const t = useTranslations("menu.title");
   const tc = useTranslations("menu.career");
   const tp = useTranslations("menu.prompts");
+  const mtx = useTranslations("hud.multiplayerPanel");
   const tn = useTranslations("menu.upNext");
   const th = useTranslations("home.hub");
   const tg = useTranslations("game.circuitType");
@@ -1625,6 +1626,9 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const pickClass = cx(styles.pick, "cursor-pointer rounded-lc-row border border-transparent text-start hover:bg-white/6", CURSOR_TILE, MOTION);
   const setupClass = cx("cursor-pointer rounded-lc-row hover:bg-white/6", CURSOR_ROW, MOTION);
 
+  // The pad's Start prompt on the race setup says what its button says (RaceSetupPanel)
+  const titleQualifying = qualifyingFirstMin(raceSetup, { inRoom: false, underWay: false });
+  const raceStartWords = titleQualifying ? mtx("drivers.startQualifying", { minutes: titleQualifying }) : tp("startRace");
   const prompts: Prompt[] = [
     { action: "move", label: tp("move") },
     { action: "select", label: tp("select") },
@@ -1634,7 +1638,7 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
     // The online board turns its pages with the triggers (Z / C), the shoulders stay the panels
     ...(panel === "leaderboard" && props.leaderboardPanel?.remoteEnabled ? [{ action: "pages" as const, label: tp("page") }] : []),
     // A controller's Menu button has no key: shown with a pad only
-    ...(mode === "pad" && (raceOpen || !panel) ? [{ action: "start" as const, label: raceOpen ? tp("startRace") : tp("drive") }] : []),
+    ...(mode === "pad" && (raceOpen || !panel) ? [{ action: "start" as const, label: raceOpen ? raceStartWords : tp("drive") }] : []),
   ];
   const phonePrompts = prompts.filter((p) => p.action !== "move" && p.action !== "tabs");
   // What reloading the page for an update ends, if anything: a room, or a race joined

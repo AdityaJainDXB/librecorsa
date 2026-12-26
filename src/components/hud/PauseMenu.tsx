@@ -130,6 +130,8 @@ export interface PauseMenuProps extends MultiplayerPanelProps {
   onChangeAiSkill?: (skill: number) => void;
   /** AI race setup (laps, field, grid, damage, start) and its setter; applies from the next start */
   raceSetup?: RaceSetup;
+  /** The qualifying (min) Start race drives first; 0: the race starts at once */
+  qualifyingFirst?: number;
   /**
    * The setup the player's own AI race on track was started with, to mark rows changed since as waiting for a restart;
    * absent where the race runs on another setup (a career round, the weekly race)
@@ -957,6 +959,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
                       // An online race has no AI cars to add (the shell ignores the switch there too)
                       onToggleAiOpponents={mpRace ? undefined : props.onToggleAiOpponents}
                       onStartRace={startRaceAndResume}
+                      qualifyingFirst={props.qualifyingFirst}
                       // Opened from Race the AI: the race's rows are open and Start race is offered at once
                       setUp={raceOffered}
                       trackLengthM={getActiveTimedLengthM()}

@@ -678,6 +678,7 @@
     "pitStopsHint": "Todos los autos paran a cambiar neumáticos. El desgaste y los daños pueden hacer entrar a un auto igualmente",
     "pickToSetUp": "Elige una parrilla para preparar una carrera contra la IA. Empieza cuando pulses Iniciar carrera",
     "startWhenReady": "Prepara la carrera y luego pulsa Iniciar carrera. Ahí termina la práctica",
+    "startQualifyingWhenReady": "Prepara la carrera y luego pulsa Iniciar clasificación de {minutes} min. Ahí termina la práctica",
     "readyToRace": "Carrera contra la IA",
     "startRace": "Iniciar carrera"
   },

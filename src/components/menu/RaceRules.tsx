@@ -69,6 +69,8 @@ export interface RaceRulesProps {
   onToggleAiOpponents?: () => void;
   /** Pause only: Start race, where it does more than switch the AI opponents on (the pause menu closes after it) */
   onStartRace?: () => void;
+  /** Pause: the qualifying (min) Start race drives before the race; 0 or absent: the race starts at once */
+  qualifyingFirst?: number;
   /** Circuit length in metres, for the race distance under Laps */
   trackLengthM?: number;
   /** The player's car, the whole field's in a V4 race: its vehicle model and name, for whether Fuel use fits its tank. `own`: on physics of its own */
@@ -93,6 +95,16 @@ export function useRaceDistance(laps: number, trackLengthM: number | undefined):
 }
 
 /**
+ * The pinned Start bar's two parts, here and on the title's Race panel: the button goes to its own line, full width,
+ * where the words beside it would get less than their 7 rem (a long language on a phone), and its label wraps there
+ * rather than being cut
+ */
+export const PINNED_START = {
+  words: "flex min-w-0 grow-999 basis-28 flex-col gap-0.5",
+  button: "grow h-auto! min-h-13 py-1 phone:min-h-11 [&_.lc-title]:text-center [&_.lc-title]:leading-tight [&_.lc-title]:text-balance [&_.lc-title]:whitespace-normal",
+} as const;
+
+/**
  * The rules of an AI race, the same rows, labels, controls and ranges wherever they are shown: the title's Race panel
  * and the pause menu's session. In pause a row that restarts the race says so; the rest apply from the next start.
  */
@@ -105,6 +117,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   aiOpponents,
   onToggleAiOpponents,
   onStartRace,
+  qualifyingFirst = 0,
   trackLengthM,
   car,
   autoGearbox = false,
@@ -115,6 +128,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   const distance = useRaceDistance(setup.laps, trackLengthM);
   const tx = useTranslations("menu.raceRules");
   const stx = useTranslations("settings.rows");
+  const mtx = useTranslations("hud.multiplayerPanel");
   const pause = context === "pause";
   const aggressionHint: Record<RaceAggression, string> = {
     clean: tx("aggressionClean"),
@@ -149,7 +163,9 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
         ? tx("restartRaceHeavy")
         : tx("restartRace")
       : waiting
-        ? tx("startWhenReady")
+        ? qualifyingFirst
+          ? tx("startQualifyingWhenReady", { minutes: String(qualifyingFirst) })
+          : tx("startWhenReady")
         : tx("pickToSetUp")
     : heavy
       ? tx("heavyField")
@@ -408,14 +424,14 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
         <div className="pointer-events-none sticky bottom-0 z-10 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <div
             data-nav-pinned=""
-            className="pointer-events-auto flex items-center justify-between gap-x-4 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-3"
+            className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-3"
           >
-            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className={PINNED_START.words}>
               <span className="lc-row-label truncate">{tx("readyToRace")}</span>
               <span className="lc-hint truncate phone:hidden">{tx("opponents", { count: effectiveOpponents })}</span>
             </span>
-            <Button variant="primary" size="lg" onClick={startRace} data-sound="start">
-              {tx("startRace")}
+            <Button variant="primary" size="lg" className={PINNED_START.button} onClick={startRace} data-sound="start">
+              {qualifyingFirst ? mtx("drivers.startQualifying", { minutes: qualifyingFirst }) : tx("startRace")}
             </Button>
           </div>
         </div>

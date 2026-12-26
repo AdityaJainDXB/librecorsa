@@ -678,6 +678,7 @@
     "pitStopsHint": "Ogni auto si ferma per montare gomme nuove. Usura e danni possono comunque richiamare un’auto ai box",
     "pickToSetUp": "Scegli una griglia per preparare una gara contro l’IA. Parte quando premi Avvia gara",
     "startWhenReady": "Prepara la gara, poi premi Avvia gara. A quel punto le prove finiscono",
+    "startQualifyingWhenReady": "Prepara la gara, poi premi Avvia qualifica di {minutes} min. A quel punto le prove finiscono",
     "readyToRace": "Gara contro l’IA",
     "startRace": "Avvia gara"
   },

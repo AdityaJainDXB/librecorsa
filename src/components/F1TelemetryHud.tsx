@@ -91,7 +91,7 @@ import { ReplayLayer, type ReplayLayerProps } from "./hud/ReplayLayer";
 import type { ReplayCarView } from "@/lib/sim/replay-view";
 import { TouchControls, type TouchCarState, type TouchControlsProps } from "./hud/TouchControls";
 import { TouchMfdSheet, useTouchMfd } from "./hud/TouchMfd";
-import { noticesBesideSheet } from "@/lib/input/touch-mfd";
+import { touchMfdOffered } from "@/lib/input/touch-mfd";
 import { getTrackInfo } from "@/lib/track-registry";
 import { useInputMode } from "./menu/input-mode";
 import { ACTIVE_TRACK_ID } from "@/lib/track-data";
@@ -252,6 +252,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
   onChangeAiSkill?: (skill: number) => void;
   /** AI race setup and its setter (pause menu) */
   raceSetup?: import("@/lib/sim/race-setup").RaceSetup;
+  /** The qualifying (min) the pause menu's Start race drives first; 0: the race starts at once */
+  qualifyingFirst?: number;
   /** The setup the player's own AI race on track started with (the pause menu's Apply & restart race) */
   appliedRaceSetup?: import("@/lib/sim/race-setup").RaceSetup | null;
   /** The start Restart race gives when the race on track has its own (the weekly race's); absent: the race setup's */
@@ -805,12 +807,12 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const menuShown = coarsePointer && !touch && !editMode;
   const phoneLayout = usePhoneHudLayout(hudRootRef, phone, scale, touch, menuShown);
   // A touch player has no MFD: the Phone HUD's tyre panel opens a small pit and car sheet, while driving
-  const sheetOffered = phone && touch && hudMode === "live" && !hudHidden && !props.watch &&
-    Boolean((telemetry.pit && props.onChangePitStrategy) || (telemetry.liveTuner && props.onChangeLiveTuner));
-  const touchMfd = useTouchMfd(hudRootRef, sheetOffered);
-  const noticePlace = phoneLayout && touchMfd.box
-    ? noticesBesideSheet({ x: touchMfd.frameW / 2, width: phoneLayout.noticeWidth, top: phoneLayout.noticeTop }, touchMfd.box)
-    : null;
+  const sheetOffered = touchMfdOffered({
+    phone, touch, live: hudMode === "live", hidden: hudHidden, watching: Boolean(props.watch), lights: lightsPhase,
+    choices: Boolean((telemetry.pit && props.onChangePitStrategy) || (telemetry.liveTuner && props.onChangeLiveTuner)),
+  });
+  const touchMfd = useTouchMfd(hudRootRef, sheetOffered, phoneLayout ? { width: phoneLayout.noticeWidth, top: phoneLayout.noticeTop, height: phoneLayout.noticeHeight } : null);
+  const noticePlace = touchMfd.notices;
   // A style's own top-centre group (under the virtual mirror when that is up): the notices start below it
   const topClearance = phone
     ? 0
@@ -1115,7 +1117,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
           ? live((t) => {
               const p = t.pit;
               return p && p.phase !== "track" ? null : [p?.phase, p?.limiterOn, p?.limiterOn && p.overLimit, p?.limitKmh, p?.stopsMade, p?.stopsRequired];
-            }, (t) => (t.pit ? <PitStopOverlay telemetry={t} limiterKey={props.keyNames?.pitLimiter} /> : null))
+            }, (t) => (t.pit ? <PitStopOverlay telemetry={t} compact={phone} limiterKey={touch ? undefined : props.keyNames?.pitLimiter} /> : null))
           : null}
         {/* The player's tyre call when the road asks for another tyre (playtest 4 Dec 2026, #5) */}
         {!lightsPhase
