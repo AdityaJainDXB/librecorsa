@@ -10506,6 +10506,7 @@ export class DriveSession {
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
         kinds: padTuning.vibration,
+        aidsInGrips: padTuning.aidsInGrips,
         skipPad: ownedByDualSense,
       });
       // The phone itself, while the player drives with its touch controls (not on the autopilot or the cool-down lap)
@@ -10522,6 +10523,7 @@ export class DriveSession {
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
         kinds: padTuning.vibration,
+        aidsInGrips: padTuning.aidsInGrips,
         triggerPedals,
         driverColor: settingsNow.profile.color,
         vehicle: vehicleNow,

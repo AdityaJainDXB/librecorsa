@@ -312,6 +312,10 @@
       "ground": "Cordoli, erba e buche",
       "hits": "Urti e atterraggi"
     },
+    "aidsInGrips": {
+      "label": "ABS e TC nelle impugnature",
+      "hint": "Per i controller con trigger che non vibrano"
+    },
     "steeringRate": {
       "label": "Velocità di sterzata"
     },

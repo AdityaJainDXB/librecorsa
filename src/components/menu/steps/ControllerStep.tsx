@@ -40,6 +40,7 @@ import { Badge } from "@/components/ui/Badge";
 import { useSettingsEnv } from "@/components/settings/env";
 import { choice, SettingsCard, type RowDef } from "@/components/settings/fields";
 import {
+  aidsInGrips,
   controllerFineTuning,
   freeLookRows,
   gamepadEvents,
@@ -163,7 +164,7 @@ export function SteeringFeelCard({ first }: { first?: boolean }) {
 /** What the vibration is for, a switch for each kind (not in first-run setup) */
 export function VibrationKindsCard() {
   const tx = useTranslations("setup.vibrationKinds");
-  return <SettingsCard title={tx("title")} rows={vibrationKinds} />;
+  return <SettingsCard title={tx("title")} rows={[...vibrationKinds, aidsInGrips]} />;
 }
 
 type CaptureTarget = { kind: "action"; action: PadAction } | { kind: "pedal"; pedal: PadPedal } | null;

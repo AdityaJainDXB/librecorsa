@@ -312,6 +312,10 @@
       "ground": "路緣石、草地與顛簸",
       "hits": "碰撞與落地"
     },
+    "aidsInGrips": {
+      "label": "握把傳達 ABS 與 TC",
+      "hint": "適用於扳機不會震動的控制器"
+    },
     "steeringRate": {
       "label": "轉向速度"
     },

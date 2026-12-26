@@ -85,6 +85,14 @@ const RENEW_BEFORE_END_S = 0.03;
 const KERB_PULSE_HZ = 12;
 /** A pad's motors follow pulses up to about this rate (Hz): faster kerb hits pulse at it */
 const KERB_PULSE_MAX_HZ = 15;
+/**
+ * ABS and traction control in the grips, for a pad whose triggers can't have them (`aidsInGrips`): pulses the motors can
+ * follow, and how strong (0..1)
+ */
+const GRIP_ABS_HZ = 12;
+const GRIP_TC_HZ = 15;
+const GRIP_ABS_LEVEL = 0.6;
+const GRIP_TC_LEVEL = 0.45;
 /** The kerb pulse's rate: `hitHz`, the rate the tyres are being hit (`kerbHitHz`), up to KERB_PULSE_MAX_HZ, or KERB_PULSE_HZ without it */
 const kerbPulseHz = (hitHz: number) => (hitHz > 0 ? Math.min(KERB_PULSE_MAX_HZ, hitHz) : KERB_PULSE_HZ);
 /**
@@ -307,7 +315,8 @@ function pulseState(
   timeS: number,
   triggers: boolean,
   kerbPhase: number,
-  options?: TriggerCueOptions
+  options?: TriggerCueOptions,
+  grips = false
 ): { key: number; halfS: number } {
   const kinds = options?.kinds ?? ALL_VIBRATION_KINDS;
   let key = 0;
@@ -323,8 +332,22 @@ function pulseState(
     const brakeHz = kinds.brakes ? brakePulseHz(t, options?.brakePeaks) : 0;
     if (brakeHz > 0) add(brakeHz === LOCK_PULSE_HZ ? 3 : 1, brakeHz);
     if (kinds.traction && t.throttle > 0.1 && t.f12026?.tcActive === true) add(2, TC_PULSE_HZ);
+  } else if (grips) {
+    if (absWorks(t, kinds)) add(1, GRIP_ABS_HZ);
+    if (tcCuts(t, kinds)) add(2, GRIP_TC_HZ);
   }
   return { key, halfS };
+}
+
+const absWorks = (t: CarTelemetry, kinds: VibrationKinds) => kinds.brakes && t.brake > 0.05 && t.f12026?.absActive === true;
+const tcCuts = (t: CarTelemetry, kinds: VibrationKinds) => kinds.traction && t.throttle > 0.1 && t.f12026?.tcActive === true;
+
+/** ABS and traction control as pulses in the grips (0..1 at `timeS`): what the triggers' motors say on a pad that has them */
+export function aidPulses(t: CarTelemetry, timeS: number, kinds: VibrationKinds = ALL_VIBRATION_KINDS): { abs: number; tc: number } {
+  return {
+    abs: absWorks(t, kinds) && (timeS * GRIP_ABS_HZ) % 1 < 0.5 ? GRIP_ABS_LEVEL : 0,
+    tc: tcCuts(t, kinds) && (timeS * GRIP_TC_HZ) % 1 < 0.5 ? GRIP_TC_LEVEL : 0,
+  };
 }
 
 /** Slip ratio at which the lock-up pulse starts on the game's own physics, whatever the tyre */
@@ -703,6 +726,7 @@ export class GamepadHaptics {
   /**
    * Call once per frame after the physics step; `enabled` is false while paused or when the toggle is off.
    * `options.triggerRumble` also drives the Xbox impulse triggers on pads that support them (off without it).
+   * `options.aidsInGrips` pulses ABS and traction control in the weak motor of a pad whose triggers can't have them.
    * `options.kinds` leaves out the kinds of cue the player doesn't want.
    * `options.warnWithoutTriggers` (V4) gives the brake's warning to the weak motor of a pad whose triggers can't have it.
    * `options.skipPad` leaves out pads another driver writes to (a DualSense over WebHID).
@@ -711,7 +735,12 @@ export class GamepadHaptics {
     t: CarTelemetry,
     dtSeconds: number,
     enabled: boolean,
-    options?: TriggerCueOptions & { triggerRumble?: boolean; warnWithoutTriggers?: boolean; skipPad?: (padId: string) => boolean }
+    options?: TriggerCueOptions & {
+      triggerRumble?: boolean;
+      warnWithoutTriggers?: boolean;
+      aidsInGrips?: boolean;
+      skipPad?: (padId: string) => boolean;
+    }
   ): void {
     this.timeS += dtSeconds;
     if (!enabled) {
@@ -728,6 +757,7 @@ export class GamepadHaptics {
     // V4: how strong the brake's warning is, where a pad has it: on the trigger (not under its pulse), or on the weak motor
     const brake = v4 ? triggerCues(t, options) : undefined;
     const weakWarns = options?.warnWithoutTriggers === true && brakeWarns(t, options);
+    const aids = options?.aidsInGrips === true ? aidPulses(t, this.timeS, kinds) : null;
     const pads = connectedPads(options?.skipPad);
     for (const { key, actuator } of pads) {
       const out = this.outputs.get(key) ?? {
@@ -744,7 +774,7 @@ export class GamepadHaptics {
       this.outputs.set(key, out);
 
       const useTriggers = wantTriggers && supportsTriggerRumble(actuator);
-      const pulse = pulseState(t, this.timeS, useTriggers, this.mix.kerbPhase, options);
+      const pulse = pulseState(t, this.timeS, useTriggers, this.mix.kerbPhase, options, aids !== null);
       // A pulse edge or a hit goes out when it happens: the gate below would otherwise alias 12-25 Hz pulses and
       // hold a hit back by up to a send interval
       const impact = kinds.hits ? this.mix.impactEnvelope : 0;
@@ -755,7 +785,8 @@ export class GamepadHaptics {
       const sinceS = this.timeS - out.lastSentS;
       if (sinceS < SEND_INTERVAL_S && !edge) continue;
 
-      const weak = onWeak ? this.weakWithWarning(warning) : weakAsIs;
+      let weak = onWeak ? this.weakWithWarning(warning) : weakAsIs;
+      if (aids && !useTriggers) weak = layerRumble(layerRumble(weak, aids.abs), aids.tc);
       const left = useTriggers ? trig.left : 0;
       const right = useTriggers ? trig.right : 0;
       const changed =

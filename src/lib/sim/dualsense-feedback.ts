@@ -4,6 +4,7 @@ import { slopeZones, TRIGGER_OFF, type DualSenseOutput, type LedBrightness, type
 import { SILENT_HAPTICS, type HapticParams } from "@/lib/input/dualsense-audio-haptics";
 import { ALL_VIBRATION_KINDS, type VibrationKinds } from "@/lib/input/vibration-kinds";
 import {
+  aidPulses,
   createRumbleCues,
   createRumbleMixState,
   hapticMagnitudes,
@@ -88,6 +89,8 @@ export interface DualSenseFrameInput {
   brakeWarnFrom?: number;
   /** The kinds of cue the player wants (without them: all) */
   kinds?: VibrationKinds;
+  /** ABS and traction control pulse in the grips while the triggers have no effects */
+  aidsInGrips?: boolean;
   /** False when the pedals are on the right stick: L2 / R2 shift gears then, so they get no resistance or buzz */
   triggerPedals?: boolean;
   /** The driver colour (#RRGGBB) */
@@ -336,12 +339,15 @@ export class DualSenseFeedback {
       }
     }
 
+    const triggers = settings.adaptiveTriggers && input.triggerPedals !== false;
+    const aids = input.aidsInGrips && !triggers ? aidPulses(t, this.timeS, kinds) : { abs: 0, tc: 0 };
     const rumbleGain = input.rumbleOn ? settings.rumbleStrength : 0;
     // The weak motor's kerb pulse, in step with it (hapticMagnitudes moved its phase on this frame)
     const kerbHit = this.cues.kerb > 0 && this.mix.kerbPhase < 0.5 ? this.cues.kerb : 0;
     const kerbEdgePeak = Math.max(kerbEdgeL, kerbEdgeR);
     const low = layerRumble(strong, Math.max(KERB_LOW_MOTOR * kerbHit, 0.7 * kerbEdgePeak));
-    const rumble = input.hdHaptics ? null : { low: clamp01(low * rumbleGain), high: clamp01(weak * rumbleGain) };
+    const high = layerRumble(layerRumble(weak, aids.abs), aids.tc);
+    const rumble = input.hdHaptics ? null : { low: clamp01(low * rumbleGain), high: clamp01(high * rumbleGain) };
 
     const gear = t.gear;
     const shift = Number.isFinite(this.lastGear) && gear !== this.lastGear && t.speedKmh > 2;
@@ -357,7 +363,6 @@ export class DualSenseFeedback {
     const revLimiter = settings.gearEffects && this.timeS < this.revBuzzUntilS && t.throttle > 0.15;
     const speedLimiter = settings.gearEffects && Boolean(t.pit?.limiterOn) && t.throttle > 0.4 && t.speedKmh > 15;
 
-    const triggers = settings.adaptiveTriggers && input.triggerPedals !== false;
     const s = clamp01(settings.triggerStrength);
     let leftTrigger: TriggerEffect = triggers
       ? this.hold("left", brakeTriggerEffect(t, s, tc, { thresholdWall: settings.brakeThresholdWall }))
@@ -412,10 +417,10 @@ export class DualSenseFeedback {
         bumpR: kinds.ground ? sideSuspensionBump(t, 1, 3) : 0,
         roughL: clamp01(((rough[0] + rough[2]) / 2) * 1.5 + c.texture * 0.6),
         roughR: clamp01(((rough[1] + rough[3]) / 2) * 1.5 + c.texture * 0.6),
-        lockL: lockAt(0),
-        lockR: lockAt(1),
-        spinL: spinAt(2),
-        spinR: spinAt(3),
+        lockL: Math.max(lockAt(0), aids.abs),
+        lockR: Math.max(lockAt(1), aids.abs),
+        spinL: Math.max(spinAt(2), aids.tc),
+        spinR: Math.max(spinAt(3), aids.tc),
         scrub: c.scrub,
         slide: c.rearSlide,
         impact: c.impact,

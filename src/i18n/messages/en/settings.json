@@ -312,6 +312,10 @@
       "ground": "Kerbs, grass and bumps",
       "hits": "Hits and landings"
     },
+    "aidsInGrips": {
+      "label": "ABS and TC in the grips",
+      "hint": "For controllers whose triggers don't vibrate"
+    },
     "steeringRate": {
       "label": "Steering speed"
     },

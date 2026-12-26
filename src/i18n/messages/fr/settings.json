@@ -312,6 +312,10 @@
       "ground": "Vibreurs, herbe et bosses",
       "hits": "Chocs et réceptions"
     },
+    "aidsInGrips": {
+      "label": "ABS et TC dans les poignées",
+      "hint": "Pour les manettes dont les gâchettes ne vibrent pas"
+    },
     "steeringRate": {
       "label": "Vitesse de braquage"
     },

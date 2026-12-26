@@ -20,6 +20,8 @@ export interface DualSenseDriveOptions {
   brakeWarnFrom?: number;
   /** The kinds of cue the player wants (without them: all) */
   kinds?: VibrationKinds;
+  /** ABS and traction control pulse in the grips while the triggers have no effects */
+  aidsInGrips?: boolean;
   /** False with stick pedals: the triggers shift gears and stay free */
   triggerPedals?: boolean;
   driverColor: string;

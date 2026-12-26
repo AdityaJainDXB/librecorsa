@@ -312,6 +312,10 @@
       "ground": "Zebras, grama e ondulações",
       "hits": "Batidas e aterrissagens"
     },
+    "aidsInGrips": {
+      "label": "ABS e TC nas empunhaduras",
+      "hint": "Para controles cujos gatilhos não vibram"
+    },
     "steeringRate": {
       "label": "Velocidade da direção"
     },

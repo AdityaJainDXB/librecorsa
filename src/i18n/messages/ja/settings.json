@@ -312,6 +312,10 @@
       "ground": "縁石・芝生・凹凸",
       "hits": "衝突と着地"
     },
+    "aidsInGrips": {
+      "label": "グリップでABSとTCを伝える",
+      "hint": "トリガーが振動しないコントローラー向け"
+    },
     "steeringRate": {
       "label": "ステアリング速度"
     },

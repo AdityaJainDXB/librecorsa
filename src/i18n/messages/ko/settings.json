@@ -312,6 +312,10 @@
       "ground": "연석, 잔디 및 요철",
       "hits": "충돌 및 착지"
     },
+    "aidsInGrips": {
+      "label": "그립으로 ABS 및 TC 전달",
+      "hint": "트리거가 진동하지 않는 컨트롤러용"
+    },
     "steeringRate": {
       "label": "조향 속도"
     },

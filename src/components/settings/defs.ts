@@ -677,6 +677,16 @@ export const vibrationKinds: RowDef[] = VIBRATION_KINDS.map((kind) =>
   }),
 );
 
+/** ABS and TC are the triggers' to say: on a controller without motors there, they are felt only with this on */
+export const aidsInGrips = toggle({
+  id: "aidsInGrips",
+  get label() { return rt("aidsInGrips.label"); },
+  hint: () => rt("aidsInGrips.hint"),
+  advanced: true,
+  off: (env) => (env.rumble ? null : t("settings.off.vibration")),
+  ...pad("aidsInGrips"),
+});
+
 /** Steering speed and the inner dead zone start from the chosen steering feel */
 const feel = (env: SettingsEnv) => PAD_SENSITIVITY[env.settings.padSensitivity];
 

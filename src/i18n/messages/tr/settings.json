@@ -312,6 +312,10 @@
       "ground": "Kerb, çim ve tümsekler",
       "hits": "Çarpma ve yere iniş"
     },
+    "aidsInGrips": {
+      "label": "Tutamaklarda ABS ve TC",
+      "hint": "Tetikleri titreşmeyen kontrolcüler için"
+    },
     "steeringRate": {
       "label": "Direksiyon hızı"
     },

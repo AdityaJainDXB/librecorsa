@@ -312,6 +312,10 @@
       "ground": "Kerbs, Gras und Bodenwellen",
       "hits": "Stöße und Landungen"
     },
+    "aidsInGrips": {
+      "label": "ABS und TC in den Griffen",
+      "hint": "Für Controller, deren Trigger nicht vibrieren"
+    },
     "steeringRate": {
       "label": "Lenkgeschwindigkeit"
     },

@@ -312,6 +312,10 @@
       "ground": "Gờ lề, cỏ và chỗ xóc",
       "hits": "Va chạm và tiếp đất"
     },
+    "aidsInGrips": {
+      "label": "ABS và TC trên tay nắm",
+      "hint": "Dành cho tay cầm có cò bấm không rung"
+    },
     "steeringRate": {
       "label": "Tốc độ đánh lái"
     },

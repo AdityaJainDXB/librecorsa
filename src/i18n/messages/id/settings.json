@@ -312,6 +312,10 @@
       "ground": "Kerb, rumput, dan gundukan",
       "hits": "Benturan dan pendaratan"
     },
+    "aidsInGrips": {
+      "label": "ABS dan TC di genggaman",
+      "hint": "Untuk kontroler yang pemicunya tidak bergetar"
+    },
     "steeringRate": {
       "label": "Kecepatan kemudi"
     },

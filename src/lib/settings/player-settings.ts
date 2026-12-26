@@ -272,6 +272,8 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
   brakeCurve: PadBrakeCurve;
   /** What the vibration tells of, in the grips and the triggers (input/vibration-kinds.ts); on and off as a whole: `bugesera.rumble` */
   vibration: VibrationKinds;
+  /** ABS and traction control pulse in the grips of a pad whose triggers can't vibrate (which then says nothing of them) */
+  aidsInGrips: boolean;
   /** Impulse-trigger rumble (Xbox): ABS in LT, wheelspin in RT */
   triggerRumble: boolean;
   /** Buzz LT / RT as the tyres near their peak slip with ABS / traction control on too (off: only with them off) */
@@ -721,6 +723,7 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   pedalSources: DEFAULT_PAD_PEDAL_SOURCES,
   stickPedalDeadzone: 0.1,
   vibration: ALL_VIBRATION_KINDS,
+  aidsInGrips: false,
   triggerRumble: true,
   triggerSlipAlwaysOn: false,
   freeLook: true,
@@ -1306,6 +1309,7 @@ function parsePadTuning(v: unknown): PadTuning {
     pedalSources: parsePedalSources(v.pedalSources, steerStick, { phoneTilt }),
     stickPedalDeadzone: num(v.stickPedalDeadzone, 0, 0.3, d.stickPedalDeadzone),
     vibration: parseVibrationKinds(v.vibration, d.vibration),
+    aidsInGrips: bool(v.aidsInGrips, d.aidsInGrips),
     triggerRumble: bool(v.triggerRumble, d.triggerRumble),
     triggerSlipAlwaysOn: bool(v.triggerSlipAlwaysOn, d.triggerSlipAlwaysOn),
     freeLook: bool(v.freeLook, d.freeLook),

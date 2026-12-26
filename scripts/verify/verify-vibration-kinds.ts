@@ -128,6 +128,39 @@ check('the separate cues (for a DualSense) go with their kind too', () => {
   }
 });
 
+/** What pads get of a second of a moment, by whether each has trigger motors */
+function padCalls(t: CarTelemetry, options: Parameters<GamepadHaptics['update']>[3]) {
+  const calls: { weak: number; left: number; right: number }[][] = [[], []];
+  const pads = [['dual-rumble', 'trigger-rumble'], ['dual-rumble']].map((effects, i) => ({
+    id: `pad ${i}`,
+    vibrationActuator: {
+      effects,
+      playEffect: (_: string, p: Record<string, number>) => void calls[i]!.push({ weak: p.weakMagnitude!, left: p.leftTrigger ?? 0, right: p.rightTrigger ?? 0 }),
+    },
+  }));
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => pads } });
+  const h = new GamepadHaptics();
+  for (let i = 0; i < 120; i++) h.update(t, 1 / 120, true, { triggerRumble: true, ...options });
+  return calls;
+}
+/** On and off again: how many times the weak motor goes from under 0.1 to over 0.3 */
+const pulses = (calls: { weak: number }[]) => calls.filter((c, i) => c.weak > 0.3 && (calls[i - 1]?.weak ?? 0) < 0.1).length;
+check('ABS and TC in the grips: off unless asked for, then pulses where the triggers have no motors, of the kinds that are on', () => {
+  const abs = MOMENTS.brakes[1]!;
+  const tc = MOMENTS.traction[1]!;
+  for (const t of [abs, tc]) {
+    const [triggers, plain] = padCalls(t, {});
+    assert.ok(triggers!.some((c) => c.left > 0.3 || c.right > 0.2), 'the triggers have it');
+    assert.equal(pulses(plain!), 0, 'nothing in the grips, as before');
+    const [triggersOn, plainOn] = padCalls(t, { aidsInGrips: true });
+    assert.deepEqual(triggersOn, triggers, 'a pad with trigger motors is as it was');
+    const n = pulses(plainOn!);
+    assert.ok(n >= 11 && n <= 16, `${n} pulses in a second`);
+    assert.equal(pulses(padCalls(t, { aidsInGrips: true, kinds: without(t === abs ? 'brakes' : 'traction') })[1]!), 0);
+    assert.equal(pulses(padCalls(t, { aidsInGrips: true, triggerRumble: false })[0]!), n, 'the trigger rumble turned off');
+  }
+});
+
 console.log('The DualSense');
 /** Half a second of a moment after half a second's cruise; every frame of it */
 function dualSense(t: CarTelemetry, kinds: VibrationKinds | undefined, hdHaptics: boolean, settings: Partial<typeof DEFAULT_DUALSENSE_SETTINGS> = {}): DualSenseFrame[] {
@@ -163,6 +196,24 @@ check('the triggers keep their resistance with every kind off', () => {
   assert.equal(braking.output.leftTrigger?.mode, 'zones');
   assert.equal(braking.output.rightTrigger?.mode, 'zones');
 });
+check('ABS and TC pulse in its grips only when asked, and only while its triggers have no effects', () => {
+  const run = (t: CarTelemetry, hd: boolean, adaptiveTriggers: boolean, aidsInGrips: boolean) => {
+    const f = new DualSenseFeedback();
+    return Array.from({ length: 60 }, () => {
+      const { output, haptics: h } = f.frame({
+        telemetry: t, dtS: 1 / 60, driving: true, rumbleOn: true, settings: { ...DEFAULT_DUALSENSE_SETTINGS, adaptiveTriggers },
+        triggerSlipAlwaysOn: false, driverColor: '#ff0000', hdHaptics: hd, aidsInGrips,
+      });
+      return hd ? Math.max(h.lockL, h.spinL) : output.rumble!.high;
+    });
+  };
+  for (const t of [MOMENTS.brakes[1]!, MOMENTS.traction[1]!]) {
+    for (const hd of [false, true]) {
+      assert.ok(Math.max(...run(t, hd, false, true)) > 0.4 && Math.min(...run(t, hd, false, true)) < 0.1);
+      assert.ok(Math.max(...run(t, hd, true, true), ...run(t, hd, false, false)) < 0.1);
+    }
+  }
+});
 check('gear changes and the limiters have their own switch', () => {
   const buzz = (t: CarTelemetry, gearEffects: boolean, hd = false) =>
     dualSense(t, undefined, hd, { gearEffects }).some((f) => f.shift || f.output.rightTrigger?.mode === 'vibration');
@@ -179,7 +230,7 @@ check('a save from before has every kind on for a controller, and ABS and lock-u
   for (const s of [DEFAULT_PLAYER_SETTINGS, saved({}), saved({ padTuning: { triggerRumble: false }, touch: { mode: 'on' }, dualSense: { revLeds: false } })]) {
     assert.deepEqual(s.padTuning.vibration, { brakes: true, traction: true, slides: true, ground: true, hits: true });
     assert.deepEqual([s.touch.vibrate, s.touch.vibration], [true, { brakes: true, traction: false, slides: false, ground: false, hits: false }]);
-    assert.equal(s.dualSense.gearEffects, true);
+    assert.deepEqual([s.dualSense.gearEffects, s.padTuning.aidsInGrips], [true, false]);
   }
 });
 check('a choice is kept through a save and a reload; a broken one falls back kind by kind', () => {

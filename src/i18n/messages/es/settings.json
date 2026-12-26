@@ -312,6 +312,10 @@
       "ground": "Pianos, hierba y baches",
       "hits": "Golpes y caídas"
     },
+    "aidsInGrips": {
+      "label": "ABS y TC en las empuñaduras",
+      "hint": "Para gamepads cuyos gatillos no vibran"
+    },
     "steeringRate": {
       "label": "Velocidad de dirección"
     },
