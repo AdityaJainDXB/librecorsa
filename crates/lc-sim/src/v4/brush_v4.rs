@@ -245,7 +245,7 @@ pub fn brush_v4_curve(p: &BrushV4Params, curve: Option<&BrushTyre>, inp: &BrushV
     } else {
         v_slide
     };
-    let mu_scale = p.slide.share(v_slide, theta) / (1.0 + curve.map_or(0.0, |t| t.speed_sensitivity) * v_peak);
+    let mu_scale = p.slide.toward(slide_dir.1 * slide_dir.1).share(v_slide, theta) / (1.0 + curve.map_or(0.0, |t| t.speed_sensitivity) * v_peak);
     out.sliding_grip = mu_scale;
     let a = p.half_length_m;
     let mut mz = 0.0;
@@ -365,7 +365,7 @@ mod tests {
             } else {
                 // Past it the sliding law, on the compound's loss with speed at the peak
                 let at_peak = speed * s * js::min(1.0, 0.12 / (s / det64::sqrt(1.0 + s * s)));
-                let slid = -1.8 * 4000.0 * SLICK.share(speed * s, s / 0.12) / (1.0 + t.speed_sensitivity * at_peak);
+                let slid = -1.8 * 4000.0 * SLICK.toward(1.0).share(speed * s, s / 0.12) / (1.0 + t.speed_sensitivity * at_peak);
                 assert!((o.fy - slid).abs() < 1e-9 * slid.abs(), "lateral {s}: {} vs {slid}", o.fy);
             }
             // Longitudinal
@@ -424,7 +424,7 @@ mod tests {
     }
 
     #[test]
-    fn a_locked_a_spinning_and_a_sideways_tyre_rub_alike() {
+    fn a_locked_and_a_spinning_tyre_rub_along_and_a_sideways_one_across() {
         let p = BrushV4Params { long_stiffness_mult: 1.0, ..params() };
         for v in [5.0, 20.0, 45.0] {
             let share = |kappa: f64, tan_alpha: f64| {
@@ -435,8 +435,36 @@ mod tests {
             };
             // Locked, at right angles to its travel, and driven round at six times its road speed (8 times its peak's slip)
             let (locked, across, spinning) = (share(-1.0, 0.0), share(0.0, 1e3), share(5.0, 0.0));
-            assert!((locked - across).abs() < 1e-3 && locked < 1.0, "{v} m/s: {locked} and {across}");
+            // A slick keeps more across its wheel than along it: at speed, the two levels
+            assert!(across > locked && locked < 1.0, "{v} m/s: {locked} and {across}");
+            assert!((locked - SLICK.share(v, 1e4)).abs() < 1e-3 && (across - SLICK.toward(1.0).share(v, 1e4)).abs() < 1e-3, "{v} m/s: {locked} and {across}");
             assert!((spinning - SLICK.share(v, 5.0 / 6.0 / 0.12)).abs() < 1e-9 && spinning >= locked && spinning - locked < 0.05, "{v} m/s: {spinning}");
+        }
+    }
+
+    #[test]
+    fn the_two_levels_meet_without_a_step_or_a_kink_in_any_direction() {
+        let p = BrushV4Params { long_stiffness_mult: 1.0, ..params() };
+        for (v, amount) in [(3.0, 0.3), (20.0, 0.5), (45.0, 0.9)] {
+            // The friction the patch pushes back with, a theoretical slip of `amount` turned through a whole circle
+            let n = 3600;
+            let at: Vec<f64> = (0..n)
+                .map(|k| {
+                    let (s, c) = det64::sin_cos(core::f64::consts::TAU * f64::from(k) / f64::from(n));
+                    let (sx, sy) = (amount * c, amount * s);
+                    let i = BrushV4Input { kappa: sx / (1.0 - sx), tan_alpha: sy / (1.0 - sx), vsx: v * c, vsy: v * s, ..input(0.0) };
+                    let mut o = BrushV4Output::default();
+                    brush_v4(&p, &i, &mut o);
+                    js::hypot(o.fx / (i.mu_x * i.fz), o.fy / (i.mu_y * i.fz))
+                })
+                .collect();
+            let n = at.len();
+            for k in 0..n {
+                let (a, b, c) = (at[(k + n - 1) % n], at[k], at[(k + 1) % n]);
+                assert!((c - b).abs() < 5e-4 && (c - 2.0 * b + a).abs() < 5e-6, "{v} m/s, {amount}: {a} {b} {c} at {k}");
+            }
+            let (lo, hi) = at.iter().fold((f64::MAX, f64::MIN), |(lo, hi), &x| (lo.min(x), hi.max(x)));
+            assert!(hi - lo > 0.01, "{v} m/s: the two levels show, {lo} to {hi}");
         }
     }
 

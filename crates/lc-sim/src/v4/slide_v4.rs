@@ -15,12 +15,19 @@
 //! rubs on one spot and gets hotter still ([`crate::v4::thermal_v4::held_patch_heat`]); grip does not read that heat:
 //! the locked figures below were measured with it in them, and the slick's level is stated with it.
 //!
-//! `L`, the share left at speed, and `v_fade` are a matter of the rubber and the road ([`Slide`]):
+//! `L`, the share left at speed, and `v_fade` are a matter of the rubber and the road ([`Slide`]). A slick has two levels,
+//! one along its wheel and one across it, and a slip between the two keeps the level between, by the square of the share
+//! of the slip that is across (so it has no step and no kink in the slip's direction):
 //!
-//! - a racing slick's, [`SLICK`]: E. Fina, "The friction of racing tyres", PhD thesis, University of Surrey, 2016,
+//! - a racing slick's, [`SLICK`], along: E. Fina, "The friction of racing tyres", PhD thesis, University of Surrey, 2016,
 //!   fig. 5.4.3 b: a racing compound on a circuit's surface, both measured, in a model of the patch. The force is down to
 //!   0.75 of its peak at 8 m/s of sliding and still falling. P. Haney's race tyre text has 30 % gone "within a few
 //!   degrees". A tread block of a racing compound at 27 m/s keeps 0.74 (arXiv 2602.22078, theory).
+//! - and across, 0.80: no slick's was found, so this is a semi-slick's, an analogue: a Toyo Proxes R888R 195/50 R16 in
+//!   F. Farroni, A. Sammartino, S. Sorrentino, H. Olsson and M. Furlan, "Tire Performance Evaluation: Comparing Indoor Test
+//!   Bench and Outdoor Model-Based Vehicle Testing Methodologies", MegaRide and Calspan, 2024, figs. 11 and 12: sideways
+//!   on a belt 0.95, 0.87, 0.82 and 0.78 of its peak at 10°, 15°, 20° and 25°, about 0.93 at 20° on tarmac, and 0.75
+//!   along at 30 % slip.
 //! - a road tyre's, [`ROAD`]: it falls later than a slick and on to much the same share. The same thesis's road compound
 //!   keeps 0.93 at 8 m/s. Locked, a car tyre of 2010 on two dry asphalts keeps 0.74 to 0.82 at 32 km/h, 0.60 at 64 (so do
 //!   two others) and 0.58 to 0.65 at 100 (TRL PPR 496). That is one trailer on one test track, and whole cars lose less:
@@ -33,7 +40,8 @@
 //!   0.63 with the wheel locked. The tyre of 2010 on two wet asphalts, locked: 0.64 to 0.67 at 32 km/h, 0.49 to 0.52 at
 //!   100; the law's 0.73 and 0.61 keep the same distance from it as on a dry road. No rain tyre's figures were found.
 //!
-//! No measured force of a racing slick past 15° of slip was found either: the slick's level is good to about ± 0.08.
+//! No measured force of a racing slick past 15° of slip was found either: each of the slick's levels is good to about
+//! ± 0.08.
 
 use lc_math::det64;
 
@@ -43,20 +51,22 @@ use crate::v4::belt::TyreConstruction;
 /// A tyre's grip once it slides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slide {
-    /// The share of its peak grip it keeps sliding at speed.
+    /// The share of its peak grip it keeps sliding at speed along its wheel: locked or spinning.
     pub level: f64,
+    /// And across it: sideways.
+    pub level_across: f64,
     /// The sliding speed over which it falls to that (m/s).
     pub fade_ms: f64,
 }
 
 /// A racing slick (and a rain tyre on a dry road).
-pub const SLICK: Slide = Slide { level: 0.70, fade_ms: 3.0 };
+pub const SLICK: Slide = Slide { level: 0.70, level_across: 0.80, fade_ms: 3.0 };
 /// A road tyre, on a dry road.
-pub const ROAD: Slide = Slide { level: 0.72, fade_ms: 12.0 };
+pub const ROAD: Slide = Slide { level: 0.72, level_across: 0.72, fade_ms: 12.0 };
 /// A tyre of the 1960s and 70s with a road tyre's rubber, on a dry road.
-pub const PERIOD: Slide = Slide { level: 0.87, fade_ms: 3.0 };
+pub const PERIOD: Slide = Slide { level: 0.87, level_across: 0.87, fade_ms: 3.0 };
 /// Any tyre, on a wet road.
-pub const WET: Slide = Slide { level: 0.60, fade_ms: 8.0 };
+pub const WET: Slide = Slide { level: 0.60, level_across: 0.60, fade_ms: 8.0 };
 
 impl Slide {
     /// A compound's on a dry road.
@@ -82,7 +92,18 @@ impl Slide {
     /// This tyre's at `wetness` (0..1).
     #[must_use]
     pub fn at(self, wetness: f64) -> Self {
-        Self { level: self.level + (WET.level - self.level) * wetness, fade_ms: self.fade_ms + (WET.fade_ms - self.fade_ms) * wetness }
+        Self {
+            level: self.level + (WET.level - self.level) * wetness,
+            level_across: self.level_across + (WET.level_across - self.level_across) * wetness,
+            fade_ms: self.fade_ms + (WET.fade_ms - self.fade_ms) * wetness,
+        }
+    }
+
+    /// This tyre's for a slip `across2` of whose square is across the wheel (0 locked or spinning, 1 sideways): the
+    /// level between the two, in [`Slide::level`].
+    #[must_use]
+    pub fn toward(self, across2: f64) -> Self {
+        Self { level: self.level + (self.level_across - self.level) * across2, ..self }
     }
 
     /// The share of its peak grip left at a sliding speed `slide_ms` and `theta` times the peak's slip: 1 up to the peak.
