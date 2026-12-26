@@ -407,6 +407,10 @@
     /* A long word such as "Trayectoria" breaks with a hyphen, not before its last letter */
     hyphens: auto;
   }
+  /* Japanese breaks between words here, not inside one: プレス・ / メディア, フォーミュラ / （オープンホイール） */
+  .links a > span:lang(ja), .besideCar > span:lang(ja) {
+    word-break: keep-all;
+  }
   .links a > span > :first-child {
     font-size: var(--text-lc-ui-sm);
   }
