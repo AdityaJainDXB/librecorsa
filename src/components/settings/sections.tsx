@@ -42,8 +42,8 @@ export function settingsSections(touch: boolean, accounts: boolean, desktop: boo
       ...(env.settings.touch.mode === "on" || (env.settings.touch.mode === "auto" && touch)
         ? [rows.touchPreset, t("settings.controls.touchPlacement.edit")]
         : []),
-      ...controls.TOUCH_ROWS, ...controls.TILT_ROWS, ...controls.PLACEMENT_ROWS,
-      t("settings.controls.tilt.title"), t("settings.controls.touchPlacement.title"),
+      ...controls.TOUCH_ROWS, ...controls.TOUCH_VIBRATION_ROWS, ...controls.TILT_ROWS, ...controls.PLACEMENT_ROWS,
+      t("settings.controls.vibration"), t("settings.controls.tilt.title"), t("settings.controls.touchPlacement.title"),
     ],
   };
   return [

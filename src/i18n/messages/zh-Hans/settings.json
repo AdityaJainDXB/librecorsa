@@ -435,6 +435,11 @@
         "high": "高"
       }
     },
+    "touchVibrate": {
+      "label": "手机震动",
+      "hint": "手机自身设置中的震动也需要开启",
+      "off": "此浏览器无法让设备震动"
+    },
     "tiltSteer": {
       "label": "倾斜转向"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "执行设置精灵",
     "runSetup": "开始设置",
     "touch": "触控",
+    "vibration": "震动",
     "tilt": {
       "title": "倾斜转向",
       "resetWhat": "倾斜转向",

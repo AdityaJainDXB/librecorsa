@@ -435,6 +435,11 @@
         "high": "高"
       }
     },
+    "touchVibrate": {
+      "label": "手機震動",
+      "hint": "手機本身設定中的震動也需要開啟",
+      "off": "此瀏覽器無法讓裝置震動"
+    },
     "tiltSteer": {
       "label": "傾斜轉向"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "執行設定精靈",
     "runSetup": "開始設定",
     "touch": "觸控",
+    "vibration": "震動",
     "tilt": {
       "title": "傾斜轉向",
       "resetWhat": "傾斜轉向",

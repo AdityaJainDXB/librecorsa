@@ -19,7 +19,7 @@ import { DEFAULT_GT_LIKE_SETTINGS, parseGtLikeSettings, type GtLikeSettings } fr
 import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
 import { parseMaxVisibleCars, type MaxVisibleCarsSetting } from "@/lib/render/visible-cars";
 import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
-import { ALL_VIBRATION_KINDS, parseVibrationKinds, type VibrationKinds } from "@/lib/input/vibration-kinds";
+import { ALL_VIBRATION_KINDS, parseVibrationKinds, PHONE_VIBRATION_KINDS, type VibrationKinds } from "@/lib/input/vibration-kinds";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
   DEFAULT_KEY_BINDINGS,
@@ -676,6 +676,10 @@ export interface TouchSettings {
    * more of the track through them. They take a press the same at any opacity.
    */
   opacity: number;
+  /** The phone itself vibrates while the touch controls drive, where the browser can (input/phone-vibration.ts) */
+  vibrate: boolean;
+  /** What it vibrates for */
+  vibration: VibrationKinds;
   /** Clusters the player moved and resized in the layout editor, per orientation (touch-parts.ts): these stay put */
   parts: TouchParts;
 }
@@ -911,6 +915,8 @@ export const DEFAULT_TOUCH_SETTINGS: TouchSettings = {
   inset: 0,
   lift: 0,
   opacity: 1,
+  vibrate: true,
+  vibration: PHONE_VIBRATION_KINDS,
   parts: {},
 };
 
@@ -1476,6 +1482,8 @@ function parseTouch(v: unknown): TouchSettings {
     inset: num(v.inset, 0, 1, d.inset),
     lift: num(v.lift, 0, 1, d.lift),
     opacity: num(v.opacity, TOUCH_OPACITY_MIN, 1, d.opacity),
+    vibrate: bool(v.vibrate, d.vibrate),
+    vibration: parseVibrationKinds(v.vibration, d.vibration),
     parts: parseTouchParts(v.parts),
   };
 }

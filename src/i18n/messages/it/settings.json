@@ -435,6 +435,11 @@
         "high": "Alta"
       }
     },
+    "touchVibrate": {
+      "label": "Fai vibrare il telefono",
+      "hint": "La vibrazione deve essere attiva anche nelle impostazioni del telefono",
+      "off": "Questo browser non può far vibrare il dispositivo"
+    },
     "tiltSteer": {
       "label": "Sterzo a inclinazione"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "Avvia configurazione guidata",
     "runSetup": "Avvia configurazione",
     "touch": "Touch",
+    "vibration": "Vibrazione",
     "tilt": {
       "title": "Sterzo a inclinazione",
       "resetWhat": "lo sterzo a inclinazione",

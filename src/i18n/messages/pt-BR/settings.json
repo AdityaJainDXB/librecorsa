@@ -435,6 +435,11 @@
         "high": "Alto"
       }
     },
+    "touchVibrate": {
+      "label": "Vibrar o celular",
+      "hint": "A vibração também precisa estar ligada nos ajustes do celular",
+      "off": "Este navegador não consegue vibrar o aparelho"
+    },
     "tiltSteer": {
       "label": "Inclinar para esterçar"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "Executar assistente de configuração",
     "runSetup": "Executar",
     "touch": "Toque",
+    "vibration": "Vibração",
     "tilt": {
       "title": "Direção por inclinação",
       "resetWhat": "a direção por inclinação",

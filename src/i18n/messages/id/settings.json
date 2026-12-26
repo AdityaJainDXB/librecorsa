@@ -435,6 +435,11 @@
         "high": "Tinggi"
       }
     },
+    "touchVibrate": {
+      "label": "Getarkan ponsel",
+      "hint": "Getaran juga harus aktif di pengaturan ponsel",
+      "off": "Browser ini tidak bisa menggetarkan perangkat"
+    },
     "tiltSteer": {
       "label": "Miringkan untuk berbelok"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "Jalankan panduan penyiapan",
     "runSetup": "Jalankan penyiapan",
     "touch": "Sentuh",
+    "vibration": "Getaran",
     "tilt": {
       "title": "Kemudi kemiringan",
       "resetWhat": "kemudi kemiringan",

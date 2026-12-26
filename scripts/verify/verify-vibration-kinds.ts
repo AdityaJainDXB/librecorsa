@@ -6,9 +6,9 @@
  */
 import assert from 'node:assert/strict';
 import type { CarTelemetry } from '../../src/types/f1';
-import { vibrationKinds } from '../../src/components/settings/defs';
+import { touchVibrate, touchVibrationKinds, vibrationKinds } from '../../src/components/settings/defs';
 import type { SettingsEnv } from '../../src/components/settings/env';
-import { ALL_VIBRATION_KINDS, VIBRATION_KINDS, type VibrationKind, type VibrationKinds } from '../../src/lib/input/vibration-kinds';
+import { ALL_VIBRATION_KINDS, PHONE_VIBRATION_KINDS, VIBRATION_KINDS, type VibrationKind, type VibrationKinds } from '../../src/lib/input/vibration-kinds';
 import { DEFAULT_DUALSENSE_SETTINGS, DEFAULT_PLAYER_SETTINGS, parsePlayerSettings, type PlayerSettings } from '../../src/lib/settings/player-settings';
 import { DualSenseFeedback, type DualSenseFrame } from '../../src/lib/sim/dualsense-feedback';
 import { createRumbleCues, GamepadHaptics, hapticMagnitudes, triggerCues, triggerMagnitudes, V4_BRAKE_PEAKS } from '../../src/lib/sim/gamepad-haptics';
@@ -175,9 +175,10 @@ check('gear changes and the limiters have their own switch', () => {
 
 console.log('Settings');
 const saved = (v: unknown) => parsePlayerSettings(JSON.parse(JSON.stringify(v)));
-check('a save from before has every kind on for a controller, whatever else it holds', () => {
+check('a save from before has every kind on for a controller, and ABS and lock-ups on a phone', () => {
   for (const s of [DEFAULT_PLAYER_SETTINGS, saved({}), saved({ padTuning: { triggerRumble: false }, touch: { mode: 'on' }, dualSense: { revLeds: false } })]) {
     assert.deepEqual(s.padTuning.vibration, { brakes: true, traction: true, slides: true, ground: true, hits: true });
+    assert.deepEqual([s.touch.vibrate, s.touch.vibration], [true, { brakes: true, traction: false, slides: false, ground: false, hits: false }]);
     assert.equal(s.dualSense.gearEffects, true);
   }
 });
@@ -186,24 +187,31 @@ check('a choice is kept through a save and a reload; a broken one falls back kin
     ...DEFAULT_PLAYER_SETTINGS,
     padTuning: { ...DEFAULT_PLAYER_SETTINGS.padTuning, vibration: only('brakes') },
     dualSense: { ...DEFAULT_PLAYER_SETTINGS.dualSense, gearEffects: false },
+    touch: { ...DEFAULT_PLAYER_SETTINGS.touch, vibrate: false, vibration: ALL_VIBRATION_KINDS },
   };
   const back = saved(s);
   assert.deepEqual([back.padTuning.vibration, back.dualSense.gearEffects], [only('brakes'), false]);
-  const broken = saved({ padTuning: { vibration: { slides: false, hits: 'no', other: false } } });
+  assert.deepEqual([back.touch.vibrate, back.touch.vibration], [false, ALL_VIBRATION_KINDS]);
+  const broken = saved({ padTuning: { vibration: { slides: false, hits: 'no', other: false } }, touch: { vibration: 7, vibrate: 'yes' } });
   assert.deepEqual(broken.padTuning.vibration, without('slides'));
+  assert.deepEqual([broken.touch.vibrate, broken.touch.vibration], [true, PHONE_VIBRATION_KINDS]);
 });
 
-/** A settings screen's environment, its writes kept */
-function screen(rumble = true) {
+/** A settings screen on this hardware: a finger for a touch screen, and the browser's `navigator.vibrate` */
+function screen(touchScreen: boolean, vibrates: boolean, rumble = true) {
+  const buzzes: unknown[] = [];
+  const navigator = { getGamepads: () => [], ...(vibrates ? { vibrate: (p: unknown) => (buzzes.push(p), true) } : {}) };
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: navigator });
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { matchMedia: () => ({ matches: touchScreen }) } });
   const env = {
     settings: DEFAULT_PLAYER_SETTINGS,
     rumble,
     update: (f: (s: PlayerSettings) => PlayerSettings) => void (env.settings = f(env.settings)),
   };
-  return { env: env as unknown as SettingsEnv, now: () => env.settings };
+  return { env: env as unknown as SettingsEnv, buzzes, now: () => env.settings };
 }
 check('the controller’s rows: one a kind, each turning only its own; off with the vibration', () => {
-  const { env, now } = screen();
+  const { env, now } = screen(false, false);
   assert.equal(vibrationKinds.length, VIBRATION_KINDS.length);
   vibrationKinds.forEach((row, i) => {
     assert.equal(row.off!(env), null);
@@ -212,7 +220,27 @@ check('the controller’s rows: one a kind, each turning only its own; off with 
     assert.deepEqual(now().padTuning.vibration, Object.fromEntries(VIBRATION_KINDS.map((k, n) => [k, n > i])));
   });
   assert.deepEqual(now().touch, DEFAULT_PLAYER_SETTINGS.touch);
-  for (const row of vibrationKinds) assert.equal(typeof row.off!(screen(false).env), 'string');
+  for (const row of vibrationKinds) assert.equal(typeof row.off!(screen(false, false, false).env), 'string');
+});
+check('the phone’s rows: on an Android phone they turn it, felt as they go on; an iPhone’s says it can’t and stays off', () => {
+  const android = screen(true, true);
+  assert.deepEqual([touchVibrate.off!(android.env), touchVibrate.read(android.env)], [null, true]);
+  assert.deepEqual(touchVibrationKinds.map((r) => [r.hidden!(android.env), r.read(android.env)]), VIBRATION_KINDS.map((k) => [false, k === 'brakes']));
+  touchVibrate.write(android.env, false);
+  assert.equal(android.now().touch.vibrate, false);
+  assert.equal(android.buzzes.length, 0, 'nothing as it goes off');
+  assert.ok(touchVibrationKinds.every((r) => r.hidden!(android.env)));
+  touchVibrate.write(android.env, true);
+  assert.equal(android.buzzes.length, 1);
+
+  const iphone = screen(true, false);
+  assert.equal(typeof touchVibrate.off!(iphone.env), 'string');
+  assert.deepEqual([touchVibrate.read(iphone.env), touchVibrate.initial(iphone.env)], [false, false]);
+  assert.ok(touchVibrationKinds.every((r) => r.hidden!(iphone.env)));
+  // A computer's Chrome has the function and no motor
+  const desktop = screen(false, true);
+  assert.equal(typeof touchVibrate.off!(desktop.env), 'string');
+  assert.ok(touchVibrationKinds.every((r) => r.hidden!(desktop.env)));
 });
 
 console.log(`\n${passed} checks passed`);

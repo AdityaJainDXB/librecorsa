@@ -435,6 +435,11 @@
         "high": "Yüksek"
       }
     },
+    "touchVibrate": {
+      "label": "Telefonu titret",
+      "hint": "Titreşimin telefonun kendi ayarlarında da açık olması gerekir",
+      "off": "Bu tarayıcı cihazı titretemiyor"
+    },
     "tiltSteer": {
       "label": "Eğimle direksiyon"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "Kurulum sihirbazını çalıştır",
     "runSetup": "Kurulumu başlat",
     "touch": "Dokunmatik",
+    "vibration": "Titreşim",
     "tilt": {
       "title": "Eğimle direksiyon",
       "resetWhat": "eğimle direksiyon",

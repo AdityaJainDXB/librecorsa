@@ -435,6 +435,11 @@
         "high": "Élevé"
       }
     },
+    "touchVibrate": {
+      "label": "Faire vibrer le téléphone",
+      "hint": "La vibration doit aussi être activée dans les réglages du téléphone",
+      "off": "Ce navigateur ne peut pas faire vibrer l’appareil"
+    },
     "tiltSteer": {
       "label": "Inclinaison pour braquer"
     },
@@ -1325,6 +1330,7 @@
     "runSetupWizard": "Lancer l’assistant de configuration",
     "runSetup": "Lancer",
     "touch": "Tactile",
+    "vibration": "Vibrations",
     "tilt": {
       "title": "Direction par inclinaison",
       "resetWhat": "la direction par inclinaison",

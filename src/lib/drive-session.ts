@@ -223,6 +223,7 @@ import { MIN_QUALIFYING_LAP_MS } from "@/lib/net/wire";
 import { buildNeutralTelemetryPacket, buildTelemetryPacket, chassisAngles, TelemetryOutScheduler, type TelemetryOutPacket } from "@/lib/input/telemetry-out";
 import { telemetryCarFigures } from "@/lib/input/telemetry-car";
 import { clearTouchInputs, touchInput } from "@/lib/input/touch-input";
+import { PhoneVibration } from "@/lib/input/phone-vibration";
 import { autoBrakeDemand, autoThrottleHeld } from "@/lib/input/touch-drive-assist";
 import { noteDevicePicked, noteDriving } from "@/lib/input/inputs-in-use";
 import { ScreenWakeLock } from "@/lib/screen-wake-lock";
@@ -3194,10 +3195,12 @@ export class DriveSession {
     };
 
     const haptics = new GamepadHaptics();
+    const phoneVibration = new PhoneVibration();
     const dualSense = new DualSenseDriver();
     const ownedByDualSense = (padId: string) => dualSenseHid.ownsPad(padId);
     this.silenceFeedback = () => {
       haptics.stop();
+      phoneVibration.stop();
       dualSense.stop();
       wheelFfb.stop();
     };
@@ -6423,6 +6426,7 @@ export class DriveSession {
         shownAtMs = performance.now();
         return;
       }
+      phoneVibration.stop();
       // A clip's sound pass: no frames run while hidden but the mix goes on (the tap's runs still come), so the
       // pass holds now and starts over when the page is back
       if (clipRun?.sound) holdClipSoundNow?.(clipRun);
@@ -6438,6 +6442,7 @@ export class DriveSession {
     // page-side WebHID stop commands (`emergencyStop`), as no later promise may run
     const onPageHide = () => {
       clearTouchInputs();
+      phoneVibration.stop();
       wheelFfb.stop();
       simWorker?.post({ type: "ffb", op: "emergencyStop" });
       webHidFfb.emergencyStop();
@@ -10503,6 +10508,12 @@ export class DriveSession {
         kinds: padTuning.vibration,
         skipPad: ownedByDualSense,
       });
+      // The phone itself, while the player drives with its touch controls (not on the autopilot or the cool-down lap)
+      const phoneFeels = settingsNow.touch.vibrate && touchInput.active && driving && !leadIn.active && !physics.aiAutopilot;
+      phoneVibration.update(feltTel, dtSeconds, phoneFeels, {
+        kinds: settingsNow.touch.vibration,
+        brakePeaks,
+      });
       dualSense.update(feltTel, dtSeconds, {
         driving,
         rumbleOn: rumbleEnabled && !leadIn.active,
@@ -13701,6 +13712,7 @@ export class DriveSession {
       vr.dispose();
       wakeLock.dispose();
       haptics.stop();
+      phoneVibration.stop();
       dualSense.stop();
       opponentAudio.dispose();
       roomTraffic?.dispose();
