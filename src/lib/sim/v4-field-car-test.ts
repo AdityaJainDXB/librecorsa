@@ -8,7 +8,8 @@
 import { readFileSync } from "node:fs";
 import { createTrackSampleBuffer, getActiveTrackData, setActiveTrack, type RawTrackJson } from "../track-data";
 import { createLc26Sim } from "./f12026-car/Lc26Sim";
-import { createAmgGt3Sim } from "./gt3/AmgGt3Sim";
+import { compoundData, compoundForSlot } from "./f12026-car/F12026CarConfig";
+import { AMG_GT3_SIM_PROFILE, createAmgGt3Sim } from "./gt3/AmgGt3Sim";
 import { v4CapToSend, v4PlanBrakingMs2 } from "./v4-cap-limits";
 import type { SimulatorCar } from "./simulator-car";
 import { createRemoteCar } from "./runtime/remote-car";
@@ -373,8 +374,15 @@ check("6. a teleport places V4's car", places.length === 2 && places[1] === 3);
 {
   const amg = V4FieldCar.of(createAmgGt3Sim(track, null), 4, port);
   amg.resetToStartGrid(false, 2, 12, true);
-  const v = amg.vehicle;
-  const r0Of = (w: (typeof v.wheels)[number]) => (v as unknown as { tyreRadiusOf(w: unknown): number }).tyreRadiusOf(w);
+  // The car's own corners and tyre radii, from its data (FL, FR, RL, RR, as a pose counts; + x the car's left)
+  const { config } = AMG_GT3_SIM_PROFILE;
+  const ch = config.chassis;
+  const tyres = compoundData(config, compoundForSlot(config.compoundSlots, amg.tireCompound));
+  const corners = [0, 1, 2, 3].map((i) => ({
+    x: ((i % 2 === 0 ? 1 : -1) * (i < 2 ? ch.trackWidthFront : ch.trackWidthRear)) / 2,
+    z: ch.wheelbase * (i < 2 ? 1 - ch.frontWeightFraction : -ch.frontWeightFraction),
+    r0: (i < 2 ? tyres.front : tyres.rear).radius,
+  }));
   given = pose;
   const frames = [
     [0.33, 0.33, 0.34, 0.34],
@@ -391,15 +399,15 @@ check("6. a teleport places V4's car", places.length === 2 && places[1] === 3);
     for (let i = 0; i < 4; i++) (pose.wheelHubY as Float32Array)[i] = pose.pos[1] + hubs[i];
     amg.step(DT, NO_INPUT);
     for (let i = 0; i < 4; i++) {
-      const w = v.wheels[i];
-      const vis = amg.tyreVisuals.find((t) => t.hubInCar && Math.abs(t.hubInCar.x - w.hardpoint.x) < 1e-9 && Math.abs(t.hubInCar.z - w.hardpoint.z) < 1e-9);
+      const w = corners[i];
+      const vis = amg.tyreVisuals.find((t) => t.hubInCar && Math.abs(t.hubInCar.x - w.x) < 1e-9 && Math.abs(t.hubInCar.z - w.z) < 1e-9);
       if (!vis?.hubInCar || !vis.contactInCar) {
         worst = Infinity;
         continue;
       }
       worst = Math.max(worst, Math.abs(vis.hubInCar.y - ((pose.wheelHubY as Float32Array)[i] - pose.pos[1])));
       worstContact = Math.max(worstContact, Math.abs(vis.contactInCar.y - (vis.hubInCar.y - vis.loadedRadiusM)));
-      worstRadius = Math.max(worstRadius, Math.abs(vis.loadedRadiusM + vis.verticalDeflectionM - r0Of(w)));
+      worstRadius = Math.max(worstRadius, Math.abs(vis.loadedRadiusM + vis.verticalDeflectionM - w.r0));
     }
   }
   check("13. each drawn hub is V4's, frame after frame (< 0.1 mm off)", worst < 1e-4, `${(worst * 1000).toFixed(3)} mm`);
