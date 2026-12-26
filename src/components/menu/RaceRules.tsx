@@ -98,6 +98,16 @@ export function useRaceDistance(laps: number, trackLengthM: number | undefined):
  * The rules of an AI race, the same rows, labels, controls and ranges wherever they are shown: the title's Race panel
  * and the pause menu's session. In pause a row that restarts the race says so; the rest apply from the next start.
  */
+/**
+ * The pinned Start bar's two parts, here and on the title's Race panel: the button goes to its own line, full width,
+ * where the words beside it would get less than their 7 rem (a long language on a phone), and its label wraps there
+ * rather than being cut
+ */
+export const PINNED_START = {
+  words: "flex min-w-0 grow-999 basis-28 flex-col gap-0.5",
+  button: "grow h-auto! min-h-13 py-1 phone:min-h-11 [&_.lc-title]:text-center [&_.lc-title]:leading-tight [&_.lc-title]:text-balance [&_.lc-title]:whitespace-normal",
+} as const;
+
 export const RaceRules: React.FC<RaceRulesProps> = ({
   context,
   setup = DEFAULT_RACE_SETUP,
@@ -414,13 +424,13 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
         <div className="pointer-events-none sticky bottom-0 z-10 pt-3 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
           <div
             data-nav-pinned=""
-            className="pointer-events-auto flex items-center justify-between gap-x-4 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-3"
+            className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-3"
           >
-            <span className="flex min-w-0 flex-col gap-0.5">
+            <span className={PINNED_START.words}>
               <span className="lc-row-label truncate">{tx("readyToRace")}</span>
               <span className="lc-hint truncate phone:hidden">{tx("opponents", { count: effectiveOpponents })}</span>
             </span>
-            <Button variant="primary" size="lg" onClick={startRace} data-sound="start">
+            <Button variant="primary" size="lg" className={PINNED_START.button} onClick={startRace} data-sound="start">
               {qualifyingFirst ? mtx("drivers.startQualifying", { minutes: qualifyingFirst }) : tx("startRace")}
             </Button>
           </div>

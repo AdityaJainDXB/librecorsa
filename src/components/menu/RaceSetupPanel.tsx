@@ -13,7 +13,7 @@ import type { TrackInfo } from "@/lib/track-registry";
 import { aiRaceCodes, raceDriversFor } from "@/lib/sim/ai-opponents";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
 import { qualifyingFirstMin, raceStartSuffix, type RaceSetup } from "@/lib/sim/race-setup";
-import { RaceRules, useRaceDistance } from "./RaceRules";
+import { PINNED_START, RaceRules, useRaceDistance } from "./RaceRules";
 
 export interface RaceSetupPanelProps {
   setup: RaceSetup;
@@ -191,8 +191,8 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
       {/* Pinned to the bottom of the screen while the setup scrolls under it: the start is never below the fold. The
           scrim hides the rows passing behind and below the bar, so nothing shows in the gap under it */}
       <div className="pointer-events-none sticky bottom-0 z-10 -mt-3 bg-linear-to-t from-lc-void from-50% to-transparent pt-4 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
-        <div data-nav-pinned="" className="pointer-events-auto flex items-center justify-between gap-x-4 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-2 phone:p-2">
-          <span className="flex min-w-0 flex-col gap-0.5">
+        <div data-nav-pinned="" className="pointer-events-auto flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lc-card border border-lc-line bg-lc-carbon py-2.5 pe-2.5 ps-4.5 shadow-lc-pop phone:gap-x-2 phone:p-2">
+          <span className={PINNED_START.words}>
             <span className="lc-row-label text-pretty phone:text-lc-ui-sm">
               {setup.length === "time"
                 ? tx("summaryTime", { minutes: setup.minutes, opponents: setup.opponents })
@@ -207,7 +207,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
               })}
             </span>
           </span>
-          <Button ref={startRef} variant="primary" size="lg" onClick={onStart} data-sound="start" prompt={mode === "pad" ? <PadGlyph button="menu" family={family} /> : undefined}>
+          <Button ref={startRef} variant="primary" size="lg" className={PINNED_START.button} onClick={onStart} data-sound="start" prompt={mode === "pad" ? <PadGlyph button="menu" family={family} /> : undefined}>
             {qualifyingFirst ? mtx("drivers.startQualifying", { minutes: qualifyingFirst }) : tx("startRace")}
           </Button>
         </div>

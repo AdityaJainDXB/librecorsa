@@ -12,11 +12,14 @@
  * markup rendered) saying so, the shell's handler starts qualifying, and it stays a plain race start in an online room
  * or over a qualifying under way. Career rounds, online races, free roam and hill climbs offer no such button at all.
  * The title menu's Start race says the same where qualifying runs first: its button (rendered) and the pad's prompt.
+ * In headless Chromium (where there is one): at a phone's widths, in the longest languages, both Start bars hold the
+ * longer words whole and leave the summary beside them room to be read.
  *
  *   npx tsx scripts/verify/verify-pause-start-race.ts
  */
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { homedir } from "node:os";
 import { join } from "node:path";
 import { DEFAULT_RACE_SETUP, qualifyingFirstMin } from "../../src/lib/sim/race-setup";
 
@@ -131,7 +134,109 @@ async function drawn(): Promise<void> {
   check("the pad's Start prompt on the race setup says what the button says", /label: raceOpen \? raceStartWords : tp\("drive"\)/.test(menu) && /const raceStartWords = titleQualifying \? mtx\("drivers\.startQualifying"/.test(menu));
 }
 
-void drawn().then(() => {
+/** Chromium for the checks that need a real page: Playwright's own, else a system one */
+function headlessChrome(): string | null {
+  if (process.env.LC_VERIFY_CHROME) return existsSync(process.env.LC_VERIFY_CHROME) ? process.env.LC_VERIFY_CHROME : null;
+  for (const cache of [join(homedir(), "Library/Caches/ms-playwright"), join(homedir(), ".cache/ms-playwright")]) {
+    if (!existsSync(cache)) continue;
+    for (const build of readdirSync(cache).filter((d) => /^chromium-\d+$/.test(d)).sort().reverse()) {
+      for (const rel of ["chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing", "chrome-mac/Chromium.app/Contents/MacOS/Chromium", "chrome-linux64/chrome", "chrome-linux/chrome"]) {
+        if (existsSync(join(cache, build, rel))) return join(cache, build, rel);
+      }
+    }
+  }
+  return ["/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"].find((p) => existsSync(p)) ?? null;
+}
+
+/** Both Start bars with the site's styles, at the widths a phone's panels give them */
+async function barsInABrowser(exe: string): Promise<void> {
+  const { build } = await import("esbuild");
+  const { chromium } = await import("playwright-core");
+  const { default: postcss } = await import("postcss");
+  const { default: tailwind } = await import("@tailwindcss/postcss");
+  const globals = join(root, "src/app/globals.css");
+  const styles = await postcss([tailwind({ base: root })]).process(readFileSync(globals, "utf8"), { from: globals });
+  const bundle = await build({
+    stdin: {
+      contents: `
+        import React from "react";
+        import { createRoot } from "react-dom/client";
+        import { I18nProvider } from "@/i18n/I18nProvider";
+        import { RaceRules } from "@/components/menu/RaceRules";
+        import { RaceSetupPanel } from "@/components/menu/RaceSetupPanel";
+        import { DEFAULT_RACE_SETUP } from "@/lib/sim/race-setup";
+        import { getTrackInfo } from "@/lib/track-registry";
+        import { CARS } from "@/lib/cars/car-registry";
+        const setup = { ...DEFAULT_RACE_SETUP, qualifying: 5 };
+        const car = CARS[0], none = () => {};
+        // The title's panel on screens 360 and 390 wide, and the pause menu's on the same
+        createRoot(document.getElementById("root")).render(
+          <I18nProvider>
+            {[286, 316].map((width) => (
+              <div key={width} className="bar" data-bar={"title " + width} style={{ width }}>
+                <RaceSetupPanel setup={setup} onChange={none} track={getTrackInfo("monza")} car={{ id: car.id, quality: car.quality, title: car.title, badge: car.badge, physics: car.physics, color: "#fff" }} onOpenCircuit={none} onOpenGarage={none} onStart={none} />
+              </div>
+            ))}
+            {[320, 350].map((width) => (
+              <div key={width} className="bar" data-bar={"pause " + width} style={{ width }}>
+                <RaceRules context="pause" setup={setup} onChange={none} aiOpponents={false} onToggleAiOpponents={none} setUp qualifyingFirst={5} />
+              </div>
+            ))}
+          </I18nProvider>,
+        );
+      `,
+      resolveDir: root,
+      loader: "tsx",
+    },
+    bundle: true,
+    format: "iife",
+    jsx: "automatic",
+    write: false,
+    outdir: "/bars",
+    tsconfig: join(root, "tsconfig.json"),
+    // (the hosted flag: a dev copy lists no car to set a race up in)
+    define: { "process.env.NODE_ENV": '"production"', "process.env.NEXT_PUBLIC_HOSTED_CONTENT": '"1"', "process.env": "{}" },
+    logLevel: "error",
+  });
+  const script = bundle.outputFiles.find((f) => f.path.endsWith(".js"))!.text;
+  const sheet = bundle.outputFiles.find((f) => f.path.endsWith(".css"))?.text ?? "";
+  const browser = await chromium.launch({ executablePath: exe, args: ["--no-sandbox"] });
+  try {
+    for (const locale of ["en-US", "es-ES", "pt-BR", "fr-FR"]) {
+      const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, locale })).newPage();
+      const errors: string[] = [];
+      page.on("pageerror", (e) => errors.push(e.message));
+      await page.setContent('<!doctype html><meta charset="utf-8"><body style="margin:0"><div id="root"></div>');
+      await page.addStyleTag({ content: styles.css + sheet });
+      await page.addScriptTag({ content: script });
+      await page.waitForSelector(".bar [data-nav-pinned] button").catch((e) => {
+        throw new Error(errors[0] ?? e.message);
+      });
+      await page.waitForTimeout(300);
+      const bad = await page.$$eval(".bar", (bars) =>
+        bars.flatMap((el) => {
+          const bar = el.querySelector("[data-nav-pinned]")!;
+          const words = bar.firstElementChild!.getBoundingClientRect().width;
+          const label = bar.querySelector<HTMLElement>("button .lc-title")!;
+          const out = bar.querySelector("button")!.getBoundingClientRect().right - bar.getBoundingClientRect().right;
+          return words >= 100 && label.scrollWidth <= label.clientWidth + 1 && out <= 0.5 ? [] : [`${(el as HTMLElement).dataset.bar}: words ${Math.round(words)}, label ${label.scrollWidth}/${label.clientWidth}`];
+        }),
+      );
+      check(`Start bars at phone widths: the button's words whole, the summary readable (${locale})`, bad.length === 0, bad.join(" | "));
+      await page.context().close();
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+void drawn()
+  .then(async () => {
+    const exe = headlessChrome();
+    if (exe) await barsInABrowser(exe);
+    else console.log("SKIP  Start bars at phone widths: no Chromium here");
+  })
+  .then(() => {
   if (failed) {
     console.log(`\n${failed} check(s) failed`);
     process.exit(1);
