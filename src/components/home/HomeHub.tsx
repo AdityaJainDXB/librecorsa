@@ -198,6 +198,18 @@ const labelWidthOf = (locale: string): 0 | 1 | 2 => {
   const language = locale.split("-")[0];
   return ["en", "ar", "ko", "zh"].includes(language) ? 0 : ["ja", "tr"].includes(language) ? 1 : 2;
 };
+/**
+ * The header's menu button shows one short word where its full label would be cut off. In English, Turkish and Arabic
+ * that is only the smallest phones (upright under 22rem, sideways under 45rem); in the other languages whose label is
+ * cut off at all, it is the whole phone layout (under 64rem).
+ */
+const menuLabelOf = (locale: string) =>
+  ["en", "tr", "ar"].includes(locale.split("-")[0])
+    ? {
+        short: "hidden max-[22rem]:inline landscape:min-[36rem]:max-[45rem]:inline",
+        full: "max-[22rem]:hidden landscape:min-[36rem]:max-[45rem]:hidden",
+      }
+    : { short: "lg:hidden", full: "max-lg:hidden" };
 const EMPTY_LIVERIES: readonly HomeLivery[] = [];
 /** Default F1 livery id: matches car.thumb, so returning players on it don't need the liveries chunk on Home */
 const DEFAULT_F1_LIVERY_ID = "librecorsa";
@@ -236,7 +248,9 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
         ["download", tx("tabs.download"), withBasePath("/download")],
         ["about", tx("tabs.about"), withBasePath("/about")],
       ] as const);
-  const labelWidth = labelWidthOf(useLocale());
+  const locale = useLocale();
+  const labelWidth = labelWidthOf(locale);
+  const menuLabel = menuLabelOf(locale);
   const [tab, setTab] = useState<Tab>("home");
   const homeRow = tab === "home" && pageLinks.length > 0;
   const drop = (link: keyof typeof HOME_ROW_DROP) => HOME_ROW_DROP[link][labelWidth];
@@ -510,12 +524,11 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
               icon={<Icon name="menu" />}
               onClick={() => rememberPicks(picks)}
               className={styles.headerAction}
-              // Under 64rem the button is too narrow for some languages' full label: it shows one short word there, and
-              // screen readers still hear the full one
+              // Screen readers hear the full label where the button shows the short word
               aria-label={tm("mainMenu")}
             >
-              <span className="lg:hidden">{tx("menuShort")}</span>
-              <span className="max-lg:hidden">{tm("mainMenu")}</span>
+              <span className={menuLabel.short}>{tx("menuShort")}</span>
+              <span className={menuLabel.full}>{tm("mainMenu")}</span>
             </Button>
           ) : (
             <Button
