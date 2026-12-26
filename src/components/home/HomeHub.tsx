@@ -104,10 +104,12 @@ function MobileSections({ tab, go, unread }: { tab: Tab; go: (tab: Tab) => void;
           type="button"
           aria-current={tab === id ? "page" : undefined}
           aria-controls={PANEL_ID}
+          // Screen readers hear the full label where the button shows the short one
+          aria-label={tx(`tabs.${key}`)}
           onClick={() => go(id)}
         >
           <Icon name={SECTION_ICONS[id]} size="md" />
-          <span>{tx(`tabs.${key}`)}</span>
+          <span>{tx(key === "laps" ? "lapsShort" : `tabs.${key}`)}</span>
         </button>
       ))}
       <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-current={secondary ? "page" : undefined} onClick={() => setOpen(true)}>
