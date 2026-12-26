@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -1294,6 +1294,26 @@ fn the_934_stands_on_its_published_wheelbase_on_v4_only() {
     assert!(tank_was.z > 0.0 && near(tank.z, tank_was.z + ahead) && tank.y == tank_was.y);
     let z: Vec<f64> = config.aero.wings.iter().map(|w| w.position_z).collect();
     assert!(z.iter().zip([1.9 + ahead, -1.79482 + behind]).all(|(a, b)| near(*a, b)), "{z:?}");
+}
+
+#[test]
+fn the_934_revs_to_its_published_limiter_on_v4_only() {
+    let gears = |w| {
+        let g = spawned_config(w, "porsche-934-rsr").0.gearbox.gears;
+        (g.redline_rpm, g.upshift_rpm)
+    };
+    assert_eq!(gears(SimWorld::on_flat_ground()), (7000.0, 6900.0));
+    let config = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    assert_eq!(gears(SimWorld::on_flat_ground_v3()), (config.gearbox.gears.redline_rpm, config.gearbox.gears.upshift_rpm));
+    assert_eq!(AppliedCalibration::of(Some("porsche-934-rsr"), lc_sim::PhysicsModel::V4).to_json()["redlineRpm"].as_f64(), Some(7000.0));
+    // The page's rev lights, beep and sound read the same figure
+    let page = include_str!("../../../src/lib/sim/v4-revs.ts");
+    for id in V4_FLEET {
+        match redline_rpm(id) {
+            Some(rpm) => assert!(page.contains(&format!("\"{id}\": {rpm},")), "{id}"),
+            None => assert!(!page.contains(&format!("\"{id}\":")), "{id}"),
+        }
+    }
 }
 
 #[test]

@@ -406,9 +406,9 @@ pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
 /// `porsche-934-rsr` on V4, on the GT3 soft.
 pub const GGV4_PORSCHE_934_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[0.896, 0.918, 0.935, 0.916, 0.908, 0.896, 0.888, 0.905],
-    brake_g: &[1.054, 1.061, 1.074, 1.099, 1.142, 1.186, 1.236, 1.285],
-    accel_g: &[0.456, 0.462, 0.365, 0.163, 0.222, 0.155, 0.094, -0.028],
+    lat_g: &[0.896, 0.918, 0.935, 0.922, 0.908, 0.896, 0.907, 1.014],
+    brake_g: &[1.054, 1.061, 1.074, 1.105, 1.142, 1.186, 1.234, 1.27],
+    accel_g: &[0.456, 0.236, 0.365, 0.255, 0.222, 0.155, -0.027, -0.351],
     compression_gain: 1.0,
     lock_road_deg: 540.0 / 16.9,
     wheelbase_m: 2.27,
@@ -487,7 +487,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
     ("porsche-911-rsr", "112ea98381962ae6"),
-    ("porsche-934-rsr", "cb22ee73581f50e5"),
+    ("porsche-934-rsr", "bcc62681e56c8298"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),
     ("zonda-c12r", "2b9962b4706e1dd4"),

@@ -367,7 +367,8 @@
 //! element, the floor's included, so the data's balance, pitch response and wing clicks stay as they are.
 //!
 //! **Power and shift point** ([`crank_torque_data`], [`power_scale`] and [`torque_anchors`] on the engine's `powerCurve`
-//! (the first two on its `outputPowerCap` curve too), [`upshift_rpm`] on `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
+//! (the first two on its `outputPowerCap` curve too), [`redline_rpm`] on `gearbox.gears.redline_rpm`, [`upshift_rpm`] on
+//! `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
 //!
 //! | Car | Power | Peak (kW) | Upshift (rpm) | Config's |
 //! |---|---|---|---|---|
@@ -385,7 +386,7 @@
 //! | fr35-2014 | ×0.976 | 404.7 (the published 395 kW and 450 Nm disagree with the curve; split) | config's | 414.6 kW |
 //! | euronascar | ×1.064 | 298.5 (400 bhp, the series') | config's | 280.5 kW |
 //! | legends-car | ×0.937 | 100.7 (135 hp, the maker's) | config's | 107.5 kW |
-//! | porsche-934-rsr | 588 Nm at 5400, 487 Nm (357 kW) at 7000 ([`torque_anchors`]) | 357.0 | config's | 395.6 kW at 7000, 546 Nm at 5400 |
+//! | porsche-934-rsr | 588 Nm at 5400, 487 Nm (357 kW) at 7000 ([`torque_anchors`]) | 357.0 | 6900 | 395.6 kW at 7000, 546 Nm at 5400, 7200 rpm |
 //!
 //! The Porsche 934 of 1976 made 485 PS (357 kW) at 7000 rpm (Porsche's press kit on its turbos,
 //! https://newsroom.porsche.com/en/press-kits/50-years-porsche-turbo/Porsche-and-turbo-technology-in-motorsport--from-pioneer-to-world-champion.html;
@@ -393,6 +394,10 @@
 //! https://www.ultimatecarpage.com/spec/1663/Porsche-934.html, and Stuttcars). No one factor meets both on its curve
 //! (×0.90 at 7000, ×1.08 at 5400), so the factor goes straight from one to the other between them and holds past
 //! each: below 5400 and past 7000 the curve keeps its data's shape, and the turbo its data's onset.
+//!
+//! Its redline was set at 7000 rpm (Stuttcars, the same page; [`redline_rpm`]), against its data's 8400, so the limiter
+//! cuts there, and the auto box shifts up at 6900 [derived: under that limiter, the power level from 6500], against its
+//! data's 7200. The game's rev lights, shift beep and limiter sound follow (`src/lib/sim/v4-revs.ts`). V3 keeps 8400.
 //!
 //! The Suzuki Liana's is **this model's own fit** (17 Dec 2026) to its published figures, the 1.6 sedan of 2004–07
 //! with the 5-speed manual: 78 kW, 0–100 km/h in 11.7 s, 175 km/h, kerb weight 1125 kg [cars-data.com, "Suzuki
@@ -902,6 +907,8 @@ pub struct AppliedCalibration {
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
     /// The first gear set's ratios and final drive ([`gear_ratios`]).
     pub gear_ratios: Option<GearRatios>,
+    /// `gearbox.gears.redline_rpm` ([`redline_rpm`]).
+    pub redline_rpm: Option<f64>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
     /// The torque the power curve passes through, (rpm, Nm) ([`torque_anchors`]).
@@ -973,6 +980,7 @@ impl AppliedCalibration {
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
                 gear_ratios: gear_ratios(id),
+                redline_rpm: redline_rpm(id),
                 upshift_rpm: upshift_rpm(id),
                 torque_anchors: torque_anchors(id),
                 throttle_map: throttle_map(id),
@@ -1008,6 +1016,7 @@ impl AppliedCalibration {
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
             || self.gear_ratios.is_some()
+            || self.redline_rpm.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
             || self.upshift_clutch_s.is_some()
@@ -1085,6 +1094,9 @@ impl AppliedCalibration {
         // Set apart: one more key in the macro above passes its recursion limit
         json["upshiftClutchS"] = lc_sim::serde_json::json!(self.upshift_clutch_s);
         json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
+        if let Some(rpm) = self.redline_rpm {
+            json["redlineRpm"] = lc_sim::serde_json::json!(rpm);
+        }
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
         }
@@ -2111,6 +2123,16 @@ fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
     }
 }
 
+/// Car `car_id`'s V4 rev limiter (rpm; `gearbox.gears.redline_rpm`), in place of its config's. The page shows the same
+/// figure (`src/lib/sim/v4-revs.ts`).
+#[must_use]
+pub fn redline_rpm(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "porsche-934-rsr" => Some(7000.0),
+        _ => None,
+    }
+}
+
 /// Car `car_id`'s V4 auto upshift point (rpm; `gearbox.gears.upshift_rpm`), in place of its config's.
 #[must_use]
 pub fn upshift_rpm(car_id: &str) -> Option<f64> {
@@ -2118,6 +2140,8 @@ pub fn upshift_rpm(car_id: &str) -> Option<f64> {
         // From 6500: at its fitted drag the car never reached 6500 in 4th and topped out there, 8 % under the power 5th
         // gives at the same speed. This model's own fit (the module's **Power and shift point**)
         "liana" => Some(6200.0),
+        // Under its 7000 rpm limiter ([`redline_rpm`]; the module's **Power and shift point**)
+        "porsche-934-rsr" => Some(6900.0),
         _ => None,
     }
 }
@@ -2554,8 +2578,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
-/// is.
+/// ([`power_scale`] and [`torque_anchors`]), the gears ([`gear_ratios`]), the limiter ([`redline_rpm`]), the upshift
+/// ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2627,6 +2651,9 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     apply_torque_anchors(car_id, config);
     apply_gear_ratios(car_id, config);
+    if let Some(rpm) = redline_rpm(car_id) {
+        config.gearbox.gears.redline_rpm = rpm;
+    }
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;
     }
