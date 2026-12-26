@@ -37,6 +37,11 @@ export const V4_LINE_MOVES: Readonly<Record<string, readonly V4LineMove[]>> = {
     { line: "f1", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0] },
     { line: "gt3", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0] },
   ],
+  norisring: [
+    // The left-hander at 960 m. The GT3s' line swings from the right side to hard left within 40 m, where the AMG still had to
+    // brake: its rear stepped out, every lap. Moved to the line of least curvature, and least change of it
+    { line: "gt3", from: 860, moves: [0, 0.1, 0.29, 0.46, 0.53, 0.47, 0.09, -0.52, -0.97, -1.1, -1.01, -0.75, -0.41, -0.07, 0.03, 0] },
+  ],
   riverside: [
     // The esses at 930-1040 m. The GT3s' line all but straightens at 936 m and turns its hardest 20 m on: the Chaparrals,
     // the 934 and the M1 slid off by 7-20 m on the left. Moved to the line of least sideways g, and least change of it,
