@@ -13,12 +13,13 @@
  */
 import type { AiErsIntent } from "./ai-racecraft";
 import type { RaceFuelLoad } from "./race-fuel";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import { type CarSimProfile, F12026CarSim } from "./f12026-car/F12026CarSim";
 import type { SimulatorCar } from "./simulator-car";
 import { followedCar, placeFollowed } from "./f12026-car/settle-memo";
+import { createGroundHit, type GroundQuery } from "./f12026-car/TrackColliderQuery";
 import type { FollowedPose } from "./f12026-car/VehiclePhysics";
 import { v4CapToSend, v4PlanBrakingMs2 } from "./v4-cap-limits";
 import { isRainCompound } from "./wet-tyres";
@@ -70,6 +71,55 @@ export interface V4FieldPort {
   setErsIntent?(slot: number, intent: AiErsIntent | null): void;
   /** Grid place `slot`'s race fuel for V4 (kg, burnt as it drives), sent once its car is there; `burns` false: out again */
   setCarFuel?(slot: number, kg: number, burns: boolean): void;
+}
+
+/** A spot a car was put on (`placedOn`): world x / z, heading (rad) and speed (m/s) */
+export interface PlacedSpot {
+  readonly x: number;
+  readonly z: number;
+  readonly yawRad: number;
+  readonly speedMs: number;
+}
+
+/** How far above the height it is thought to be at the ground under a spot is looked for (m): not a bridge's deck */
+const SPOT_PROBE_UP_M = 1;
+const spotHit = createGroundHit();
+const spotUp = new THREE.Vector3();
+const spotLeft = new THREE.Vector3();
+const spotAhead = new THREE.Vector3();
+const spotBasis = new THREE.Matrix4();
+const spotTurn = new THREE.Quaternion();
+
+/**
+ * The pose of a car standing on `spot`: on the ground there and level with it (about `nearY`, the height without
+ * ground), at the spot's speed along its heading, pedals off; `gear` and `rpm` are what it shows meanwhile
+ */
+export function spotPose(spot: PlacedSpot, ground: GroundQuery | null | undefined, nearY: number, gear: number, rpm: number): FollowedPose {
+  let y = nearY;
+  spotUp.set(0, 1, 0);
+  if (ground?.query(spot.x, spot.z, nearY + SPOT_PROBE_UP_M, spotHit)) {
+    y = spotHit.height;
+    spotUp.set(spotHit.nx, spotHit.ny, spotHit.nz).normalize();
+  }
+  // Model axes: +X left, +Y up, +Z forward
+  spotLeft.set(Math.cos(spot.yawRad), 0, -Math.sin(spot.yawRad));
+  spotAhead.crossVectors(spotLeft, spotUp).normalize();
+  spotLeft.crossVectors(spotUp, spotAhead);
+  spotTurn.setFromRotationMatrix(spotBasis.makeBasis(spotLeft, spotUp, spotAhead));
+  return {
+    pos: [spot.x, y, spot.z],
+    quat: [spotTurn.x, spotTurn.y, spotTurn.z, spotTurn.w],
+    vel: [spot.speedMs * spotAhead.x, spot.speedMs * spotAhead.y, spot.speedMs * spotAhead.z],
+    yawRate: 0,
+    steerAngle: 0,
+    speedKmh: spot.speedMs * 3.6,
+    rpm,
+    throttle: 0,
+    brake: 0,
+    gear,
+    wheelSpinRad: [0, 0, 0, 0],
+    wheelHubY: [NaN, NaN, NaN, NaN],
+  };
 }
 
 /** The most a car is drawn ahead of a pose it has not been given a newer one after (s; as the player's, POSE_LEAD_MAX_S) */
@@ -175,6 +225,7 @@ export class V4FieldCar extends F12026CarSim {
     // A new run starts on the garage's load, as the TS car's just has: an earlier race's fuel is not carried into one
     // that burns none
     if (this.slot > 0) this.port?.setCarFuel?.(this.slot, this.telemetry.fuelKg, false);
+    this.followSpot();
     this.port?.place(this.slot, this);
   }
 
@@ -182,6 +233,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToDistance(sMeters, speedMs, lateral, keepTyres);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.followSpot();
     this.port?.place(this.slot, this);
   }
 
@@ -189,6 +241,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToTurn(turnNumber);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.followSpot();
     this.port?.place(this.slot, this);
   }
 
@@ -197,7 +250,19 @@ export class V4FieldCar extends F12026CarSim {
     super.restorePose(pose);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.followSpot();
     this.port?.place(this.slot, this);
+  }
+
+  /**
+   * Until V4 has a car put on a spot, the page's is on that spot too: not where the old model's settle rolled it to
+   * (millimetres on a slope), so nothing the field reads of it is that model's springs'
+   */
+  private followSpot(): void {
+    const on = this.placedOn;
+    // (not from the TS car's own constructor, which places it before this car has its port)
+    if (!on || !this.port) return;
+    this.followExternalPose(spotPose(on, this.groundQuery, this.worldPosition.y, this.telemetry.gear, this.telemetry.rpm), 0);
   }
 
   /** A race's fuel: the TS car's load, and V4's car given the same (the player's goes as its session's: see V4FieldPlayerCar) */
