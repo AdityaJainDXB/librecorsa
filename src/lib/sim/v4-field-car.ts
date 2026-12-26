@@ -22,6 +22,7 @@ import { followedCar, placeFollowed } from "./f12026-car/settle-memo";
 import { createGroundHit, type GroundQuery } from "./f12026-car/TrackColliderQuery";
 import type { FollowedPose } from "./f12026-car/VehiclePhysics";
 import { v4CapToSend, v4PlanBrakingMs2 } from "./v4-cap-limits";
+import { fieldTyreGrip } from "./v4-field-tyre";
 import { isRainCompound } from "./wet-tyres";
 
 /** What `restorePose` takes (simulator-car.ts) */
@@ -137,6 +138,7 @@ export class V4FieldCar extends F12026CarSim {
   private drawnLeadS = 0;
   /** Its last pose's yaw rate (rad/s, + left), for the drawn heading over `drawnLeadS` */
   private poseYawRate = 0;
+  private tyreGrip: ReturnType<typeof fieldTyreGrip> | null = null;
 
   constructor(
     track: BuiltTrackData,
@@ -278,6 +280,11 @@ export class V4FieldCar extends F12026CarSim {
     if (!wear) return 0;
     const at = this.slot * 4;
     return this.vehicle.tyreWearToCliffOf((i) => wear[at + i] / 255);
+  }
+
+  override aiTyreGrip(): number {
+    this.tyreGrip ??= fieldTyreGrip(this.config);
+    return this.tyreGrip(this.tireCompound, this.vehicle);
   }
 
   /** Contact between cars is V4's */
