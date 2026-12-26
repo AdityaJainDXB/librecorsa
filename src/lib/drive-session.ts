@@ -10184,13 +10184,15 @@ export class DriveSession {
         // A manual start holds the car on the grid through the lights with its engine live (a race in the worker holds
         // its car there: the controls go on, which keep its clock running); an assisted one stops it
         // (not while an AI race's grid stands before its lights, after qualifying: the car waits still)
+        // (never on the touch controls, which have nothing to hold as the clutch: they get the assisted launch, whatever
+        // the setting says, and a controller plugged in has its own again)
+        const launchOf = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox, touch: touchInput.active };
         const mpManualStart = mpRace
-          ? mpRace.start.startType !== "rolling" && !settingsNow.autoGearbox && (mpRace.start.manualStart ?? settingsNow.race.launch === "manual")
+          ? startLaunch({ ...launchOf, startType: mpRace.start.startType, manualStart: mpRace.start.manualStart }) === "manual"
           : false;
-        const gridHeld = raceInWorker
-          ? aiField.playerFrozen && aiField.manualStart && !aiField.gridStanding
-          : (aiField?.playerFrozen === true && aiField.manualStart && !aiField.gridStanding) ||
-            (mpFrame?.phase === "lights" && mpManualStart);
+        const aiManualStart = aiField?.manualStart === true && !launchOf.touch;
+        const gridHeld =
+          (aiField?.playerFrozen === true && aiManualStart && !aiField.gridStanding) || (!raceInWorker && mpFrame?.phase === "lights" && mpManualStart);
         if (!raceInWorker) {
           physics.gridHold = gridHeld;
           // A race is on for the car whatever its class (its tyres keep a heat history), from the lights to its flag
@@ -10290,7 +10292,7 @@ export class DriveSession {
           ? undefined
           : rollingAutoLimiterMs({
               paceMs: rollingPaceMs,
-              assisted: launchAssisted({ autoGearbox: settingsNow.autoGearbox, ownLaunch: settingsNow.race.launch, roomManualStart: mpRace?.start.manualStart }),
+              assisted: launchAssisted({ ...launchOf, roomManualStart: mpRace?.start.manualStart }),
               autopilot: physics.aiAutopilot,
             });
         const effectiveLimiterMs =
@@ -10838,7 +10840,7 @@ export class DriveSession {
       // (a manual start never sees the assisted start's cue). The countdown pip as the player is put on an online grid
       {
         const entry = multiplayerSync.raceStatus;
-        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox };
+        const own = { ownLaunch: settingsNow.race.launch, autoGearbox: settingsNow.autoGearbox, touch: touchInput.active };
         let notice: StartNotice | undefined;
         if (mpRace && mpFrame?.phase === "countdown") {
           notice = {
@@ -10850,7 +10852,7 @@ export class DriveSession {
           };
         } else if (aiField?.gridStanding && physics.telemetry.race?.phase === "lights") {
           // An AI race's grid after qualifying, standing before its lights: a manual start gets its tip there too
-          const launch = aiField.manualStart ? "manual" : "assisted";
+          const launch = aiField.manualStart && !own.touch ? "manual" : "assisted";
           notice = { leftS: physics.telemetry.race.countdownS ?? 0, clock: false, grid: true, launch, penalties: true };
         } else if (!mpRace && entry.state === "joined" && entry.startsMs !== null) {
           // A scheduled race: its lights on this device's clock, its rules the same for everyone (penalties on)
