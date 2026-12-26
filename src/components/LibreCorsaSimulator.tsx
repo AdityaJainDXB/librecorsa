@@ -1051,9 +1051,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
 
 
   const handleAeroPresetChange = useCallback((preset: AeroSetupPreset) => {
-    if (setupLockRef.current?.aero) return;
+    // (a race under way keeps the package it started on, as the car does)
+    if (setupLockRef.current?.aero || session?.setupHeldByRace()) return;
     setAeroPreset(preset);
-    if (session) session.car.aeroPreset = preset;
+    session?.setAeroPreset(preset);
   }, [session]);
 
   // The preferences only change the settings: the session applies them to the car and the scene
@@ -1081,13 +1082,14 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
-    if (setupLockRef.current?.setup) return;
+    // (a race under way takes none of the setup, so nothing is saved as if it had)
+    if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
 
   const handleChangeChassisSetup = useCallback((next: ChassisSetup) => {
-    if (setupLockRef.current?.setup) return;
+    if (setupLockRef.current?.setup || session?.setupHeldByRace()) return;
     session?.setChassisSetup(next);
     saveChassisSetup(vehicleModelRef.current, next);
   }, [session]);
@@ -1174,7 +1176,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setLaunchHint,
     // The round's weather and time of day over the player's own, for the drive only (gone on leaving: leaveSession)
     applyConditions: (c) => {
-      setRulesOverlay(careerOverlay(c));
+      const next = setRulesOverlay(careerOverlay(c));
+      // The round's road and its tyre now, before the car is placed: React's render would bring them after the start,
+      // when a race holds the tyres
+      getTrackEnv().setConditions(resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay));
+      session?.fitRecommendedTyre(true);
     },
   });
   /**
@@ -1215,6 +1221,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(
     () =>
       subscribeF1ModPhysics(() => {
+        // The car is fixed in an online race: the swap would put it back on the start as new
+        if (session?.race.kind === "mp") return;
         const car = carIdRef.current;
         if (!carTakesPhysicsSwitch(car)) return;
         const vehicle = carPhysics(car);
@@ -2196,8 +2204,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (!keepChallengeCompound) handleTireCompoundChange(resolved.compound);
       handleAeroPresetChange(resolved.aero);
       handleChangeLiveTuner(resolved.tuner);
+      const applied = tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) });
       setSetupBoardNotice({
-        text: tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) }),
+        // (in a race only its electronics go on)
+        text: sessionRef.current?.setupHeldByRace() ? `${applied} · ${tr("menu.garage.raceKept")}` : applied,
         vehicle: targetVehicle,
         undo: () => {
           if (vehicleModelRef.current !== targetVehicle || sessionRef.current !== startSession) return;
