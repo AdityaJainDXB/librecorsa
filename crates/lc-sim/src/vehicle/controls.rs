@@ -6,7 +6,7 @@ use super::helpers::*;
 use super::state::{DrsQueue, FlapStretchCache, VehicleEvent, VehicleInputs, VehiclePhysics};
 use super::step::VehicleEnv;
 use crate::js;
-use crate::auto_gearbox::{AutoShiftInput, BRAKING, auto_shift};
+use crate::auto_gearbox::{AutoShiftInput, auto_shift};
 use crate::config::GearPattern;
 use crate::v4::PhysicsModel;
 use crate::straight_mode_zones::{
@@ -323,12 +323,12 @@ impl VehiclePhysics {
         let shift = auto_shift(&self.auto_shift_in, &self.auto_shift_schedule, &mut self.manual_shift);
         if shift == 0 {
             let a = self.auto_shift_in;
-            if self.ai_kickdown && self.kickdown_wanted(&a) && self.auto_downshift_suits(brake) {
+            if self.ai_kickdown && self.kickdown_wanted(&a) && self.auto_downshift_suits(false) {
                 self.auto_request_shift(self.gear - 1);
             }
             return;
         }
-        if shift < 0 && !self.auto_downshift_suits(brake) {
+        if shift < 0 && !self.auto_downshift_suits(true) {
             return;
         }
         let through_spin = shift > 0 && self.auto_shift_in.driven_spinning && road < self.auto_shift_schedule.upshift_rpm;
@@ -339,12 +339,15 @@ impl VehiclePhysics {
         }
     }
 
-    /// Whether the automatic box takes the gear below now, `brake` the pedal. V4: not into first until second is under
-    /// [`V4_AUTO_FIRST_GEAR_BELOW`] of the redline, and under braking not until the gear below lands at
-    /// [`V4_AUTO_BRAKE_DOWNSHIFT_LAND`] of it or less. A lugging engine takes the gear whatever; the paddles never ask.
-    /// Always on V3. Reads the road speed of the last [`Self::update_basis`].
+    /// Whether the automatic box takes the gear below now. V4: not into first until second is under
+    /// [`V4_AUTO_FIRST_GEAR_BELOW`] of the redline, and with `by_landing` not until the gear below lands at
+    /// [`V4_AUTO_DOWNSHIFT_LAND`] of it or less. The box's own downshifts ask by landing whatever the pedals, so a gear
+    /// held back under braking is not dropped in mid-corner by them. The AI kickdown and the driver's lift downshift go
+    /// for drive and ask by landing only under braking: off the brake the lift downshift can still take that gear.
+    /// A lugging engine takes the gear whatever; the paddles never ask. Always on V3. Reads the road speed of the last
+    /// [`Self::update_basis`].
     #[must_use]
-    pub fn auto_downshift_suits(&self, brake: f64) -> bool {
+    pub fn auto_downshift_suits(&self, by_landing: bool) -> bool {
         if self.model != PhysicsModel::V4 || self.gear < 2 {
             return true;
         }
@@ -356,9 +359,9 @@ impl VehiclePhysics {
         if self.gear == 2 && here >= V4_AUTO_FIRST_GEAR_BELOW * redline {
             return false;
         }
-        let land = V4_AUTO_BRAKE_DOWNSHIFT_LAND * redline;
+        let land = V4_AUTO_DOWNSHIFT_LAND * redline;
         let cap = self.auto_shift_schedule.brake_downshift.map_or(land, |b| js::min(b.rpm, land));
-        brake <= BRAKING || self.road_rpm(self.gear - 1, None) <= cap
+        !by_landing || self.road_rpm(self.gear - 1, None) <= cap
     }
 
     /// `kickdownWanted`: an AI driver's kickdown into the gear below where it gives clearly more power.

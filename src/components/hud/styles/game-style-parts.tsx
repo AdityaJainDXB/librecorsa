@@ -101,8 +101,8 @@ export function useTimingEvent(t: CarTelemetry, holdMs = 3000): TimingEvent | nu
 /** How hard the car must be braking for the hint to count as a corner approach */
 const APPROACH_URGENCY = 0.35;
 /** The share of the shift point a suggested gear may turn at the target speed, and the share second must be under
- * there for first: the automatic box's own rules under braking (V4_AUTO_BRAKE_DOWNSHIFT_LAND and
- * V4_AUTO_FIRST_GEAR_BELOW in lc-sim), so the hint does not ask for a gear the box will not take */
+ * there for first: the automatic box's own rules (V4_AUTO_DOWNSHIFT_LAND and V4_AUTO_FIRST_GEAR_BELOW in lc-sim),
+ * so the hint does not ask for a gear the box will not take */
 const GEAR_LAND_SHARE = 0.8;
 const FIRST_GEAR_BELOW = 0.5;
 

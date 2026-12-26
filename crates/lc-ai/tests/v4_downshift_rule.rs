@@ -1,15 +1,15 @@
-//! V4's two rules for the automatic box's downshifts (`VehiclePhysics::auto_downshift_suits`). Under braking the gear
-//! below is taken only once it lands at 80 % of the redline or less (or at the car's own brake point, where that is
-//! lower). First goes in only once second is under 50 % of the redline, or would lug. The paddles go their own way, a
-//! stop and a standing start are in first, and V3 shifts as before. The AMG is built in; the rest of the fleet is read
-//! where its export is.
+//! V4's two rules for the automatic box's downshifts (`VehiclePhysics::auto_downshift_suits`). The box takes the gear
+//! below only once it lands at 80 % of the redline or less (or at the car's own brake point, where that is lower),
+//! braking or not; the player's lift downshift keeps that only under braking. First goes in only once second is under
+//! 50 % of the redline, or would lug. The paddles go their own way, a stop and a standing start are in first, and V3
+//! shifts as before. The AMG is built in; the rest of the fleet is read where its export is.
 
 use std::path::PathBuf;
 
 use lc_ai::{MAX_GRID_CARS, SimWorld};
 use lc_sim::PhysicsModel;
 use lc_sim::config::builtin::VEHICLE_CODE_AMG_GT3;
-use lc_sim::vehicle::{V4_AUTO_BRAKE_DOWNSHIFT_LAND, V4_AUTO_FIRST_GEAR_BELOW, VehicleInputs};
+use lc_sim::vehicle::{V4_AUTO_DOWNSHIFT_LAND, V4_AUTO_FIRST_GEAR_BELOW, VehicleInputs};
 
 const DT: f64 = 0.002;
 const CODE: u32 = 60;
@@ -61,11 +61,11 @@ fn gear(w: &SimWorld) -> i32 {
     w.cars()[0].vehicle.gear
 }
 
-/// Steps with these pedals for `seconds`, or until the car has stopped, noting every downshift.
-fn run(w: &mut SimWorld, seconds: f64, throttle: f64, brake: f64, downs: &mut Vec<Down>) {
+/// Steps with these inputs for `seconds`, or until the car has stopped, noting every downshift.
+fn run(w: &mut SimWorld, seconds: f64, inputs: VehicleInputs, downs: &mut Vec<Down>) {
     for _ in 0..(seconds / DT) as usize {
         let before = gear(w);
-        step(w, pedals(throttle, brake));
+        step(w, inputs);
         let v = &w.cars()[0].vehicle;
         if v.gear < before && v.gear >= 1 {
             let redline = v.config.gearbox.gears.redline_rpm;
@@ -73,13 +73,13 @@ fn run(w: &mut SimWorld, seconds: f64, throttle: f64, brake: f64, downs: &mut Ve
             let from_rpm = v.road_rpm(before, None);
             downs.push(Down {
                 to: v.gear,
-                brake,
+                brake: inputs.brake,
                 land: v.road_rpm(v.gear, None) / redline,
                 from: from_rpm / redline,
                 lugging: from_rpm < v.auto_shift_schedule.lug_rpm,
             });
         }
-        if throttle == 0.0 && v.speed_ms() < 0.5 {
+        if inputs.throttle == 0.0 && v.speed_ms() < 0.5 {
             break;
         }
     }
@@ -87,18 +87,19 @@ fn run(w: &mut SimWorld, seconds: f64, throttle: f64, brake: f64, downs: &mut Ve
 
 /// Flat out for `flat_out_s`, then `brake` on the pedal (0 = off both pedals) to a stop.
 fn to_a_stop(w: &mut SimWorld, flat_out_s: f64, brake: f64) -> Vec<Down> {
-    run(w, flat_out_s, 1.0, 0.0, &mut Vec::new());
+    run(w, flat_out_s, pedals(1.0, 0.0), &mut Vec::new());
     let mut downs = Vec::new();
-    run(w, 60.0, 0.0, brake, &mut downs);
+    run(w, 60.0, pedals(0.0, brake), &mut downs);
     downs
 }
 
-/// What either rule forbids among `downs`, `brake_cap` the landing share allowed under braking.
-fn broken(downs: &[Down], brake_cap: f64) -> Vec<String> {
+/// What either rule forbids among `downs`, `cap` the landing share allowed: under braking, and for the box without
+/// the player's layer (`alone`) whatever the pedals.
+fn broken(downs: &[Down], cap: f64, alone: bool) -> Vec<String> {
     let mut out = Vec::new();
     for d in downs.iter().filter(|d| !d.lugging) {
-        if d.brake > 0.05 && d.land > brake_cap + 1e-3 {
-            out.push(format!("lands at {:.1} % under braking (at most {:.1} %): {d:?}", d.land * 100.0, brake_cap * 100.0));
+        if (alone || d.brake > 0.05) && d.land > cap + 1e-3 {
+            out.push(format!("lands at {:.1} % (at most {:.1} %): {d:?}", d.land * 100.0, cap * 100.0));
         }
         if d.to == 1 && d.from >= V4_AUTO_FIRST_GEAR_BELOW + 1e-3 {
             out.push(format!("first with second at {:.1} %: {d:?}", d.from * 100.0));
@@ -107,10 +108,10 @@ fn broken(downs: &[Down], brake_cap: f64) -> Vec<String> {
     out
 }
 
-fn brake_cap(w: &SimWorld) -> f64 {
+fn landing_cap(w: &SimWorld) -> f64 {
     let v = &w.cars()[0].vehicle;
     let redline = v.config.gearbox.gears.redline_rpm;
-    v.auto_shift_schedule.brake_downshift.map_or(V4_AUTO_BRAKE_DOWNSHIFT_LAND, |b| V4_AUTO_BRAKE_DOWNSHIFT_LAND.min(b.rpm / redline))
+    v.auto_shift_schedule.brake_downshift.map_or(V4_AUTO_DOWNSHIFT_LAND, |b| V4_AUTO_DOWNSHIFT_LAND.min(b.rpm / redline))
 }
 
 /// The speed at which gear `g` turns the engine at `share` of the redline.
@@ -136,17 +137,17 @@ fn rolling(model: PhysicsModel, aids: bool, g: i32, share: f64) -> SimWorld {
 fn under_braking_the_gear_below_lands_at_80_per_cent_or_less() {
     for pedal in [1.0, 0.4, 0.1] {
         let mut w = car(PhysicsModel::V4, None, false, 5.0);
-        let cap = brake_cap(&w);
+        let cap = landing_cap(&w);
         let downs = to_a_stop(&mut w, 12.0, pedal);
         assert!(downs.len() >= 3, "pedal {pedal}: {downs:?}");
-        let bad = broken(&downs, cap);
+        let bad = broken(&downs, cap, true);
         assert!(bad.is_empty(), "pedal {pedal}:\n  {}", bad.join("\n  "));
         // V3 keeps the car's own points: the AMG's brake point is 85 % of its redline, and first comes early
         let mut w = car(PhysicsModel::V3, None, false, 5.0);
         let old = to_a_stop(&mut w, 12.0, pedal);
         assert!(old.iter().any(|d| d.to == 1 && d.from > V4_AUTO_FIRST_GEAR_BELOW), "pedal {pedal}: {old:?}");
         if pedal > 0.3 {
-            assert!(old.iter().any(|d| d.land > V4_AUTO_BRAKE_DOWNSHIFT_LAND + 0.02), "pedal {pedal}: {old:?}");
+            assert!(old.iter().any(|d| d.land > V4_AUTO_DOWNSHIFT_LAND + 0.02), "pedal {pedal}: {old:?}");
         }
     }
 }
@@ -157,7 +158,7 @@ fn first_waits_for_second_to_fall_under_half_the_redline() {
     for brake in [0.6, 0.0] {
         let mut w = rolling(PhysicsModel::V4, false, 2, 0.62);
         let mut downs = Vec::new();
-        run(&mut w, 40.0, 0.0, brake, &mut downs);
+        run(&mut w, 40.0, pedals(0.0, brake), &mut downs);
         assert_eq!(downs.len(), 1, "brake {brake}: {downs:?}");
         assert!(downs[0].from < V4_AUTO_FIRST_GEAR_BELOW, "brake {brake}: {downs:?}");
     }
@@ -171,6 +172,46 @@ fn first_waits_for_second_to_fall_under_half_the_redline() {
     }
 }
 
+/// Where AI laps of Spielberg and Monaco took a gear held under braking as the brake came off at turn-in, at 81-87 %
+/// of the redline and 1.5-1.9 g: the car, the gear it was in and the speed (km/h).
+const TURN_INS: [(&str, i32, f64); 4] =
+    [("ferrari-488-gte", 3, 127.0), ("ferrari-488-gte", 4, 152.0), ("aston-vantage-gte", 3, 129.0), ("aston-vantage-gte", 4, 155.0)];
+
+#[test]
+fn a_gear_held_under_braking_does_not_drop_in_at_turn_in() {
+    let Some(dir) = fleet_dir() else {
+        println!("SKIP  fleet: not exported here");
+        return;
+    };
+    for (id, from, kmh) in TURN_INS {
+        let config = std::fs::read_to_string(dir.join(format!("{id}.json"))).unwrap();
+        let mut w = car(PhysicsModel::V4, Some((id, &config)), false, (kmh + 40.0) / 3.6);
+        w.cars_mut()[0].vehicle.gear = from;
+        let cap = landing_cap(&w);
+        let mut downs = Vec::new();
+        while w.cars()[0].vehicle.speed_ms() * 3.6 > kmh {
+            run(&mut w, DT, pedals(0.0, 0.6), &mut downs);
+        }
+        // Braked to turn-in, the gear is held: the one below would still land over the cap
+        let v = &w.cars()[0].vehicle;
+        let below = v.road_rpm(from - 1, None) / v.config.gearbox.gears.redline_rpm;
+        assert_eq!(v.gear, from, "{id}: {downs:?}");
+        assert!(below > cap, "{id}: {from}>{} would land at {:.1} %", from - 1, below * 100.0);
+        // Off both pedals round the corner: it comes in once it fits
+        downs.clear();
+        let mut lat = 0.0f64;
+        for _ in 0..1500 {
+            run(&mut w, DT, VehicleInputs { steer: 0.15, ..VehicleInputs::default() }, &mut downs);
+            lat = lat.max(w.cars()[0].vehicle.telemetry.lat_g.abs());
+        }
+        println!("{id:>22} {from}>{} from {:.1} % at turn-in, {lat:.2} g: {downs:?}", from - 1, below * 100.0);
+        assert!(lat > 1.0, "{id}: cornering, {lat:.2} g");
+        let bad = broken(&downs, cap, true);
+        assert!(bad.is_empty(), "{id}:\n  {}", bad.join("\n  "));
+        assert_eq!(gear(&w), from - 1, "{id}: {downs:?}");
+    }
+}
+
 #[test]
 fn a_second_gear_that_would_lug_still_gives_way_to_first() {
     // A car whose lug point is above the rules' two: second at 65 % of the redline lugs, and first goes in, braking or not
@@ -179,7 +220,7 @@ fn a_second_gear_that_would_lug_still_gives_way_to_first() {
         let v = &mut w.cars_mut()[0].vehicle;
         v.auto_shift_schedule.lug_rpm = 0.70 * v.config.gearbox.gears.redline_rpm;
         let mut downs = Vec::new();
-        run(&mut w, 0.5, 0.0, brake, &mut downs);
+        run(&mut w, 0.5, pedals(0.0, brake), &mut downs);
         assert_eq!(gear(&w), 1, "brake {brake}");
         assert!(downs[0].from > 0.6 && downs[0].lugging, "brake {brake}: {downs:?}");
     }
@@ -252,10 +293,10 @@ fn every_fleet_car_keeps_both_rules() {
     let mut fails = Vec::new();
     for (id, config) in &cars {
         let mut shifted = 0;
-        // The box alone, and with the player's layer (TC, ABS and its own downshift by drive)
-        for (aids, pedal) in [(false, 1.0), (false, 0.1), (true, 1.0), (true, 0.1)] {
+        // The box alone, braking and coasting, and with the player's layer (TC, ABS and its own downshift by drive)
+        for (aids, pedal) in [(false, 1.0), (false, 0.1), (false, 0.0), (true, 1.0), (true, 0.1)] {
             let mut w = car(PhysicsModel::V4, Some((id, config)), aids, 5.0);
-            let cap = brake_cap(&w);
+            let cap = landing_cap(&w);
             let downs = to_a_stop(&mut w, if cfg!(debug_assertions) { 8.0 } else { 14.0 }, pedal);
             let land = downs.iter().filter(|d| !d.lugging).map(|d| d.land).fold(0.0, f64::max);
             let first = downs.iter().find(|d| d.to == 1).map(|d| d.from);
@@ -266,7 +307,7 @@ fn every_fleet_car_keeps_both_rules() {
                 first.map(|f| (f * 1000.0).round() / 10.0)
             );
             shifted += downs.len();
-            fails.extend(broken(&downs, cap).into_iter().map(|f| format!("{id}, layer {aids}, pedal {pedal}: {f}")));
+            fails.extend(broken(&downs, cap, !aids).into_iter().map(|f| format!("{id}, layer {aids}, pedal {pedal}: {f}")));
             // Held on the brake where it stopped, it is in first
             for _ in 0..1000 {
                 step(&mut w, pedals(0.0, 1.0));
