@@ -344,14 +344,13 @@ fn v4_multiclass_real_world_envelopes() {
         grips.iter().map(|(t, g)| format!("{t:.0}°C {g:.3}")).collect::<Vec<_>>().join(", ")
     );
     println!("    peak {peak_g:.3} at {peak_t:.0} °C; 75 °C {:.3} ({:+.1} %), 130 °C {:.3} ({:+.1} %)", at(75.0), 100.0 * (at(75.0) / peak_g - 1.0), at(130.0), 100.0 * (at(130.0) / peak_g - 1.0));
-    // The window is the car's own thermal curve (its data), V4's one law of grip against temperature: the plateau,
-    // within 0.1 % of the peak, must reach into 95–115 °C, and the grip be below it at 75 °C and at 130 °C (the LC26's
-    // curve: 0.960 of the peak)
+    // The window is the car's own thermal curve (its data): the plateau, within 0.1 % of the peak, must reach into
+    // 95–115 °C, and the grip be below it at 75 °C and at 130 °C
     let plateau: Vec<f64> = grips.iter().filter(|p| p.1 >= 0.999 * peak_g).map(|p| p.0).collect();
     let (p_lo, p_hi) = (plateau[0], plateau[plateau.len() - 1]);
     println!("    plateau (within 0.1 % of the peak) {p_lo:.0}–{p_hi:.0} °C");
     assert!(p_hi >= 95.0 && p_lo <= 115.0, "the LC26's grip window {p_lo}–{p_hi} °C misses 95–115 °C");
-    assert!(at(75.0) < peak_g && at(130.0) < 0.965 * peak_g, "grip does not fall away outside the window");
+    assert!(at(75.0) < peak_g && at(130.0) < 0.95 * peak_g, "grip does not fall away outside the window");
     // Falls cleanly: never rises again moving away from the peak
     assert!(grips.windows(2).all(|w| if w[1].0 <= peak_t { w[1].1 >= w[0].1 - 1e-9 } else { w[1].1 <= w[0].1 + 1e-9 }));
     let top_x = top_speed(&lc26, true);
