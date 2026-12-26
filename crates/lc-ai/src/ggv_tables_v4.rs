@@ -61,9 +61,9 @@ pub const GGV4_AMG_GT3: GgvTable = GgvTable {
 /// `aston-vantage-gte` on V4, on the GT3 medium.
 pub const GGV4_ASTON_VANTAGE_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.613, 1.715, 1.835, 1.96, 2.109, 2.299, 2.486, 2.592],
-    brake_g: &[1.904, 1.978, 2.048, 2.122, 2.17, 2.221, 2.273, 2.348],
-    accel_g: &[0.717, 0.563, 0.439, 0.382, 0.264, 0.163, 0.051, -0.024],
+    lat_g: &[1.592, 1.688, 1.806, 1.93, 2.077, 2.264, 2.448, 2.55],
+    brake_g: &[1.88, 1.96, 2.03, 2.114, 2.169, 2.222, 2.275, 2.349],
+    accel_g: &[0.716, 0.56, 0.439, 0.382, 0.264, 0.163, 0.051, -0.024],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 15.5,
     wheelbase_m: 2.72,
@@ -182,8 +182,8 @@ pub const GGV4_F12026_CAR: GgvTable = GgvTable {
 /// `ferrari-488-gte` on V4, on the GT3 hard.
 pub const GGV4_FERRARI_488_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.574, 1.669, 1.76, 1.88, 2.034, 2.223, 2.395, 2.501],
-    brake_g: &[1.827, 1.915, 2.007, 2.107, 2.157, 2.209, 2.275, 2.351],
+    lat_g: &[1.557, 1.649, 1.738, 1.856, 2.007, 2.193, 2.365, 2.469],
+    brake_g: &[1.812, 1.906, 1.997, 2.107, 2.157, 2.209, 2.275, 2.351],
     accel_g: &[0.906, 0.635, 0.544, 0.395, 0.27, 0.159, 0.052, -0.067],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.9,
@@ -391,9 +391,9 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 /// `porsche-911-rsr` on V4, on the GT3 medium.
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.564, 1.659, 1.763, 1.921, 2.133, 2.389, 2.635, 2.705],
-    brake_g: &[1.884, 1.96, 2.044, 2.121, 2.168, 2.217, 2.267, 2.32],
-    accel_g: &[0.87, 0.615, 0.419, 0.349, 0.241, 0.102, 0.056, -0.29],
+    lat_g: &[1.546, 1.638, 1.738, 1.895, 2.107, 2.353, 2.596, 2.66],
+    brake_g: &[1.857, 1.948, 2.037, 2.12, 2.168, 2.217, 2.268, 2.321],
+    accel_g: &[0.87, 0.616, 0.419, 0.349, 0.24, 0.102, 0.056, -0.29],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
     wheelbase_m: 2.523,
@@ -452,7 +452,7 @@ pub fn ggv_table_v4_key(model_id: &str) -> Option<&'static str> {
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
     ("amg-gt3", "e6866f2d0047e4f9"),
-    ("aston-vantage-gte", "b6654d3d583dfaf4"),
+    ("aston-vantage-gte", "cd5825b92e4f14df"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
     ("bmw-m6-gt3", "0f4588ad6c74303e"),
@@ -463,7 +463,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("euronascar", "17484ce4c2a90cfe"),
     ("f1-2007", "4be55ebf612e86d6"),
     ("f12026-car", "21d98af34f851141"),
-    ("ferrari-488-gte", "1255fac32ab0af3b"),
+    ("ferrari-488-gte", "fabece9e4cedf7b3"),
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "d496446b296700c1"),
+    ("porsche-911-rsr", "cfdba7817f791b18"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),

@@ -111,9 +111,9 @@ fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
     assert_eq!(base.chassis.ffb_reference_nm, None);
     // The class's figure and what the car's config holds of its data's grip, along and across
     let cars = [
-        ("ferrari-488-gte", 1.20, 1.0),
-        ("porsche-911-rsr", 1.20, 1.13),
-        ("aston-vantage-gte", 1.20, 1.12),
+        ("ferrari-488-gte", 1.18, 1.0),
+        ("porsche-911-rsr", 1.18, 1.13),
+        ("aston-vantage-gte", 1.18, 1.12),
         ("bmw-m6-gt3", 1.10, 1.0),
     ];
     for (id, class, held) in cars {
@@ -180,9 +180,9 @@ fn a_grip_scale_moves_the_peak_out_and_leaves_the_stiffness_on_v4_only() {
     let tan = |deg: f64| lc_math::det64::tan(deg.to_radians());
     // The grip over the data, across and along, and what the config holds of it without a stiffer tyre
     for (id, over, held) in [
-        ("ferrari-488-gte", [1.20; 2], 1.0),
-        ("porsche-911-rsr", [1.20; 2], 1.13),
-        ("aston-vantage-gte", [1.20; 2], 1.12),
+        ("ferrari-488-gte", [1.18; 2], 1.0),
+        ("porsche-911-rsr", [1.18; 2], 1.13),
+        ("aston-vantage-gte", [1.18; 2], 1.12),
         ("bmw-m6-gt3", [1.10; 2], 1.0),
         ("lc-lmdh", [0.95, 1.0], 1.0),
         ("amg-gt3", [1.10; 2], 1.0),

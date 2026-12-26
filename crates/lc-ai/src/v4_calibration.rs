@@ -55,31 +55,33 @@
 //!
 //! | Class | Cars | Over the data | Range |
 //! |---|---|---|---|
-//! | GTE | porsche-911-rsr, ferrari-488-gte, aston-vantage-gte | ×1.20 [derived; analogue for the last two] | 1.16–1.28 |
+//! | GTE | porsche-911-rsr, ferrari-488-gte, aston-vantage-gte | ×1.18 [derived; analogue for the last two] | 1.14–1.26 |
 //! | GT3 | amg-gt3 (the bmw-m4-gt3 too), lc-gt3, bmw-m6-gt3 | ×1.10 [derived] | 1.05–1.12 |
 //!
 //! - The figure is the rubber's friction, not the tyre's stiffness: the force still rises with the slip as the data's does, and
 //!   peaks that much further out, across and along (**Grip and brakes**). In front the slicks peak at 6.7° on the AMG, 7.3° on
-//!   the M6 and 7.5 to 7.8° on the GTEs; under braking at 9 to 11 % of slip, a point further than their data's.
+//!   the M6 and 7.4 to 7.7° on the GTEs; under braking at 9 to 11 % of slip, a point further than their data's.
 //! - GTE: Porsche gives the 911 RSR's peaks in the Porsche Curves as 2.29 g at 189 km/h to 2.42 g at 228 (press release, 11
 //!   Sept 2020,
 //!   https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf).
-//!   On its data's tyre and downforce it holds 1.65 to 1.81. The tyre needs ×1.16 even with the downforce of a car at
-//!   L/D 4.0, the most a Hypercar's rules allow; on the data's tyre the downforce alone would have to be 1090 kg at 200
-//!   km/h. ×1.20 with its V4 downforce ([`lift_scale`]) makes it 2.0 to 2.3 g. The 488 and the Vantage raced its class,
-//!   years and tyre maker, and at equal load the three data sets' tyres are within 8 %.
+//!   On its data's tyre and downforce, at its tyres' own pressure (**Cold pressures**), it holds 1.70 to 1.87. The tyre needs
+//!   ×1.14 even with the downforce of a car at L/D 4.0, the most a Hypercar's rules allow, and 1090 kg of downforce at 200
+//!   km/h, half as much again as that, still leaves the data's tyre at 2.13 to 2.37. ×1.18 with its V4 downforce
+//!   ([`lift_scale`]) makes it 2.04 to 2.30 g. The 488 and the Vantage raced its class, years and tyre maker, and at equal
+//!   load the three data sets' tyres are within 8 %.
 //! - GT3: the two classes didn't race one tyre. In IMSA in 2019 the GTLM cars ran Michelin's confidential tyres, developed
 //!   for each, and GTD the commercial one
 //!   (https://www.imsa.com/news/2018/11/06/michelin-gearing-up-for-imsa-expansion-heading-toward-2019-season/). In that
 //!   year's best sectors on four circuits (https://imsa.results.alkamelcloud.com) the 911 RSR was 2.4 to 5.4 % quicker than
-//!   the AMG and the M6 GT3 in all twelve, which takes ×1.05 to ×1.20 more tyre here, in the slowest sector too. GTD's drivers
-//!   were partly amateurs, so ×1.10 is taken. No cornering figure of a GT3 car is published: this is the weaker one.
+//!   the AMG and the M6 GT3 in all twelve. Here that takes ×1.11 more tyre on average, ×1.00 to ×1.12 over the AMG's and ×1.12
+//!   to ×1.25 over the M6's. GTD's drivers were partly amateurs, who make some of the gap, so ×1.10 is taken. No cornering
+//!   figure of a GT3 car is published: this is the weaker one.
 //! - No tyre test asks for as much: a published formula slick (Avon, 20 km/h on a cold drum, at 8°) has 1.67, 1.51 and 1.42 at
 //!   2.9, 4.4 and 5.9 kN, the GT3 data's 1.65, 1.51 and 1.42.
-//! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.3 % under the
-//!   real poles (bmw-m6-gt3) to 0.8 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
+//! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.5 % under the
+//!   real poles (bmw-m6-gt3) to 0.9 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
 //! - Braking keeps what the data adds along the tyre under it (`brakeDxMod`): 9 % on the RSR and the Vantage, 4 % on the 488,
-//!   4.5 % on the M6, none on the AMG and the LC-GT3. With it the GTEs reach 1.94 to 2.03 g at 100 km/h, and no figure of
+//!   4.5 % on the M6, none on the AMG and the LC-GT3. With it the GTEs reach 1.94 to 2.02 g at 100 km/h, and no figure of
 //!   a real one's grip there is published to hold that against. What is published is a whole braking zone, from the first touch
 //!   of the pedal into the corner, not a stop at the tyre's limit. At Le Mans in 2016 a GTE took 309 m and 5.4 s from 290 to
 //!   97 km/h, and 310 m from 281 to 80 (Brembo, https://motorinolimits.com/2016/06/18/brembo-24-ore-di-frenate-a-le-mans/).
@@ -1193,7 +1195,7 @@ pub struct GripScale {
 }
 
 /// A GTE's slick over its car's source data (the module's **GT tyres**).
-const GTE_TYRE: f64 = 1.20;
+const GTE_TYRE: f64 = 1.18;
 /// A GT3's.
 const GT3_TYRE: f64 = 1.10;
 
