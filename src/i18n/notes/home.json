@@ -8,6 +8,7 @@
   "hub.tabs.download": "Home page section: desktop and Android apps.",
   "hub.unread": "Screen-reader text after What's new while it has notes the visitor hasn't opened.",
   "hub.sections": "Screen-reader name of the row of home page sections.",
+  "hub.menuShort": "The home header's menu button on phones and tablets, where the full label (menu.title.mainMenu, still read out by screen readers) may not fit: one short word, contained in the full label. Languages whose full label fits repeat it.",
   "hub.skip": "Link for keyboard users that skips the header to the page content.",
   "hub.heading": "The home page's main heading, read by screen readers and search engines.",
   "hub.drive": "The home page's main button: start the game on the chosen circuit and car.",

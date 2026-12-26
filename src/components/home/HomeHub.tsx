@@ -510,8 +510,12 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
               icon={<Icon name="menu" />}
               onClick={() => rememberPicks(picks)}
               className={styles.headerAction}
+              // Under 64rem the button is too narrow for some languages' full label: it shows one short word there, and
+              // screen readers still hear the full one
+              aria-label={tm("mainMenu")}
             >
-              {tm("mainMenu")}
+              <span className="lg:hidden">{tx("menuShort")}</span>
+              <span className="max-lg:hidden">{tm("mainMenu")}</span>
             </Button>
           ) : (
             <Button
