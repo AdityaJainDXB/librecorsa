@@ -162,7 +162,7 @@ async function record(outDir: string): Promise<void> {
     backend = "wasm-st";
     gridCap = null;
     aiTrackAsked = false;
-    sabHud = { setLapLength() {}, setSessionSource() {}, setTyreGrip() {}, setBrakeSlip() {}, getSnapshot: () => ({ fuelKg: 0 }) };
+    sabHud = { setLapLength() {}, setSessionSource() {}, setTyreGrip() {}, setBrakeSlip() {}, getSnapshot: () => ({ fuelKg: 0 }), raw: { damageBody: new Float32Array(4), damageSuspension: new Float32Array(4), damageOverall: 0, damageFlags: 0 } };
     coordinator = { bridge: { poses: [], fluxMeta: { sectorCount: 0 }, pollPoses: () => false, poseSeq: 0 }, trackFlux: null };
     private cmd = new InputCommandView(this.view.view, this.view.cmdOffset(0));
     private say(name: string, value: unknown) {
