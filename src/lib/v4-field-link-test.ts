@@ -1263,14 +1263,19 @@ async function main(): Promise<void> {
     check("23. a mod's driver takes a careful share of what was measured, not its base's figure", grip.get(1) === OWN_PHYSICS_PLAN_GRIP && grip.get(2) === OWN_PHYSICS_PLAN_GRIP && grip.get(3) === model && model !== OWN_PHYSICS_PLAN_GRIP, JSON.stringify([...grip]));
     link.dispose();
 
-    // Put on one spot, a mod does not take over its base's first place there, nor another mod's
+    // Put on one spot, a mod, another mod and their base each go in on the spot itself (check 22's rule: no place is kept
+    // from one car for the next), each as its own car
     const spots = rig(has, new Set(), lim);
     const at = (own: CarSimProfile | null, x: number) => ({ ...on(100, own), worldPosition: { x, y: 0, z: 50 }, placedOn: { x: 10, z: 50, yawRad: 0, speedMs: 0 } }) as unknown as V4FieldCar;
     for (const [slot, own, x] of [[1, a, 10.00001], [2, b, 10.00002], [3, null, 10.00003]] as const) {
       spots.link.place(slot, at(own, x));
       for (let k = 0; k < 20; k++) await settle();
     }
-    check("23. a spot is remembered for each car on its own", spots.poses.map((p) => p.x).join() === "10.00001,10.00002,10.00003", JSON.stringify(spots.poses));
+    check(
+      "23. on one spot, each goes in on the spot itself and as its own car",
+      spots.poses.map((p) => `${p.slot}:${p.x},${p.z},${p.yawRad},${p.speedMs}`).join(" ") === "1:10,50,0,0 2:10,50,0,0 3:10,50,0,0" && spots.spawnCodes.slice(1).join() === [codes.a, codes.b, codes.base].join(),
+      `${JSON.stringify(spots.poses)} ${spots.spawnCodes.join()}`
+    );
     spots.link.dispose();
 
     // Settled ahead of the spawns under the codes they are spawned by
