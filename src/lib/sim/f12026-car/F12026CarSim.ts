@@ -1779,6 +1779,112 @@ export class TrackSampleGroundQuery implements GroundQuery {
   }
 }
 
+/** Where a car is put: world x / z, heading (rad) and speed (m/s), with the lap distance it is put there for */
+export interface CarSpot {
+  readonly s: number;
+  readonly x: number;
+  readonly z: number;
+  readonly yawRad: number;
+  readonly speedMs: number;
+}
+
+/** What a car's starting spot goes by: its circuit and colliders, its profile and line, and its size */
+export interface SpotCar {
+  readonly track: BuiltTrackData;
+  readonly profile: CarSimProfile;
+  readonly vehicleId: VehicleModelId;
+  readonly line: RacingLineId;
+  readonly collider: GroundQuery | null;
+  readonly walls: WallQuery | null;
+  footprint(): StartFootprint;
+}
+
+/** At track distance `s`, `lateral` m right of the centreline, heading along the track */
+export function distanceSpot(track: BuiltTrackData, s: number, lateral: number, speedMs: number): CarSpot {
+  const sample = track.getSampleAtDistance(s);
+  const b = sample.binormal;
+  const bl = Math.hypot(b.x, b.z) || 1;
+  const x = sample.position.x + (b.x / bl) * lateral;
+  const z = sample.position.z + (b.z / bl) * lateral;
+  return { s, x, z, yawRad: Math.atan2(sample.tangent.x, sample.tangent.z), speedMs };
+}
+
+/** Corner practice's spot just past turn `turnNumber`'s first sample, on the racing line heading along it */
+export function turnSpot(track: BuiltTrackData, line: RacingLineId, turnNumber: number): CarSpot {
+  const samples = track.samples;
+  const idx = samples.findIndex((s) => s.turnNumber === turnNumber);
+  const target = idx >= 0 ? samples[(idx + 2) % samples.length] : samples[0];
+  // On the racing line heading along it, not along the centreline: where the line crosses the track the car
+  // could not catch the corner and ran off
+  const onLine = (s: number): [number, number] => {
+    const sm = track.getSampleAtDistance(wrap(s, track.totalLengthM));
+    const b = sm.binormal;
+    const bl = Math.hypot(b.x, b.z) || 1;
+    const lat = aiLineOffsetM(sm, line);
+    return [sm.position.x + (b.x / bl) * lat, sm.position.z + (b.z / bl) * lat];
+  };
+  const [x, z] = onLine(target.s);
+  const [xa, za] = onLine(target.s - 2.5);
+  const [xb, zb] = onLine(target.s + 2.5);
+  return { s: target.s, x, z, yawRad: Math.atan2(xb - xa, zb - za), speedMs: Math.min(62, target.optimalSpeedKmh / 3.6) };
+}
+
+/**
+ * Where `car` starts: the grid slot `gridSlot` (0 = pole) of a standing start; else a race's rolling start (every car of
+ * the `fieldSize` at one speed), or a hot lap's flying start, further slots queued behind, alternating sides
+ */
+export function startSpot(car: SpotCar, flyingStart: boolean, gridSlot: number, fieldSize: number | undefined): CarSpot {
+  const { track, profile, line } = car;
+  const L = track.totalLengthM;
+  if (!flyingStart) {
+    const grid = track.spawnGrid;
+    const slot = grid[Math.min(gridSlot, grid.length - 1)];
+    if (slot) return { s: slot.s, x: slot.position[0], z: slot.position[2], yawRad: slot.yawRad, speedMs: 0 };
+    return distanceSpot(track, L - 12 - gridSlot * 8, 0, 0);
+  }
+  // A race's rolling start from the final straight (`flyingStartPoint`), every car at the field's one speed; a hot
+  // lap before the last corners (`hotLapStartPoint`) at no more than this car carries there itself, so the speed it
+  // crosses the line at is earned through them. Either on this car's line, and no faster than 90 % of the speed its
+  // autopilot plans there
+  const rolling = fieldSize !== undefined;
+  const hot = hotLapStartPoint(track);
+  const s = rolling
+    ? rollingStartSlots(track, flyingStartPoint(track), gridSlot + 1)[gridSlot]
+    : wrap(hot.s - gridSlot * FLYING_SLOT_SPACING_M, L);
+  const stagger = gridSlot === 0 ? 0 : gridSlot % 2 === 1 ? -2.6 : 2.6;
+  const edges = () => (car.collider ? autopilotEdges(track, car.collider) : null);
+  const rangeAt = (at: number) => autopilotLateralRange(track, track.getSampleAtDistance(at), at, edges(), profile);
+  const lineAt = (at: number) => {
+    const [lo, hi] = rangeAt(at);
+    return clamp(aiLineOffsetM(track.getSampleAtDistance(at), line) + stagger, Math.min(0, lo), Math.max(0, hi));
+  };
+  const [lo, hi] = rangeAt(s);
+  const prof = autopilotProfile(track, profile, edges());
+  const ownAt = (at: number) => prof[Math.floor(wrap(at, L) / (L / prof.length)) % prof.length];
+  // A rolling start is capped at the car's top speed, a hot lap at 75 m/s
+  const maxStartMs = rolling ? Math.min(75, profile.speedProfile?.vMaxMs ?? 75) : 75;
+  const spotSpeed = (at: number) => {
+    const sample = track.getSampleAtDistance(at);
+    return Math.min(maxStartMs, 0.9 * Math.min(ownAt(at), (sample.brakeLimitKmh ?? sample.optimalSpeedKmh) / 3.6));
+  };
+  if (rolling) {
+    const start = flyingStartPoint(track);
+    const cornerExit =
+      start.cornerS === null
+        ? 0
+        : Math.min(maxStartMs, 0.9 * Math.min(ownAt(start.cornerS), track.getSampleAtDistance(start.cornerS).optimalSpeedKmh / 3.6));
+    // A race's rolling start puts each slot on its line along the road, unchecked: its queue runs back into the
+    // last corner, where pointing a car at its line ahead turned one 19° across the road (Le Mans 1982's fourth slot)
+    return distanceSpot(track, s, lineAt(s), rollingStartSpeedMs(track, start, fieldSize, spotSpeed, cornerExit));
+  }
+  const capMs = Math.min(spotSpeed(s), hot.maxSpeedMs ?? Infinity, V4_START_SPEEDS[track.id ?? '']?.[car.vehicleId ?? ''] ?? Infinity);
+  const speed = hotLapStartSpeedMs(track, car.vehicleId, line, s, capMs);
+  // Put down at speed with no yaw rate: pointed so that, hands-off, its tyres stay on the asphalt and clear of the
+  // barriers for its first second at full throttle (`startPose`)
+  const pose = startPose(track, car.collider, s, lineAt(s), lineAt, lo, hi, car.footprint(), startHandsOffRunM(speed), car.walls);
+  return { s, x: pose.x, z: pose.z, yawRad: pose.yawRad, speedMs: speed };
+}
+
 interface AdapterWheel extends SimulatorWheel {
   brakeTempC: number;
 }
@@ -3276,72 +3382,11 @@ export class F12026CarSim implements SimulatorCar {
     this.raceFuelLoad = null;
     this.fillFuel();
     const L = this.track.totalLengthM;
-    if (flyingStart) {
-      // A race's rolling start from the final straight (`flyingStartPoint`), every car at the field's one speed; a hot
-      // lap before the last corners (`hotLapStartPoint`) at no more than this car carries there itself, so the speed it
-      // crosses the line at is earned through them. Either on this car's line, and no faster than 90 % of the speed its
-      // autopilot plans there
-      const rolling = fieldSize !== undefined;
-      const hot = hotLapStartPoint(this.track);
-      const s = rolling
-        ? rollingStartSlots(this.track, flyingStartPoint(this.track), gridSlot + 1)[gridSlot]
-        : wrap(hot.s - gridSlot * FLYING_SLOT_SPACING_M, L);
-      const stagger = gridSlot === 0 ? 0 : gridSlot % 2 === 1 ? -2.6 : 2.6;
-      const rangeAt = (at: number) =>
-        autopilotLateralRange(this.track, this.track.getSampleAtDistance(at), at, this.autopilotEdges(), this.profile);
-      const lineAt = (at: number) => {
-        const [lo, hi] = rangeAt(at);
-        return clamp(aiLineOffsetM(this.track.getSampleAtDistance(at), this.line) + stagger, Math.min(0, lo), Math.max(0, hi));
-      };
-      const [lo, hi] = rangeAt(s);
-      const prof = autopilotProfile(this.track, this.profile, this.autopilotEdges());
-      const ownAt = (at: number) => prof[Math.floor(wrap(at, L) / (L / prof.length)) % prof.length];
-      // A rolling start is capped at the car's top speed, a hot lap at 75 m/s
-      const maxStartMs = rolling ? Math.min(75, this.profile.speedProfile?.vMaxMs ?? 75) : 75;
-      const spotSpeed = (at: number) => {
-        const sample = this.track.getSampleAtDistance(at);
-        return Math.min(maxStartMs, 0.9 * Math.min(ownAt(at), (sample.brakeLimitKmh ?? sample.optimalSpeedKmh) / 3.6));
-      };
-      if (rolling) {
-        const start = flyingStartPoint(this.track);
-        const cornerExit =
-          start.cornerS === null
-            ? 0
-            : Math.min(maxStartMs, 0.9 * Math.min(ownAt(start.cornerS), this.track.getSampleAtDistance(start.cornerS).optimalSpeedKmh / 3.6));
-        // A race's rolling start puts each slot on its line along the road, unchecked: its queue runs back into the
-        // last corner, where pointing a car at its line ahead turned one 19° across the road (Le Mans 1982's fourth slot)
-        this.placeAt(s, lineAt(s), rollingStartSpeedMs(this.track, start, fieldSize, spotSpeed, cornerExit));
-      } else {
-        const capMs = Math.min(spotSpeed(s), hot.maxSpeedMs ?? Infinity, V4_START_SPEEDS[this.track.id ?? '']?.[this.vehicleId ?? ''] ?? Infinity);
-        const speed = hotLapStartSpeedMs(this.track, this.vehicleId, this.line, s, capMs);
-        // Put down at speed with no yaw rate: pointed so that, hands-off, its tyres stay on the asphalt and clear of the
-        // barriers for its first second at full throttle (`startPose`)
-        const pose = startPose(
-          this.track,
-          this.collider,
-          s,
-          lineAt(s),
-          lineAt,
-          lo,
-          hi,
-          this.startFootprint(),
-          startHandsOffRunM(speed),
-          this.walls
-        );
-        this.progressHintS = this.poseHintS = s;
-        this.resetVehicle(pose.x, pose.z, pose.yawRad, speed);
-        if (this.config.ers.runUp) this.runUpFromS = s;
-      }
-    } else {
-      const grid = this.track.spawnGrid;
-      const slot = grid[Math.min(gridSlot, grid.length - 1)];
-      if (slot) {
-        this.progressHintS = this.poseHintS = slot.s;
-        this.resetVehicle(slot.position[0], slot.position[2], slot.yawRad);
-      } else {
-        this.placeAt(L - 12 - gridSlot * 8, 0, 0);
-      }
-    }
+    const spot = startSpot(this.spotCar(), flyingStart, gridSlot, fieldSize);
+    this.progressHintS = this.poseHintS = spot.s;
+    this.resetVehicle(spot.x, spot.z, spot.yawRad, spot.speedMs);
+    // A hot lap's run-up is the out-lap's end
+    if (flyingStart && fieldSize === undefined && this.config.ers.runUp) this.runUpFromS = spot.s;
     this.afterPlacement();
     this.atRestOnLine = pointToPoint && this.s >= L - 10;
     this.vehicle.coldGarageStart = false;
@@ -3400,28 +3445,14 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   public teleportToTurn(turnNumber: number): void {
-    const samples = this.track.samples;
-    const idx = samples.findIndex((s) => s.turnNumber === turnNumber);
-    const target = idx >= 0 ? samples[(idx + 2) % samples.length] : samples[0];
-    // On the racing line heading along it, not along the centreline: where the line crosses the track the car
-    // could not catch the corner and ran off
-    const onLine = (s: number): [number, number] => {
-      const sm = this.track.getSampleAtDistance(wrap(s, this.track.totalLengthM));
-      const b = sm.binormal;
-      const bl = Math.hypot(b.x, b.z) || 1;
-      const lat = aiLineOffsetM(sm, this.line);
-      return [sm.position.x + (b.x / bl) * lat, sm.position.z + (b.z / bl) * lat];
-    };
-    const [x, z] = onLine(target.s);
-    const [xa, za] = onLine(target.s - 2.5);
-    const [xb, zb] = onLine(target.s + 2.5);
+    const spot = turnSpot(this.track, this.line, turnNumber);
     this.lineCrossingStartsLap = false;
     this.shortStartLap = false;
     this.atRestOnLine = false;
     // Corner practice moves the car mid-lap: the lap under way can't count
     this.invalidateLap();
-    this.progressHintS = this.poseHintS = target.s;
-    this.resetVehicle(x, z, Math.atan2(xb - xa, zb - za), Math.min(62, target.optimalSpeedKmh / 3.6));
+    this.progressHintS = this.poseHintS = spot.s;
+    this.resetVehicle(spot.x, spot.z, spot.yawRad, spot.speedMs);
     this.afterPlacement();
   }
 
@@ -5033,6 +5064,19 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   /** The tyres' outer edges either side of the car's centre and its axles ahead and behind (`startPose`) */
+  /** This car as `startSpot` reads it */
+  private spotCar(): SpotCar {
+    return {
+      track: this.track,
+      profile: this.profile,
+      vehicleId: this.vehicleId,
+      line: this.line,
+      collider: this.collider,
+      walls: this.walls,
+      footprint: () => this.startFootprint(),
+    };
+  }
+
   private startFootprint(): StartFootprint {
     const ch = this.config.chassis;
     const tyres = this.compoundData;
@@ -5050,14 +5094,10 @@ export class F12026CarSim implements SimulatorCar {
 
   /** At track distance `s`, `lateral` m right of the centreline, heading along the track (`keepTyres`: the set it has) */
   private placeAt(s: number, lateral: number, speedMs: number, keepTyres = false): void {
-    const sample = this.track.getSampleAtDistance(s);
-    const b = sample.binormal;
-    const bl = Math.hypot(b.x, b.z) || 1;
-    const x = sample.position.x + (b.x / bl) * lateral;
-    const z = sample.position.z + (b.z / bl) * lateral;
+    const spot = distanceSpot(this.track, s, lateral, speedMs);
     this.progressHintS = this.poseHintS = s;
     this.invalidateTickProjection();
-    this.resetVehicle(x, z, Math.atan2(sample.tangent.x, sample.tangent.z), speedMs, keepTyres);
+    this.resetVehicle(spot.x, spot.z, spot.yawRad, speedMs, keepTyres);
   }
 
   /** The spot the car was last put on: where it was meant to go, before it settled there (world m, rad, m/s) */
