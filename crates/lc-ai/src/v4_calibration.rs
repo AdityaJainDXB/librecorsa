@@ -58,11 +58,12 @@
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
-//! | ferrari-488-gte | ×1.25 | ×0.95 | 4940 | 3800 |
-//! | porsche-911-rsr | ×1.13 | ×0.90 | 4940 | 3900 |
-//! | aston-vantage-gte | ×1.15 | ×0.92 | 5700 | 3750 |
+//! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
+//! | ferrari-488-gte | ×1.20 | ×0.95 | config's | 3800 |
+//! | porsche-911-rsr | ×1.062 (+20 % in all) | ×0.90 | config's | 3900 |
+//! | aston-vantage-gte | ×1.071 (+20 % in all) | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
-//! | bmw-m6-gt3 | ×1.15 | ×1.00 | 4600 | 4046 |
+//! | bmw-m6-gt3 | ×1.115 | ×1.00 | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
 //! | f1-2007 | config's | config's | 5000 | 4200 |
 //! | ligier-jsp4 | config's | config's | 4726 | 3045 |
@@ -71,7 +72,7 @@
 //! | copa-montana | config's | config's | 4240 | 2221 |
 //! | zonda-c12r | config's | config's | 6330 | 5000 |
 //!
-//! The scales put each car's limit lap 0.5–1.5 % under the real IMSA qualifying pole of its class, on the mean of
+//! The scales put each car's limit lap from 0.3 % over to 1.5 % under the real IMSA qualifying pole of its class, on the mean of
 //! Sebring, Watkins Glen, Road America and VIR. The Oreca's is fitted to its lap ratio to the AMG instead (below).
 //!
 //! **Tyre load curve** ([`tyre_load_curve`], applied by [`apply_grip_and_brakes`] before the grip scale): every dry
@@ -91,6 +92,7 @@
 //! | Car | Mass (kg) | Config's |
 //! |---|---|---|
 //! | amg-gt3 | 1470 | 1365 |
+//! | lc-gt3 | 1470 (parity with the AMG) | 1365 |
 //! | ferrari-488-gte | 1335 | 1315 |
 //! | aston-vantage-gte | 1330 | 1265 |
 //! | bmw-m6-gt3 | 1405 | 1395 |
@@ -262,6 +264,7 @@
 //! | Car | Drag | Low-drag package CdA (m², ρ 1.20, terminal) |
 //! |---|---|---|
 //! | lc-lmdh | ×0.88 | 0.874, config's 0.993 |
+//! | amg-gt3 (and the BMW M4 GT3 on its physics), lc-gt3 | ×1.07 | 1.066, config's 0.997 (default package 1.156, 1.080) |
 //! | liana | ×1.09 | 0.863 (the body; it has no wings), config's 0.792 |
 //! | vw-scirocco-gtx | ×2.02 | 0.669 (body and its two small wings; the published 0.66–0.68), config's 0.331 |
 //! | zonda-c12r | ×1.049 | 0.906 (its wings and floor; the class analogue's, the module's **Zonda aero**), config's 0.864 |
@@ -273,6 +276,7 @@
 //! | Car | Lift | ClA (m², ρ 1.225, 150 mph) |
 //! |---|---|---|
 //! | zonda-c12r | ×0.477 | 1.993, front 44.9 % (the config's share); config's 4.177 |
+//! | porsche-911-rsr | ×1.20 [estimate] | 3.42 at 200 km/h (622 kg at ρ 1.16), front 47 % (the config's share); config's 2.85 (521 kg) |
 //!
 //! **Zonda aero** [analogue: McLaren F1 GTR, 1997 long-tail, high-downforce trim]. The Zonda's data makes ClA 4.18 m² at
 //! CdA 0.86 (L/D 4.8), 12.3 kN at 250 km/h: about twice a GT1 car's. No downforce, drag or Cl/Cd of the Zonda GR (the
@@ -296,6 +300,7 @@
 //! | ligier-jsp4 | ×1.045 | 283.2 (385 hp, the maker's) | config's | 271.0 kW |
 //! | ka100 | ×1.096 | 16.2 (22 hp, dealers and press) | config's | 14.8 kW |
 //! | chaparral-2d | ×1.108 | 313.2 (420 hp, the car's museum) | config's | 282.7 kW |
+//! | ferrari-488-gte | ×0.92 | 378.5 [derived: its class's straight-line speed, and the 911 RSR's power for its weight] | config's | 411.4 kW |
 //! | oreca-07 | ×0.959 | 400.0 (the ACO and FIA's LMP2 limit since 2021) | config's | 417.0 kW |
 //! | nissan-r32-jtcc | ×1.048 | 397.2 at 7600 (the maker's 405 kW at 7600 and 490 Nm at 6000 disagree; split) | config's | 379.0 kW at 7600 |
 //! | mx5-cup | crank torque data, ×0.92 | 135.1 (Mazda's 181 hp at the crank is 135.0) | config's | 146.9 kW |
@@ -785,6 +790,10 @@ pub struct AppliedCalibration {
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
+    /// `engine.throttleResponseCurve` ([`throttle_map`]).
+    pub throttle_map: Option<LutPoints>,
+    /// `gearbox.upshiftCutS` and `gearbox.upshiftCutLift` ([`upshift_cut`]).
+    pub upshift_cut: Option<UpshiftCut>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
     pub disc_geometry: Option<BrakeDiscGeometry>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
@@ -844,6 +853,8 @@ impl AppliedCalibration {
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
                 upshift_rpm: upshift_rpm(id),
+                throttle_map: throttle_map(id),
+                upshift_cut: upshift_cut(id),
                 disc_geometry: disc_geometry(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
@@ -877,6 +888,8 @@ impl AppliedCalibration {
             || self.upshift_clutch_nm.is_some()
             || self.upshift_clutch_s.is_some()
             || self.upshift_ramp_s.is_some()
+            || self.throttle_map.is_some()
+            || self.upshift_cut.is_some()
             || self.disc_geometry.is_some()
     }
 
@@ -887,7 +900,8 @@ impl AppliedCalibration {
     /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftClutchS: [release,
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
-    /// applied as `null`, and `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one. `tsParity` is true for a
+    /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
+    /// `throttleMap: [[pedal, throttle], …]` and `upshiftCut: {powerOffS, engineDrag}` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -949,6 +963,12 @@ impl AppliedCalibration {
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
         }
+        if let Some(m) = &self.throttle_map {
+            json["throttleMap"] = lc_sim::serde_json::json!(m);
+        }
+        if let Some(c) = self.upshift_cut {
+            json["upshiftCut"] = lc_sim::serde_json::json!({"powerOffS": c.power_off_s, "engineDrag": c.engine_drag});
+        }
         json
     }
 }
@@ -998,6 +1018,15 @@ pub fn fuel_flow(car_id: &str) -> Option<FuelFlow> {
     }
 }
 
+/// What a car's control unit does with the engine on an up-shift on V4.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct UpshiftCut {
+    /// How long the power stays away (s from the paddle; `gearbox.upshiftCutS`).
+    pub power_off_s: f64,
+    /// The engine slows on its own friction meanwhile (`gearbox.upshiftCutLift`).
+    pub engine_drag: bool,
+}
+
 /// A car's V4 friction scales over its config's dry compounds.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GripScale {
@@ -1014,14 +1043,29 @@ pub struct GripScale {
 pub fn grip_scale(car_id: &str) -> Option<GripScale> {
     let (lateral, longitudinal) = match physics_model(car_id) {
         // A limit lap against the real GTLM qualifying poles (IMSA 2019/2021, dry: Sebring, Watkins Glen, Road America,
-        // VIR) lands about 1 % under them on the mean, at its real weight. The pole binds before an 8 % cornering edge
-        // over the AMG
-        "ferrari-488-gte" => (1.25, 0.95),
-        // The same poles: about 0.6 % under them on the mean
-        "porsche-911-rsr" => (1.13, 0.90),
-        // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight: about 0.7 % under
-        // them on the mean, cornering 7–11 % and full stops 8–9 % over the AMG
-        "aston-vantage-gte" => (1.15, 0.92),
+        // VIR) lands about 0.2 % under them on the mean, at its real weight, on its data's brakes and its V4 power
+        // ([`power_scale`]); on its data's grip it would be 4 % over them. ×1.20 is what the 911 RSR's data needs [analogue:
+        // the same class, tyre maker and years, and at equal load the two data sets' tyres have about the same friction]. Its
+        // downforce stays the data's: 652 kg at 200 km/h, between a 911 GT3 R's 520 kg (a weak figure, see [`lift_scale`]) and
+        // the 756 kg of Ferrari's 488 GT Modificata, the same body free of the class's rules (over 1000 kg at 230 km/h,
+        // https://www.ferrari.com/articles/ferrari-488-gt-modificata-greater-power-for-a-track-icon). No cornering figure of
+        // the car is published
+        "ferrari-488-gte" => (1.20, 0.95),
+        // +20 % across over the car's data, 1.13 of it the class balance's. With its V4 downforce ([`lift_scale`]) it holds
+        // 2.1 to 2.3 g from 189 to 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g
+        // (press release, 11 Sept 2020,
+        // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf),
+        // and its limit lap is about 0.2 % under the same poles on the mean. On its data's grip it would be 5.5 % over them. Both
+        // figures fix the tyre and the downforce together, not how they share it: at ×1.13 and its data's downforce it did
+        // the same with more grip in slow corners, where no figure of a GTE car is published
+        "porsche-911-rsr" => (1.20 / 1.13, 0.90),
+        // +20 % across over the car's data, 1.12 of it the class balance's, as the 911 RSR [analogue: the same class and tyre
+        // maker, and the two data sets have the same tyre]. At its real weight and on its data's brakes that is within 0.3 % of
+        // the same poles on the mean (the GTLM field's; the Vantage never raced GTLM in IMSA) and of the RSR, whose class was
+        // balanced to one pace; on its data's grip it would be 5 % over them. Its downforce stays the data's, 503 kg at 200
+        // km/h, the least of the three: this is the V8 car of 2017, which its team called a low-drag one beside its successor
+        // of 2018 (https://racer.com/2017/11/21/analysis-developing-the-2018-vantage-gte/)
+        "aston-vantage-gte" => (1.20 / 1.12, 0.92),
         // A limit lap against the real GTP qualifying poles (IMSA 2023/24, dry; Sebring, Watkins Glen, Road America: VIR
         // has none), with its V4 drag ([`drag_scale`]): 5 % less across puts it about 1.0 % under them on the mean (1.4 /
         // 1.4 / 0.3 %), from 1.8 % at ×0.97. Daytona's infield (IMSA's S1) then runs within 1.2 % of the AMG's ratio to
@@ -1029,10 +1073,10 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // 2.4 % quick, which grip does not move. The longitudinal scale moved neither. This model's own fit
         "lc-lmdh" => (0.95, 1.00),
         // A GT3 in the AMG's field: its config's dry tyre peaks 16–17 % under the AMG's GT3 compound across (8 % along),
-        // where both raced one control tyre. 15 % more across puts its limit lap against the real GTD Pro qualifying
-        // poles (IMSA 2022–24, dry, the AMG's) about 0.7 % under them on the mean, at its real weight, beside the AMG's
-        // 0.8 %; the brake torque carries its braking
-        "bmw-m6-gt3" => (1.15, 1.00),
+        // where both raced one control tyre. 11.5 % more across puts its limit lap 0.3 % ahead of the AMG's, on the mean of
+        // the four circuits; in the four IMSA qualifying sessions of 2019 (GTD, https://imsa.results.alkamelcloud.com) the real
+        // two were within 0.7 % of each other, either way. At 15 % it was over 1 % ahead. The brake torque carries its braking
+        "bmw-m6-gt3" => (1.115, 1.00),
         _ => return None,
     };
     Some(GripScale { lateral, longitudinal })
@@ -1104,14 +1148,27 @@ pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         // At its real weight the config's 4850 Nm stopped it on torque, not grip, from about 200 km/h: full pedal gave
         // 2.06 g at 216 km/h, under the 2.11 g its reference logs reach there with the ABS at its slip (lower bounds,
-        // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h
+        // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h. Those logs'
+        // origin isn't known, so they don't carry it alone: Brembo gives IMSA's GTD cars 2 g into Daytona's first corner
+        // (https://zendogtcollective.com/2025/03/12/brembo-unveils-the-secrets-of-imsa-braking/), from the top speed of the
+        // lap, and a GT3's torque has to reach its ABS
         "amg-gt3" => Some(5600.0),
-        // 5 % under P6-A4b's, with the longitudinal scale's 5 %, so the full stops stay shorter than the AMG's by about
-        // the class's braking edge at the AMG's real weight
-        "ferrari-488-gte" => Some(4940.0),
-        "porsche-911-rsr" => Some(4940.0),
-        // The Vantage at its real weight: full stops from 280, 200 and 120 km/h 8–9 % shorter than the AMG's
-        "aston-vantage-gte" => Some(5700.0),
+        // [parity with the AMG, not evidence: no real car] The AMG's, which its brakes are, at the AMG's weight
+        // ([`chassis_mass_kg`]); the config's 4850 Nm was the AMG's until that car took its real weight. Its ABS stops it from
+        // 200 to 60 km/h in 78 m, the AMG in 79
+        "lc-gt3" => Some(5600.0),
+        // The GTEs run their data's torque: no source publishes one, and they have no ABS, so what the tyres can't hold
+        // locks a wheel.
+        //  - porsche-911-rsr, 3900 Nm: with 4940 it locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On
+        //    its data's torque and front share ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears
+        //    lock first, as a driver of the real one reports (Auto Hebdo, 16 Aug 2019,
+        //    https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
+        //    stops it from 200 to 60 km/h in 81 m, not 107
+        //  - ferrari-488-gte, 3800 Nm: with 4940 a full pedal locked a wheel from 200 km/h down, the rears first at 100; now
+        //    none, by a little at 100 km/h. 200 to 60 km/h in 83 m, not 108
+        //  - aston-vantage-gte, 3750 Nm: with 5700 it locked its fronts from 66 to 76 % of the pedal at every speed; now at a
+        //    full pedal at 100 km/h only. 200 to 60 km/h in 83 m, not 127. It keeps its config's 66 % front share, 6 points
+        //    over its data's [derived]: on 60 and on 63 % it spins when it brakes into a corner
         // The AMG's torque for its mass, over the M6's mass and tyre radius: the config's 4046 Nm stopped it 0.2 g short of
         // the AMG at 250 km/h, where both stop on torque rather than grip
         "bmw-m6-gt3" => Some(4600.0),
@@ -1203,6 +1260,9 @@ pub fn brake_front_share(car_id: &str) -> Option<f64> {
         // module), and the tyre data's peak μ along the tyre at each wheel's load, solved for the deceleration they
         // give together: 63.5 % at 1.58 g
         "copa-montana" => Some(0.635),
+        // Its data's own (brakes.ini FRONT_SHARE). The config's 67 % keeps it from sliding when it brakes into a corner on V3;
+        // on V4 it slides under 3° there on 64 %, up to 80 % of the pedal
+        "porsche-911-rsr" => Some(0.64),
         // [derived: the front axle has to lock first] The config's 55 % was the lowest that did so without the engine's
         // inertia in the rear brake-by-wire (`lc_sim::v4::brake_by_wire_v4`); with it the rears locked first at 46 and
         // 63 km/h. In steps of 0.5 %, 56.5 % is the lowest at which the fronts lock first at 60, 100, 160, 250 and
@@ -1323,6 +1383,11 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
         // IMSA's GTD and GTD Pro balance-of-performance weight for the car, 1390 kg without the driver and fuel
         // (2024; 1375 at Daytona), and 80 kg for the driver in race kit, as the LMDh's data allows
         "amg-gt3" => Some(1390.0 + 80.0),
+        // [parity with the AMG, not evidence: no real car] Its config runs "the endurance balance-of-performance weight the
+        // other GT3s run", 1365 kg, which the others left for their real ones. No GT3 raced that light at Le Mans in 2025:
+        // the lightest 1315 kg without the driver (FIA decision D30, 3 June 2025,
+        // https://www.fia.com/sites/default/files/wec_2025_d30_lmgt3_bop_03062025.pdf), so 1395 with the same 80 kg
+        "lc-gt3" => Some(1390.0 + 80.0),
         // IMSA's GTLM weight for the car at Sebring 2019, 1255 kg without the driver and fuel, and the same 80 kg
         "ferrari-488-gte" => Some(1255.0 + 80.0),
         // The WEC's LMGTE Pro weight for the Vantage AMR in 2019–20, 1246–1257 kg without the driver and fuel (the ACO's
@@ -1627,6 +1692,14 @@ pub fn drag_scale(car_id: &str) -> Option<f64> {
         // is this model's own fit between the circuits (×0.86 lands Daytona qualifying, ×0.90 the test), not a figure
         // the car's makers publish
         "lc-lmdh" => Some(0.88),
+        // [derived] No drag of the car is published, and its config's is this model's own estimate (C_D ≈ 0.45 for the body),
+        // on which its limit lap ran 5 to 7 km/h over the real car at IMSA's speed traps: 257 km/h against 250 and 251 at
+        // Sebring (qualifying, 2019 and 2026), 265 against 260 at Watkins Glen (2019), 264 against 257 at VIR (2026;
+        // https://imsa.results.alkamelcloud.com). ×1.07 gives 254, 261 and 261; ×1.10 would meet them, but where the traps
+        // stand isn't published, so the smaller step
+        "amg-gt3" => Some(1.07),
+        // The AMG's, whose body drag and wings its config has [parity]
+        "lc-gt3" => Some(1.07),
         // 175 km/h in 5th, its published top speed, at its crank torque's power ([`crank_torque_data`]); no Cd is
         // published. Part of its fit (the module's **Power and shift point**); this model's own
         "liana" => Some(1.09),
@@ -1650,6 +1723,15 @@ pub fn lift_scale(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         // ClA 1.993 m², the McLaren F1 GTR long-tail's, over its data's 4.177 (the module's **Zonda aero**)
         "zonda-c12r" => Some(0.477),
+        // [estimate] No downforce of the car is published. Its data makes 521 kg at 200 km/h, what a 911 GT3 R is given as (520
+        // kg, a magazine's figure read in a forum's translation, so a weak one,
+        // https://rennlist.com/forums/992-gt3-and-gt2rs-forum/1407919-the-992-gt3-rs-sport-auto-test-translated-to-english.html),
+        // and a GTE makes more than a GT3 (IMSA's technical director, https://racer.com/2022/01/28/insight-converting-the-corvette).
+        // The upper bound is a Hypercar's lift over drag of about 4
+        // (https://www.motorsportmagazine.com/articles/sports-cars/le-mans-hypercar-latest-entries-rules-and-specs-for-the-new-sports-car-category),
+        // ×1.38 at its data's drag, which IMSA's speed traps fit. ×1.20, 622 kg and 3.5, is between the two; the tyre takes the
+        // rest of what the Porsche Curves ask for ([`grip_scale`])
+        "porsche-911-rsr" => Some(1.20),
         _ => None,
     }
 }
@@ -1676,6 +1758,14 @@ pub fn power_scale(car_id: &str) -> Option<f64> {
         // Museum, whose Chaparral Gallery keeps the car, https://petroleummuseum.org/?p=788; Wikipedia's 420 hp at
         // 6800 agrees), so 313.2 kW, against its data's 282.7 kW peak at 6750 (278.9 at 6500)
         "chaparral-2d" => Some(1.108),
+        // [derived] Its data's 411.4 kW peak at 6500 rpm is 10 % more for its weight than the 911 RSR's 373 kW, in a class
+        // balanced to one pace, and its limit lap is faster than the whole real GTLM field at IMSA's speed traps: 268 km/h
+        // against 259–260 at Sebring and 277 against 268–273 at Watkins Glen (2019 qualifying,
+        // https://imsa.results.alkamelcloud.com). ×0.92, 378.5 kW, is the 911 RSR's power for its weight, and gives 260 and
+        // 269 km/h. The traps fix power over drag, not which of the two is off; no power under the balance of performance is
+        // published. At Le Mans the real two were level (299.7 and 300.1 km/h, 2023 qualifying, the FIA WEC's timing); these
+        // are too, 286 and 284 at 2 km in their low-drag package, both held short by their gears
+        "ferrari-488-gte" => Some(0.92),
         // 400 kW, the LMP2 class's Gibson GK428 since 2021, down from 450 kW (FIA, "WEC: LMP2 performance level
         // refined", https://www.fia.com/news/wec-lmp2-performance-level-refined; ACO, the same statement,
         // https://lemans.org/en/news/aco/lmp2-performance-level-refined-54970), against its data's 417.0 kW peak at
@@ -1751,6 +1841,37 @@ pub fn upshift_rpm(car_id: &str) -> Option<f64> {
         // From 6500: at its fitted drag the car never reached 6500 in 4th and topped out there, 8 % under the power 5th
         // gives at the same speed. This model's own fit (the module's **Power and shift point**)
         "liana" => Some(6200.0),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s throttle over its pedal on V4 (`engine.throttleResponseCurve`), in place of its config's, which the TS
+/// model reads.
+#[must_use]
+pub fn throttle_map(car_id: &str) -> Option<LutPoints> {
+    match physics_model(car_id) {
+        // Straight [no figure of the real car's found]. Its config's, point for point its source data's, opens 20 % of the
+        // throttle at 40 % of the pedal and 60 % at 60 %, so 40 points of throttle come in 20 of pedal. The data gives no
+        // source for it, and its author's 488 GTE and Vantage GTE, the car's rivals, have it straight
+        "porsche-911-rsr" => Some(vec![[0.0, 0.0], [1.0, 1.0]]),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s cut on an up-shift on V4, in place of its config's, which the TS model reads.
+#[must_use]
+pub fn upshift_cut(car_id: &str) -> Option<UpshiftCut> {
+    match physics_model(car_id) {
+        // Its config gives the power back 3 ms after the gear is in (60 ms), with the engine still at the lower gear's
+        // speed, 2,300 rpm too fast into 2nd: the dogs then took about twice the engine's torque and threw the rear out of a
+        // slow corner at full throttle.
+        //  - The power: a control unit holds it back until the gear is in and brings it back over a ramp, 10 to 100 ms
+        //    (Haltech, https://support.haltech.com/portal/en/kb/articles/recovery-time). V4 has no ramp; 40 ms more without
+        //    power stand in for it [estimate; no figure of the real car's is published]. It is the least, in steps of 10,
+        //    with which no up-shift from 70 to 84 km/h throws the car out at full throttle and full stick
+        //  - The engine's own friction while it turns free, which `gearbox.upshiftNeutralS` promises for a dog box and the
+        //    car didn't get: with the throttle open under an ignition cut V4's engine has no drag at all
+        "porsche-911-rsr" => Some(UpshiftCut { power_off_s: 0.10, engine_drag: true }),
         _ => None,
     }
 }
@@ -2157,7 +2278,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]) and the upshift ([`upshift_rpm`]). A car not listed is left as it is.
+/// ([`power_scale`]), the upshift ([`upshift_rpm`], [`upshift_cut`]) and the pedal's map ([`throttle_map`]). A car not
+/// listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2212,6 +2334,13 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;
+    }
+    if let Some(map) = throttle_map(car_id) {
+        config.engine.throttle_response_curve = map;
+    }
+    if let Some(c) = upshift_cut(car_id) {
+        config.gearbox.upshift_cut_s = Some(c.power_off_s);
+        config.gearbox.upshift_cut_lift = Some(c.engine_drag);
     }
     if let Some(g) = disc_geometry(car_id) {
         config.brakes.disc_geometry = Some(g);
