@@ -400,6 +400,8 @@
     display: block;
     flex: none;
     line-height: 1;
+    /* A long word such as "Trayectoria" breaks with a hyphen, not before its last letter */
+    hyphens: auto;
   }
   .links a > span > :first-child {
     font-size: var(--text-lc-ui-sm);
