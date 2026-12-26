@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Richiede pedali a trigger",
+    "vibration": "Richiede Vibrazione",
     "touchScreen": "Richiede un touchscreen",
     "mouseSteer": "Richiede lo sterzo con il mouse",
     "mousePedals": "Richiede i pedali con il mouse",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Vibrazione"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS e bloccaggi",
+      "traction": "TC e pattinamento",
+      "slides": "Sbandate in curva",
+      "ground": "Cordoli, erba e buche",
+      "hits": "Urti e atterraggi"
     },
     "steeringRate": {
       "label": "Velocità di sterzata"

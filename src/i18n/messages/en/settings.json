@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Requires trigger pedals",
+    "vibration": "Requires Vibration",
     "touchScreen": "Requires a touch screen",
     "mouseSteer": "Requires Mouse steering",
     "mousePedals": "Requires Mouse pedals",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Vibration"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS and lock-ups",
+      "traction": "TC and wheelspin",
+      "slides": "Sliding in corners",
+      "ground": "Kerbs, grass and bumps",
+      "hits": "Hits and landings"
     },
     "steeringRate": {
       "label": "Steering speed"

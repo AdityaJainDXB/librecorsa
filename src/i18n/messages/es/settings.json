@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Requiere pedales en los gatillos",
+    "vibration": "Requiere Vibración",
     "touchScreen": "Requiere una pantalla táctil",
     "mouseSteer": "Requiere la dirección con mouse",
     "mousePedals": "Requiere los pedales con mouse",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Vibración"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS y bloqueos",
+      "traction": "TC y patinaje",
+      "slides": "Derrapes en curva",
+      "ground": "Pianos, hierba y baches",
+      "hits": "Golpes y caídas"
     },
     "steeringRate": {
       "label": "Velocidad de dirección"

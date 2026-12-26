@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Tetik pedalları gerekir",
+    "vibration": "Titreşim gerekir",
     "touchScreen": "Dokunmatik ekran gerekir",
     "mouseSteer": "Fare ile direksiyon gerekir",
     "mousePedals": "Fare ile pedal gerekir",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Titreşim"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS ve kilitlenme",
+      "traction": "TC ve patinaj",
+      "slides": "Virajda kayma",
+      "ground": "Kerb, çim ve tümsekler",
+      "hits": "Çarpma ve yere iniş"
     },
     "steeringRate": {
       "label": "Direksiyon hızı"

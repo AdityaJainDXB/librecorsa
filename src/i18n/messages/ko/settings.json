@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "트리거 페달 필요",
+    "vibration": "진동 필요",
     "touchScreen": "터치스크린 필요",
     "mouseSteer": "마우스 조향 필요",
     "mousePedals": "마우스 페달 필요",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "진동"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS 및 록업",
+      "traction": "TC 및 휠스핀",
+      "slides": "코너에서의 미끄러짐",
+      "ground": "연석, 잔디 및 요철",
+      "hits": "충돌 및 착지"
     },
     "steeringRate": {
       "label": "조향 속도"

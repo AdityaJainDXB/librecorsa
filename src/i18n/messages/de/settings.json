@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Benötigt Trigger-Pedale",
+    "vibration": "Benötigt Vibration",
     "touchScreen": "Benötigt einen Touchscreen",
     "mouseSteer": "Benötigt Mauslenkung",
     "mousePedals": "Benötigt Mauspedale",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Vibration"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS und Blockieren",
+      "traction": "TC und Wheelspin",
+      "slides": "Rutschen in Kurven",
+      "ground": "Kerbs, Gras und Bodenwellen",
+      "hits": "Stöße und Landungen"
     },
     "steeringRate": {
       "label": "Lenkgeschwindigkeit"

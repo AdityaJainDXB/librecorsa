@@ -3,6 +3,8 @@ import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { PAD_BRAKE_CURVES } from "@/lib/input/pad-brake";
 import { inputsInUse } from "@/lib/input/inputs-in-use";
+import { VIBRATION_KINDS, type VibrationKind } from "@/lib/input/vibration-kinds";
+import { dualSenseHid } from "@/lib/input/webhid-dualsense";
 import { presetAidLevels } from "@/lib/sim/race-aids";
 import { ffbCurveFromSlider, ffbCurveSliderValue } from "@/lib/input/ffb-shaper";
 import { presetChosen } from "@/lib/sim/player-aids";
@@ -651,6 +653,28 @@ export const vibration = toggle({
   },
   initial: () => true,
 });
+
+/** One kind of cue in a group's `vibration` (input/vibration-kinds.ts) */
+const vibrationKind = (group: "padTuning", kind: VibrationKind) =>
+  lens<boolean>(
+    (s) => s[group].vibration[kind],
+    (s, on) => ({ ...s, [group]: { ...s[group], vibration: { ...s[group].vibration, [kind]: on } } }),
+  );
+
+/** A paired DualSense's triggers say these with the vibration off too (their own switch) */
+const inDualSenseTriggers = (env: SettingsEnv, kind: VibrationKind) =>
+  (kind === "brakes" || kind === "traction") && env.settings.dualSense.adaptiveTriggers && dualSenseHid.connected();
+
+/** What the controller vibrates for: a switch for each kind, all on until the player turns one off */
+export const vibrationKinds: RowDef[] = VIBRATION_KINDS.map((kind) =>
+  toggle({
+    id: `vibration.${kind}`,
+    get label() { return rt(`vibrationKinds.${kind}`); },
+    advanced: true,
+    off: (env) => (env.rumble || inDualSenseTriggers(env, kind) ? null : t("settings.off.vibration")),
+    ...vibrationKind("padTuning", kind),
+  }),
+);
 
 /** Steering speed and the inner dead zone start from the chosen steering feel */
 const feel = (env: SettingsEnv) => PAD_SENSITIVITY[env.settings.padSensitivity];

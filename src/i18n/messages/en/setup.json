@@ -48,6 +48,9 @@
     "testVibrationHint": "Sends a short pulse to every connected controller",
     "test": "Test"
   },
+  "vibrationKinds": {
+    "title": "What vibrates"
+  },
   "padButtons": {
     "title": "Buttons",
     "descriptionStick": "Right stick for throttle and brake, left stick to steer",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Trigger stiffness",
     "brakeThresholdWall": "Brake threshold wall",
     "brakeThresholdWallHint": "Adds a firm resistance step near 70% travel to help modulate braking without ABS",
+    "gearEffects": "Gear changes and limiters",
+    "gearEffectsHint": "Felt in the triggers and the HD haptics",
     "rumbleStrength": "Rumble strength",
     "hapticStrength": "Haptic strength",
     "engineVibration": "Engine vibration",

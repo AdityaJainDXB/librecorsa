@@ -19,6 +19,7 @@ import { DEFAULT_GT_LIKE_SETTINGS, parseGtLikeSettings, type GtLikeSettings } fr
 import { RENDER_SCALE_FLOOR, UPSCALE_DEFAULT, UPSCALE_MODES, type UpscaleMode } from "@/lib/render/adaptive-quality";
 import { parseMaxVisibleCars, type MaxVisibleCarsSetting } from "@/lib/render/visible-cars";
 import { F1_WHEEL_SCREENS, type F1WheelScreenChoice } from "@/lib/render/simhub-dash/choices";
+import { ALL_VIBRATION_KINDS, parseVibrationKinds, type VibrationKinds } from "@/lib/input/vibration-kinds";
 import type { AssistPreset, CameraMode, CustomLiveryColors } from "@/types/f1";
 import {
   DEFAULT_KEY_BINDINGS,
@@ -269,6 +270,8 @@ export interface PadTuning extends DeviceAssistTuning, PadPedalTuning {
    * game's own physics), or on the player's own (`brakeGamma`)
    */
   brakeCurve: PadBrakeCurve;
+  /** What the vibration tells of, in the grips and the triggers (input/vibration-kinds.ts); on and off as a whole: `bugesera.rumble` */
+  vibration: VibrationKinds;
   /** Impulse-trigger rumble (Xbox): ABS in LT, wheelspin in RT */
   triggerRumble: boolean;
   /** Buzz LT / RT as the tyres near their peak slip with ABS / traction control on too (off: only with them off) */
@@ -315,6 +318,8 @@ export interface DualSenseSettings {
   ledBrightness: number;
   /** The five player LEDs as rev lights */
   revLeds: boolean;
+  /** Gear changes and the rev and pit limiters felt in the triggers, and a gear change in the HD haptics */
+  gearEffects: boolean;
   /** Gyro steering: tilt the pad like a steering wheel, alongside the stick (WebHID only; the DualShock 4's too) */
   gyroSteer: boolean;
   /** Tilt for full lock, degrees each way (10..180) */
@@ -336,6 +341,7 @@ export const DEFAULT_DUALSENSE_SETTINGS: DualSenseSettings = {
   lightbar: "revs",
   ledBrightness: 1,
   revLeds: true,
+  gearEffects: true,
   gyroSteer: false,
   gyroLockDeg: 35,
   gyroSensitivity: 1,
@@ -710,6 +716,7 @@ export const DEFAULT_PAD_TUNING: PadTuning = {
   // The triggers until the player picks the right stick (Buttons card, or the GT classic layout)
   pedalSources: DEFAULT_PAD_PEDAL_SOURCES,
   stickPedalDeadzone: 0.1,
+  vibration: ALL_VIBRATION_KINDS,
   triggerRumble: true,
   triggerSlipAlwaysOn: false,
   freeLook: true,
@@ -1292,6 +1299,7 @@ function parsePadTuning(v: unknown): PadTuning {
     // Saves from before pedal sources have none: the triggers, as they drove
     pedalSources: parsePedalSources(v.pedalSources, steerStick, { phoneTilt }),
     stickPedalDeadzone: num(v.stickPedalDeadzone, 0, 0.3, d.stickPedalDeadzone),
+    vibration: parseVibrationKinds(v.vibration, d.vibration),
     triggerRumble: bool(v.triggerRumble, d.triggerRumble),
     triggerSlipAlwaysOn: bool(v.triggerSlipAlwaysOn, d.triggerSlipAlwaysOn),
     freeLook: bool(v.freeLook, d.freeLook),
@@ -1317,6 +1325,7 @@ function parseDualSense(v: unknown): DualSenseSettings {
     lightbar: oneOf(v.lightbar, DUALSENSE_LIGHTBAR_MODES, d.lightbar),
     ledBrightness: num(v.ledBrightness, 0.2, 1, d.ledBrightness),
     revLeds: bool(v.revLeds, d.revLeds),
+    gearEffects: bool(v.gearEffects, d.gearEffects),
     gyroSteer: bool(v.gyroSteer, d.gyroSteer),
     gyroLockDeg: num(v.gyroLockDeg, GYRO_LOCK_MIN_DEG, GYRO_LOCK_MAX_DEG, d.gyroLockDeg),
     gyroSensitivity: num(v.gyroSensitivity, GYRO_SENSITIVITY_MIN, GYRO_SENSITIVITY_MAX, d.gyroSensitivity),

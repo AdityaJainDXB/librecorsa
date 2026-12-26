@@ -48,6 +48,9 @@
     "testVibrationHint": "Bağlı tüm kontrolcülerde kısa bir titreşim",
     "test": "Test et"
   },
+  "vibrationKinds": {
+    "title": "Neler titreşsin"
+  },
   "padButtons": {
     "title": "Tuşlar",
     "descriptionStick": "Sağ analog yukarı: gaz, aşağı: fren. Sol analog: direksiyon",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Tetik sertliği",
     "brakeThresholdWall": "Fren eşiği",
     "brakeThresholdWallHint": "ABS olmadan freni ayarlamayı kolaylaştırmak için fren yolunun %70’ine yakın sert bir kademe ekler",
+    "gearEffects": "Vites geçişleri ve sınırlayıcılar",
+    "gearEffectsHint": "Tetiklerde ve HD dokunsal titreşimde hissedilir",
     "rumbleStrength": "Titreşim gücü",
     "hapticStrength": "Dokunsal titreşim gücü",
     "engineVibration": "Motor titreşimi",

@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "需要将踏板设于扳机键",
+    "vibration": "需要开启「震动反馈」",
     "touchScreen": "需要触控屏幕",
     "mouseSteer": "需要开启「鼠标转向」",
     "mousePedals": "需要开启「鼠标踏板」",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "震动反馈"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS 与车轮锁死",
+      "traction": "TC 与车轮空转",
+      "slides": "弯中滑动",
+      "ground": "路肩、草地与颠簸",
+      "hits": "碰撞与落地"
     },
     "steeringRate": {
       "label": "转向速度"

@@ -48,6 +48,9 @@
     "testVibrationHint": "نبضة اهتزاز قصيرة في كل وحدة تحكم متصلة",
     "test": "اختبار"
   },
+  "vibrationKinds": {
+    "title": "ما الذي يهتز"
+  },
   "padButtons": {
     "title": "الأزرار",
     "descriptionStick": "العصا اليمنى للأعلى للتسارع، وللأسفل للمكابح، واليسرى للتوجيه",
@@ -186,6 +189,8 @@
     "triggerStiffness": "صلابة الزنادات",
     "brakeThresholdWall": "عتبة الكبح",
     "brakeThresholdWallHint": "يضيف نقطة مقاومة صلبة قرب 70% من مشوار المكابح للمساعدة على التحكم دون ABS",
+    "gearEffects": "تبديل التروس والمحددات",
+    "gearEffectsHint": "تُحَسّ في الزنادات واللمس التفاعلي عالي الدقة",
     "rumbleStrength": "قوة الاهتزاز",
     "hapticStrength": "قوة اللمس التفاعلي",
     "engineVibration": "اهتزاز المحرك",

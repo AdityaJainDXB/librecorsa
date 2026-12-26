@@ -10500,6 +10500,7 @@ export class DriveSession {
         triggerSlipAlwaysOn: padTuning.triggerSlipAlwaysOn,
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
+        kinds: padTuning.vibration,
         skipPad: ownedByDualSense,
       });
       dualSense.update(feltTel, dtSeconds, {
@@ -10509,6 +10510,7 @@ export class DriveSession {
         triggerSlipAlwaysOn: padTuning.triggerSlipAlwaysOn,
         brakePeaks,
         brakeWarnFrom: v4Brake.warnFrom,
+        kinds: padTuning.vibration,
         triggerPedals,
         driverColor: settingsNow.profile.color,
         vehicle: vehicleNow,

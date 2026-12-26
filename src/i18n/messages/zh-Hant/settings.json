@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "需要將踏板設於扳機鍵",
+    "vibration": "需要開啟「震動回饋」",
     "touchScreen": "需要觸控螢幕",
     "mouseSteer": "需要啟用滑鼠轉向",
     "mousePedals": "需要啟用滑鼠踏板",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "震動回饋"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS 與車輪鎖死",
+      "traction": "TC 與車輪空轉",
+      "slides": "彎中滑動",
+      "ground": "路緣石、草地與顛簸",
+      "hits": "碰撞與落地"
     },
     "steeringRate": {
       "label": "轉向速度"

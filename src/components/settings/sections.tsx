@@ -79,7 +79,7 @@ export function settingsSections(touch: boolean, accounts: boolean, desktop: boo
         {
           id: "controller", label: t("settings.screen.tabs.controls.controller"), page: <controls.ControllerTab />,
           entries: () => [
-            t("setup.steeringFeel.title"), rows.steerStick, rows.vibration, t("setup.inputCheck.title"),
+            t("setup.steeringFeel.title"), rows.steerStick, rows.vibration, t("setup.vibrationKinds.title"), ...rows.vibrationKinds, t("setup.inputCheck.title"),
             t("setup.padButtons.title"), t("setup.padButtons.pedals"), rows.phoneTilt, ...rows.freeLookRows,
             ...rows.controllerFineTuning, rows.triggerRumble, rows.triggerSlip, rows.gamepadEvents,
           ],

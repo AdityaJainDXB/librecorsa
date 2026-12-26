@@ -48,6 +48,9 @@
     "testVibrationHint": "Una breve vibrazione su ogni controller collegato",
     "test": "Prova"
   },
+  "vibrationKinds": {
+    "title": "Cosa vibra"
+  },
   "padButtons": {
     "title": "Pulsanti",
     "descriptionStick": "Stick destro su acceleratore, giù freno, stick sinistro sterza",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Rigidità dei trigger",
     "brakeThresholdWall": "Soglia di frenata",
     "brakeThresholdWallHint": "Aggiunge un gradino deciso verso il 70% della corsa del freno per modulare meglio senza ABS",
+    "gearEffects": "Cambiate e limitatori",
+    "gearEffectsHint": "Si sentono nei trigger e nell’aptica HD",
     "rumbleStrength": "Intensità della vibrazione",
     "hapticStrength": "Intensità dell’aptica",
     "engineVibration": "Vibrazione del motore",

@@ -48,6 +48,9 @@
     "testVibrationHint": "接続中のすべてのコントローラーを短く振動させます",
     "test": "テスト"
   },
+  "vibrationKinds": {
+    "title": "振動させる場面"
+  },
   "padButtons": {
     "title": "ボタン",
     "descriptionStick": "右スティックでスロットル／ブレーキ、左スティックでステアリング",
@@ -186,6 +189,8 @@
     "triggerStiffness": "トリガーの硬さ",
     "brakeThresholdWall": "ブレーキシミュレート段差",
     "brakeThresholdWallHint": "ストローク約70%の位置に硬い抵抗の段差を加え、ABSなしでのブレーキ調整を助けます",
+    "gearEffects": "シフトとリミッター",
+    "gearEffectsHint": "トリガーとHDハプティクスで伝わります",
     "rumbleStrength": "振動の強さ",
     "hapticStrength": "ハプティクスの強さ",
     "engineVibration": "エンジン振動",

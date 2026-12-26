@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Cần dùng cò bấm làm bàn đạp",
+    "vibration": "Cần bật Rung tay cầm",
     "touchScreen": "Cần có màn hình cảm ứng",
     "mouseSteer": "Cần bật lái bằng chuột",
     "mousePedals": "Cần bật bàn đạp bằng chuột",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Rung tay cầm"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS và bó cứng bánh",
+      "traction": "TC và quay trơn bánh",
+      "slides": "Trượt trong cua",
+      "ground": "Gờ lề, cỏ và chỗ xóc",
+      "hits": "Va chạm và tiếp đất"
     },
     "steeringRate": {
       "label": "Tốc độ đánh lái"

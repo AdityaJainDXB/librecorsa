@@ -82,6 +82,7 @@
   },
   "off": {
     "triggerPedals": "Memerlukan pedal di pemicu",
+    "vibration": "Memerlukan Getaran",
     "touchScreen": "Memerlukan layar sentuh",
     "mouseSteer": "Memerlukan kemudi mouse",
     "mousePedals": "Memerlukan pedal mouse",
@@ -303,6 +304,13 @@
     },
     "rumble": {
       "label": "Getaran"
+    },
+    "vibrationKinds": {
+      "brakes": "ABS dan roda mengunci",
+      "traction": "TC dan roda selip",
+      "slides": "Selip di tikungan",
+      "ground": "Kerb, rumput, dan gundukan",
+      "hits": "Benturan dan pendaratan"
     },
     "steeringRate": {
       "label": "Kecepatan kemudi"

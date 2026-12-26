@@ -1,0 +1,218 @@
+/**
+ * Checks the kinds of vibration the player picks (src/lib/input/vibration-kinds.ts): all of them on for everyone, saved
+ * settings from before included; one turned off takes its own cues from the pads' motors and triggers, the DualSense's
+ * and nothing else; and the settings rows that turn them.
+ *   npx tsx scripts/verify/verify-vibration-kinds.ts
+ */
+import assert from 'node:assert/strict';
+import type { CarTelemetry } from '../../src/types/f1';
+import { vibrationKinds } from '../../src/components/settings/defs';
+import type { SettingsEnv } from '../../src/components/settings/env';
+import { ALL_VIBRATION_KINDS, VIBRATION_KINDS, type VibrationKind, type VibrationKinds } from '../../src/lib/input/vibration-kinds';
+import { DEFAULT_DUALSENSE_SETTINGS, DEFAULT_PLAYER_SETTINGS, parsePlayerSettings, type PlayerSettings } from '../../src/lib/settings/player-settings';
+import { DualSenseFeedback, type DualSenseFrame } from '../../src/lib/sim/dualsense-feedback';
+import { createRumbleCues, GamepadHaptics, hapticMagnitudes, triggerCues, triggerMagnitudes, V4_BRAKE_PEAKS } from '../../src/lib/sim/gamepad-haptics';
+
+let passed = 0;
+function check(name: string, fn: () => void) {
+  fn();
+  passed++;
+  console.log(`  ok  ${name}`);
+}
+const four = <T>(v: T) => [v, v, v, v];
+/** 150 km/h in a straight line on asphalt with the aids off, nothing happening */
+const cruise = (o: Record<string, unknown> = {}) =>
+  ({
+    speedKmh: 150,
+    throttle: 0.5,
+    brake: 0,
+    gear: 4,
+    rpm: 8000,
+    lateralG: 0,
+    longitudinalG: 0,
+    verticalG: 1,
+    wheelSlipRatios: four(0),
+    wheelSlipAnglesDeg: four(0),
+    tireSlipRatio: four(0),
+    wheelLoadsN: four(3000),
+    suspensionVelocityMs: four(0),
+    wheelSurfaces: four('asphalt'),
+    surface: 'asphalt',
+    onKerbLeft: false,
+    onKerbRight: false,
+    ffbTorqueNorm: 0,
+    liveTuner: { absLevel: 0, tcLevel: 0 },
+    ...o,
+  }) as unknown as CarTelemetry;
+const only = (kind: VibrationKind): VibrationKinds => ({ brakes: false, traction: false, slides: false, ground: false, hits: false, [kind]: true });
+const without = (kind: VibrationKind): VibrationKinds => ({ ...ALL_VIBRATION_KINDS, [kind]: false });
+const NONE: VibrationKinds = { brakes: false, traction: false, slides: false, ground: false, hits: false };
+
+/** Moments of each kind, with nothing of the others in them but the road's texture */
+const MOMENTS: Record<VibrationKind, CarTelemetry[]> = {
+  brakes: [
+    cruise({ throttle: 0, brake: 0.8, wheelSlipRatios: [-0.45, -0.45, 0, 0] }),
+    cruise({ throttle: 0, brake: 0.8, f12026: { absActive: true } }),
+  ],
+  traction: [cruise({ throttle: 1, wheelSlipRatios: [0, 0, 0.5, 0.5] }), cruise({ throttle: 1, f12026: { tcActive: true } })],
+  slides: [cruise({ tireSlipRatio: [1.4, 1.4, 0.8, 0.8] }), cruise({ tireSlipRatio: [0.7, 0.7, 1.4, 1.4] }), cruise({ ffbTorqueNorm: 0.9 })],
+  ground: [
+    cruise({ onKerbLeft: true, wheelSurfaces: ['kerb', 'asphalt', 'kerb', 'asphalt'] }),
+    cruise({ wheelSurfaces: four('grass') }),
+    cruise({ suspensionVelocityMs: four(0.8) }),
+  ],
+  hits: [cruise({ lateralG: 20 })],
+};
+/** Everything a pad gets of a moment: both motors, both triggers */
+const felt = (t: CarTelemetry, kinds?: VibrationKinds) => {
+  const body = hapticMagnitudes(t, 0, undefined, undefined, kinds);
+  const triggers = triggerMagnitudes(t, 0, { kinds });
+  return [body.weak, body.strong, triggers.left, triggers.right];
+};
+const quiet = felt(cruise(), without('ground'));
+
+console.log('The mix');
+check('with no choice made, all kinds are on', () => {
+  for (const t of Object.values(MOMENTS).flat()) assert.deepEqual(felt(t, ALL_VIBRATION_KINDS), felt(t));
+  assert.deepEqual(quiet, [0, 0, 0, 0]);
+});
+check('each kind alone has its own moments, as strong as in the full mix, and is silent in the others’', () => {
+  for (const kind of VIBRATION_KINDS) {
+    for (const [of, moments] of Object.entries(MOMENTS)) {
+      for (const t of moments) {
+        const now = felt(t, only(kind));
+        if (of !== kind) {
+          // (the road's texture is there at any speed: the ground's)
+          assert.deepEqual(now, felt(cruise(), only(kind)), `${kind} alone, ${of} moment`);
+        } else {
+          assert.ok(Math.max(...now) > 0.1, `${kind} is felt`);
+          const all = felt(t, without('ground'));
+          if (kind !== 'ground') assert.deepEqual(now, all, `${kind} is as strong as with the rest`);
+          assert.deepEqual(felt(t, without(kind)), felt(cruise(), without(kind)), `${kind} off`);
+        }
+      }
+    }
+  }
+});
+check('fast corners: with only the brakes and traction on, a sliding car is silent, a lock-up in it is not', () => {
+  const kinds = { ...NONE, brakes: true, traction: true };
+  const corner = { lateralG: 3.5, tireSlipRatio: [1.3, 1.3, 1.3, 1.3], ffbTorqueNorm: 0.8, suspensionVelocityMs: four(0.4) };
+  assert.ok(Math.max(...felt(cruise(corner))) > 0.3);
+  assert.deepEqual(felt(cruise(corner), kinds), [0, 0, 0, 0]);
+  assert.ok(felt(cruise({ ...corner, throttle: 0, brake: 0.6, wheelSlipRatios: [-0.4, 0, 0, 0] }), kinds)[1]! > 0.5);
+});
+check('on V4 the warning before a lock-up goes with the brakes, from the trigger and from the weak motor alike', () => {
+  const near = cruise({ throttle: 0, brake: 0.7, wheelSlipRatios: four(-0.08), tireSlipRatio: four(0.8) });
+  const v4 = { brakePeaks: V4_BRAKE_PEAKS };
+  assert.ok(triggerCues(near, v4).brakeLimit > 0.3);
+  assert.equal(triggerCues(near, { ...v4, kinds: without('brakes') }).brakeLimit, 0);
+  assert.equal(triggerCues(near, { ...v4, kinds: only('brakes') }).brakeLimit, triggerCues(near, v4).brakeLimit);
+  const weak = (kinds: VibrationKinds) => {
+    let last = 0;
+    const pad = { id: 'pad', vibrationActuator: { effects: ['dual-rumble'], playEffect: (_: string, p: { weakMagnitude: number }) => void (last = p.weakMagnitude) } };
+    Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { getGamepads: () => [pad] } });
+    const h = new GamepadHaptics();
+    for (let i = 0; i < 10; i++) h.update(near, 1 / 60, true, { ...v4, triggerRumble: true, warnWithoutTriggers: true, kinds });
+    return last;
+  };
+  assert.ok(weak(only('brakes')) > 0.15);
+  assert.equal(weak(NONE), 0);
+});
+check('the separate cues (for a DualSense) go with their kind too', () => {
+  for (const kind of VIBRATION_KINDS) {
+    for (const t of MOMENTS[kind]) {
+      const cues = createRumbleCues();
+      hapticMagnitudes(t, 0, undefined, cues, NONE);
+      assert.deepEqual(cues, createRumbleCues(), `${kind}, all off`);
+    }
+  }
+});
+
+console.log('The DualSense');
+/** Half a second of a moment after half a second's cruise; every frame of it */
+function dualSense(t: CarTelemetry, kinds: VibrationKinds | undefined, hdHaptics: boolean, settings: Partial<typeof DEFAULT_DUALSENSE_SETTINGS> = {}): DualSenseFrame[] {
+  const f = new DualSenseFeedback();
+  const input = { dtS: 1 / 60, driving: true, rumbleOn: true, settings: { ...DEFAULT_DUALSENSE_SETTINGS, engineHaptics: 0, ...settings }, triggerSlipAlwaysOn: false, driverColor: '#ff0000', hdHaptics, kinds };
+  for (let i = 0; i < 30; i++) f.frame({ ...input, telemetry: cruise() });
+  return Array.from({ length: 30 }, () => f.frame({ ...input, telemetry: t }));
+}
+/** The motors and the triggers' vibration (their resistance is no cue) */
+const played = (frames: DualSenseFrame[]) =>
+  frames.map(({ output: o, haptics: { kerbHz: _k, gain: _g, engineHz: _e, ...h }, kerbEdgeL, kerbEdgeR, shift }) => ({
+    rumble: o.rumble,
+    triggers: [o.leftTrigger, o.rightTrigger].map((e) => (e?.mode === 'vibration' ? e : null)),
+    haptics: h,
+    edges: [kerbEdgeL, kerbEdgeR],
+    shift,
+  }));
+check('a kind that is off is gone from the grips, the HD haptics and the triggers; the others stay as they were', () => {
+  for (const hd of [false, true]) {
+    for (const kind of VIBRATION_KINDS) {
+      for (const t of MOMENTS[kind]) {
+        const off = played(dualSense(t, without(kind), hd));
+        assert.deepEqual(off, played(dualSense(cruise(), without(kind), hd)), `${kind} off, HD ${hd}`);
+        // (the HD haptics have no cue for the load in the steering)
+        if (!(hd && t.ffbTorqueNorm)) assert.notDeepEqual(played(dualSense(t, undefined, hd)), played(dualSense(cruise(), undefined, hd)), `${kind} on, HD ${hd}`);
+        assert.deepEqual(played(dualSense(t, ALL_VIBRATION_KINDS, hd)), played(dualSense(t, undefined, hd)));
+      }
+    }
+  }
+});
+check('the triggers keep their resistance with every kind off', () => {
+  const braking = dualSense(MOMENTS.brakes[0]!, NONE, false).at(-1)!;
+  assert.equal(braking.output.leftTrigger?.mode, 'zones');
+  assert.equal(braking.output.rightTrigger?.mode, 'zones');
+});
+check('gear changes and the limiters have their own switch', () => {
+  const buzz = (t: CarTelemetry, gearEffects: boolean, hd = false) =>
+    dualSense(t, undefined, hd, { gearEffects }).some((f) => f.shift || f.output.rightTrigger?.mode === 'vibration');
+  const shift = cruise({ gear: 5 });
+  const revs = cruise({ rpm: 30000, throttle: 1 });
+  const pit = cruise({ speedKmh: 60, throttle: 1, pit: { limiterOn: true } });
+  for (const t of [shift, revs, pit]) assert.deepEqual([buzz(t, true), buzz(t, false)], [true, false]);
+  assert.deepEqual([buzz(shift, true, true), buzz(shift, false, true)], [true, false]);
+});
+
+console.log('Settings');
+const saved = (v: unknown) => parsePlayerSettings(JSON.parse(JSON.stringify(v)));
+check('a save from before has every kind on for a controller, whatever else it holds', () => {
+  for (const s of [DEFAULT_PLAYER_SETTINGS, saved({}), saved({ padTuning: { triggerRumble: false }, touch: { mode: 'on' }, dualSense: { revLeds: false } })]) {
+    assert.deepEqual(s.padTuning.vibration, { brakes: true, traction: true, slides: true, ground: true, hits: true });
+    assert.equal(s.dualSense.gearEffects, true);
+  }
+});
+check('a choice is kept through a save and a reload; a broken one falls back kind by kind', () => {
+  const s: PlayerSettings = {
+    ...DEFAULT_PLAYER_SETTINGS,
+    padTuning: { ...DEFAULT_PLAYER_SETTINGS.padTuning, vibration: only('brakes') },
+    dualSense: { ...DEFAULT_PLAYER_SETTINGS.dualSense, gearEffects: false },
+  };
+  const back = saved(s);
+  assert.deepEqual([back.padTuning.vibration, back.dualSense.gearEffects], [only('brakes'), false]);
+  const broken = saved({ padTuning: { vibration: { slides: false, hits: 'no', other: false } } });
+  assert.deepEqual(broken.padTuning.vibration, without('slides'));
+});
+
+/** A settings screen's environment, its writes kept */
+function screen(rumble = true) {
+  const env = {
+    settings: DEFAULT_PLAYER_SETTINGS,
+    rumble,
+    update: (f: (s: PlayerSettings) => PlayerSettings) => void (env.settings = f(env.settings)),
+  };
+  return { env: env as unknown as SettingsEnv, now: () => env.settings };
+}
+check('the controller’s rows: one a kind, each turning only its own; off with the vibration', () => {
+  const { env, now } = screen();
+  assert.equal(vibrationKinds.length, VIBRATION_KINDS.length);
+  vibrationKinds.forEach((row, i) => {
+    assert.equal(row.off!(env), null);
+    assert.equal(row.read(env), true);
+    (row as { write(e: SettingsEnv, v: boolean): void }).write(env, false);
+    assert.deepEqual(now().padTuning.vibration, Object.fromEntries(VIBRATION_KINDS.map((k, n) => [k, n > i])));
+  });
+  assert.deepEqual(now().touch, DEFAULT_PLAYER_SETTINGS.touch);
+  for (const row of vibrationKinds) assert.equal(typeof row.off!(screen(false).env), 'string');
+});
+
+console.log(`\n${passed} checks passed`);

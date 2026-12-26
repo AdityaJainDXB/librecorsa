@@ -48,6 +48,9 @@
     "testVibrationHint": "Rung nhẹ một nhịp trên mọi tay cầm đang kết nối",
     "test": "Thử"
   },
+  "vibrationKinds": {
+    "title": "Rung khi nào"
+  },
   "padButtons": {
     "title": "Nút bấm",
     "descriptionStick": "Cần phải đẩy lên là ga, kéo xuống là phanh, cần trái để lái",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Độ cứng cò bấm",
     "brakeThresholdWall": "Ngưỡng phanh",
     "brakeThresholdWallHint": "Thêm một nấc cứng ở khoảng 70% hành trình phanh để dễ điều tiết phanh khi không có ABS",
+    "gearEffects": "Chuyển số và bộ giới hạn",
+    "gearEffectsHint": "Cảm nhận trên cò bấm và phản hồi xúc giác HD",
     "rumbleStrength": "Cường độ rung",
     "hapticStrength": "Cường độ phản hồi xúc giác",
     "engineVibration": "Rung động cơ",

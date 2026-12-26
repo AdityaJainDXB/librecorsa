@@ -48,6 +48,9 @@
     "testVibrationHint": "让所有已连接的控制器短暂震动一下",
     "test": "测试"
   },
+  "vibrationKinds": {
+    "title": "震动内容"
+  },
   "padButtons": {
     "title": "按键",
     "descriptionStick": "右摇杆上推油门、下推刹车，左摇杆转向",
@@ -186,6 +189,8 @@
     "triggerStiffness": "扳机阻力强度",
     "brakeThresholdWall": "刹车临界阻力点",
     "brakeThresholdWallHint": "在刹车行程约 70% 处加入明显的阻力段，帮助无 ABS 时控制刹车力度",
+    "gearEffects": "换档、断油与限速器",
+    "gearEffectsHint": "可在扳机与 HD 触觉反馈中感受到",
     "rumbleStrength": "震动强度",
     "hapticStrength": "触觉反馈强度",
     "engineVibration": "引擎震动",

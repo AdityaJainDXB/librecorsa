@@ -48,6 +48,9 @@
     "testVibrationHint": "Ein kurzes Brummen über alle verbundenen Controller",
     "test": "Test"
   },
+  "vibrationKinds": {
+    "title": "Was vibriert"
+  },
   "padButtons": {
     "title": "Tasten",
     "descriptionStick": "Rechter Stick oben Gas, unten Bremse, linker Stick lenkt",
@@ -186,6 +189,8 @@
     "triggerStiffness": "Trigger-Härte",
     "brakeThresholdWall": "Bremsschwelle",
     "brakeThresholdWallHint": "Fügt bei etwa 70 % Pedalweg einen festen Widerstand hinzu, um ohne ABS besser zu dosieren",
+    "gearEffects": "Schaltvorgänge und Limiter",
+    "gearEffectsHint": "In den Triggern und der HD-Haptik spürbar",
     "rumbleStrength": "Vibrationsstärke",
     "hapticStrength": "Haptikstärke",
     "engineVibration": "Motorvibration",

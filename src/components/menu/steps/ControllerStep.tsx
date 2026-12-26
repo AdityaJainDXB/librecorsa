@@ -48,6 +48,7 @@ import {
   triggerRumble,
   triggerSlip,
   vibration,
+  vibrationKinds,
 } from "@/components/settings/defs";
 import { DEFAULT_PLAYER_SETTINGS, type DualSenseSettings } from "@/lib/settings/player-settings";
 import { dualSenseHid } from "@/lib/input/webhid-dualsense";
@@ -157,6 +158,12 @@ export function SteeringFeelCard({ first }: { first?: boolean }) {
       </SettingRow>
     </SettingsCard>
   );
+}
+
+/** What the vibration is for, a switch for each kind (not in first-run setup) */
+export function VibrationKindsCard() {
+  const tx = useTranslations("setup.vibrationKinds");
+  return <SettingsCard title={tx("title")} rows={vibrationKinds} />;
 }
 
 type CaptureTarget = { kind: "action"; action: PadAction } | { kind: "pedal"; pedal: PadPedal } | null;
@@ -492,6 +499,7 @@ export function ControllerSetup() {
   return (
     <>
       <SteeringFeelCard first />
+      <VibrationKindsCard />
       <InputCheckCard />
       <DualSenseCard />
       <GyroSteeringCard />
