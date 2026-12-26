@@ -23,11 +23,13 @@
 //!   fig. 5.4.3 b: a racing compound on a circuit's surface, both measured, in a model of the patch. The force is down to
 //!   0.75 of its peak at 8 m/s of sliding and still falling. P. Haney's race tyre text has 30 % gone "within a few
 //!   degrees". A tread block of a racing compound at 27 m/s keeps 0.74 (arXiv 2602.22078, theory).
-//! - and across, 0.80: no slick's was found to set it by, so this is a semi-slick's, an analogue: a Toyo Proxes R888R
-//!   195/50 R16 in F. Farroni, A. Sammartino, S. Sorrentino, H. Olsson and M. Furlan, "Tire Performance Evaluation:
-//!   Comparing Indoor Test Bench and Outdoor Model-Based Vehicle Testing Methodologies", MegaRide and Calspan, 2024,
-//!   figs. 11 and 12: sideways on a belt 0.95, 0.87, 0.82 and 0.78 of its peak at 10°, 15°, 20° and 25°, about 0.93 at
-//!   20° on tarmac, and 0.75 along at 30 % slip.
+//! - and across, 0.84, chosen: the top of what real slicks allow. The two spins below fit 0.76 best and allow 0.67 to
+//!   0.84; 0.87 fits them about eight times worse than 0.80. A semi-slick, an analogue, allows it too: a Toyo Proxes
+//!   R888R 195/50 R16 in F. Farroni, A. Sammartino, S. Sorrentino, H. Olsson and M. Furlan, "Tire Performance
+//!   Evaluation: Comparing Indoor Test Bench and Outdoor Model-Based Vehicle Testing Methodologies", MegaRide and
+//!   Calspan, 2024, figs. 11 and 12: sideways on a belt 0.95, 0.87, 0.82 and 0.78 of its peak at 10°, 15°, 20° and 25°,
+//!   about 0.93 at 20° on tarmac, and 0.75 along at 30 % slip.
+//!   (A newer measurement of a slick goes here, with its reference and its own check.)
 //! - a road tyre's, [`ROAD`]: it falls later than a slick and on to much the same share. The same thesis's road compound
 //!   keeps 0.93 at 8 m/s. Locked, a car tyre of 2010 on two dry asphalts keeps 0.74 to 0.82 at 32 km/h, 0.60 at 64 (so do
 //!   two others) and 0.58 to 0.65 at 100 (TRL PPR 496). That is one trailer on one test track, and whole cars lose less:
@@ -64,7 +66,7 @@ pub struct Slide {
 }
 
 /// A racing slick (and a rain tyre on a dry road).
-pub const SLICK: Slide = Slide { level: 0.70, level_across: 0.80, fade_ms: 3.0 };
+pub const SLICK: Slide = Slide { level: 0.70, level_across: 0.84, fade_ms: 3.0 };
 /// A road tyre, on a dry road. The source measured a share of the real peak: while the curve overshot by 2.6 % on the
 /// road cars, 0.72 of μ was 0.70 of that peak, and it peaks at μ now.
 pub const ROAD: Slide = Slide { level: 0.70, level_across: 0.70, fade_ms: 12.0 };
