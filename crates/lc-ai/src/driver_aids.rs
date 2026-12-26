@@ -156,9 +156,6 @@ const ENDURANCE_ABS_MAPS: [[f64; 3]; 12] = [
     [1.05, 0.84, 0.9],
 ];
 const ABS_MIN_SPEED_MS: f64 = 1.5;
-/// V4's rear in a corner aims at this much of its straight-line share of the brakes and the slip angle together: the
-/// valve cuts in proportion to the slip over its target, so where the corner leaves little it settles well above it
-const ABS_V4_CORNER_SHARE: f64 = 0.8;
 /// `ROAD_TC`: full close at `fullCloseSlip` past the target, to `floor`, closing at `applyHz`, opening at `releaseHz`.
 const ROAD_TC_FULL_CLOSE_SLIP: f64 = 0.12;
 const ROAD_TC_FLOOR: f64 = 0.1;
@@ -1920,6 +1917,9 @@ impl DriverAids {
             let vent_depth = vent_depth_dry * (1.0 - wet_blend);
             let in_vent_window = pulse_hz > 0.0 && vent_depth > 0.0 && self.abs_cut < 0.995 && self.abs_pulse_phase < vent_duty;
             let mut min_cut = 1.0;
+            // V4: the most pressure a rear gets, what its slip angle leaves of its share. The valve alone cuts in
+            // proportion to the slip over its target, so where a corner leaves little it let most of the pedal through
+            let mut rear_cap = [1.0; 4];
             let mut step_out = AbsChannelStepOut::default();
             for (i, wi) in w.iter().enumerate() {
                 let wheel_accel = (wi.omega - self.prev_wheel_omega[i]) / js::max(1e-4, h);
@@ -1930,7 +1930,8 @@ impl DriverAids {
                 // most of the fleet's tyres have nothing left, and a car braked into a corner lost its rear
                 if v4 && i >= 2 && wi.peak_slip_angle_rad > 0.0 {
                     let lateral = js::min(1.0, wi.slip_angle_rad.abs() / wi.peak_slip_angle_rad);
-                    rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share * ABS_V4_CORNER_SHARE, lateral));
+                    rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share, lateral));
+                    rear_cap[i] = js::max(ctl.abs_floor, rear_lat_guard);
                 }
                 let eff_target = compute_abs_wheel_target(&AbsTargetInput {
                     peak_brake_slip: wi.peak_brake_slip_ratio,
@@ -1983,6 +1984,10 @@ impl DriverAids {
                 min_out = js::min(min_out, self.abs_wheel_out_cut[i]);
             }
             self.abs_cut = min_out;
+            // Not in `abs_cut`: a cap a corner sets is not the ABS stepping in
+            for i in 2..4 {
+                self.abs_wheel_out_cut[i] = js::min(self.abs_wheel_out_cut[i], rear_cap[i]);
+            }
         } else {
             self.abs_cut = 1.0;
             self.abs_wheel_cut = [1.0; 4];
