@@ -128,11 +128,8 @@ fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
         }
         for (compound, t) in &c.tyre_compounds {
             let (m, b) = (&t.model_data, &base.tyre_compounds[compound].model_data);
-            // Everything else in the force model is the config's, and all of a wet
+            // Everything else in the force model is the config's
             assert_eq!((m.fz0, m.ls_exp_y, m.p_ky2), (b.fz0, b.ls_exp_y, b.p_ky2));
-            if matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet) {
-                assert_eq!(t, &base.tyre_compounds[compound], "{id} {compound:?}");
-            }
         }
         // V3 keeps the config the TS sim has, as a car with an id not listed
         assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id} on V3");
@@ -161,9 +158,6 @@ fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
         // By the medium, which it starts on
         let medium = &base.tyre_compounds[&PhysicsTyreCompound::Gt3Medium].model_data;
         assert!((ffb / FFB_REFERENCE_NM - 1.10 * 1.56 / medium.dy0).abs() < 1e-12, "{id}: {ffb}");
-        for c2 in [PhysicsTyreCompound::Gt3Intermediate, PhysicsTyreCompound::Gt3Wet] {
-            assert_eq!(c.tyre_compounds[&c2], base.tyre_compounds[&c2], "{id} {c2:?}");
-        }
         assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id} on V3");
     }
     assert_eq!((gt_tyre("ferrari-488"), gt_tyre_scale("lc-lmdh", PhysicsTyreCompound::ProtoMedium, [1.6, 1.6])), (None, None));
@@ -218,7 +212,6 @@ fn a_grip_scale_moves_the_peak_out_and_leaves_the_stiffness_on_v4_only() {
 /// along) moved out by their class's grip, not at the 6.7° and 6.0° their config took from logs.
 #[test]
 fn the_amgs_slicks_peak_from_their_datas_slip_on_v4_only() {
-    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
     for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
         assert_eq!(slick_peaks(id).unwrap().map(|p| [p.angle_deg, p.long_stiffness]), [[6.12, 1.05], [6.06, 1.05]], "{id}");
         let c = spawned_config(SimWorld::on_flat_ground(), id).0;
@@ -227,13 +220,54 @@ fn the_amgs_slicks_peak_from_their_datas_slip_on_v4_only() {
                 assert!((angle - want).abs() < 5e-4 && (along - 1.05).abs() < 1e-12, "{id} {k:?}: {angle} and {along}");
             }
         }
-        for k in [PhysicsTyreCompound::Gt3Intermediate, PhysicsTyreCompound::Gt3Wet] {
-            assert_eq!(peaks(&c, k), peaks(&base, k), "{id} {k:?}");
-        }
     }
     // The other GT cars' data is their config's
     for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
         assert_eq!(slick_peaks(id), None, "{id}");
+    }
+}
+
+/// An intermediate and a wet change as the slick the car starts on: friction and load curves, across and along, and the peak
+/// slip, front and rear. So what each has of the slick's grip, and the water at which it beats it, stay the config's.
+#[test]
+fn the_rain_tyres_take_the_slicks_change_on_v4_only() {
+    use PhysicsTyreCompound::{Gt3Intermediate, Gt3Medium, Gt3Wet};
+    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    let tan = |deg: f64| lc_math::det64::tan(deg.to_radians());
+    // A compound's figures an axle: μ across and along, their curves, tan(peak) and the stiffness along
+    let figures = |c: &CarPhysicsConfig, k: PhysicsTyreCompound| -> Vec<f64> {
+        let t = &c.tyre_compounds[&k];
+        let m = &t.model_data;
+        let r = t.rear_override.as_ref().and_then(|r| r.model_data.as_ref()).unwrap();
+        let curves = [&m.dy_curve, &m.dx_curve, &r.dy_curve, &r.dx_curve].into_iter().flat_map(|c| c.iter().flatten().map(|p| p[1]));
+        let peaks = peaks(c, k).into_iter().flat_map(|[angle, along]| [tan(angle), along]);
+        [m.dy0, m.dx0, r.dy0.unwrap(), r.dx0.unwrap()].into_iter().chain(curves).chain(peaks).collect()
+    };
+    for (id, changes) in [
+        ("ferrari-488-gte", true),
+        ("porsche-911-rsr", true),
+        ("aston-vantage-gte", true),
+        ("bmw-m6-gt3", true),
+        ("lc-lmdh", true),
+        ("amg-gt3", true),
+        ("bmw-m4-gt3", true),
+        ("lc-gt3", true),
+        ("oreca-07", false),
+        ("unlisted", false),
+    ] {
+        let c = spawned_config(SimWorld::on_flat_ground(), id).0;
+        let slick: Vec<f64> = figures(&c, Gt3Medium).iter().zip(figures(&base, Gt3Medium)).map(|(a, b)| a / b).collect();
+        for k in [Gt3Intermediate, Gt3Wet] {
+            assert_eq!(figures(&c, k) != figures(&base, k), changes, "{id} {k:?}");
+            let own: Vec<f64> = figures(&c, k).iter().zip(figures(&base, k)).map(|(a, b)| a / b).collect();
+            assert_eq!(own.len(), slick.len(), "{id} {k:?}");
+            if changes {
+                for (i, (got, want)) in own.iter().zip(&slick).enumerate() {
+                    assert!((got / want - 1.0).abs() < 1e-12, "{id} {k:?} figure {i}: x{got} for the slick's x{want}");
+                }
+            }
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.tyre_compounds, base.tyre_compounds, "{id} on V3");
     }
 }
 

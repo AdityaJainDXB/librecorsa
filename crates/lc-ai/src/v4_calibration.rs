@@ -90,8 +90,8 @@
 //!
 //! The AMG's and the LC-GT3's config is their data's 1.58, 1.56 and 1.54 (soft, medium, hard) raised to logs whose origin
 //! isn't known, by 19 to 21 % across and 5 to 7 % along, and by 1.2 % more at the rear; the RSR's and the Vantage's hold the
-//! class balance's ×1.13 and ×1.12. Intermediates and wets keep the config's. `ffbReferenceNm` follows the grip across of
-//! the compound the car starts on, so the wheel weighs the same share of it.
+//! class balance's ×1.13 and ×1.12. `ffbReferenceNm` follows the grip across of the compound the car starts on, so the wheel
+//! weighs the same share of it.
 //!
 //! **Slick peaks** ([`slick_peaks`], applied by [`apply_grip_and_brakes`]). The AMG's and the LC-GT3's slicks have their data's
 //! own peak slip angles, 6.12° in front and 6.06° behind, and its stiffness along the tyre, ×1.05 at both ends, before the
@@ -126,8 +126,11 @@
 //! **Grip and brakes** ([`grip_scale`], [`brake_torque_nm`], applied by [`apply_grip_and_brakes`]), over the config the
 //! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
-//! same share of the grip; the longitudinal one on `Dx0` and `dxCurve`; both front and rear override. Intermediates and
-//! wets keep theirs.
+//! same share of the grip; the longitudinal one on `Dx0` and `dxCurve`; both front and rear override.
+//!
+//! Intermediates and wets take the change of the slick the car starts on: its friction over the config's, across and along,
+//! front and rear, and its peak slip's. Their figures in a config are that slick's times a share, 0.90 and 0.82 of its grip, so
+//! this keeps the water at which one beats the other where it was. It is no figure of a rain tyre's own.
 //!
 //! A scale is friction only: what it puts on the data's tyre moves the peak slip out by as much on its own axis, so the
 //! stiffness at zero slip stays the data's (`TyreChange`). With the peak left in place a slick would be stiffer by its grip, and
@@ -1810,7 +1813,7 @@ pub fn mass_figures(car_id: &str) -> MassFigures {
     MassFigures { whole_car_balance, inertia }
 }
 
-/// An intermediate or a wet, which the grip scale leaves alone.
+/// An intermediate or a wet, which takes the starting slick's change ([`apply_grip_and_brakes`]).
 fn is_wet_weather(c: PhysicsTyreCompound) -> bool {
     use PhysicsTyreCompound as C;
     matches!(c, C::F1Intermediate | C::F1Wet | C::Gt3Intermediate | C::Gt3Wet | C::ProtoIntermediate | C::ProtoWet)
@@ -2523,10 +2526,11 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 }
 
 /// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, differential, lift, drag, aero kit, power and upshift
-/// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), its friction across and along and the
-/// peak slip that goes with it (front, and the rear override's own), the FFB reference with the lateral, the lift
-/// ([`lift_scale`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the
-/// steering's stiffness ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
+/// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), each compound's friction across and
+/// along and the peak slip that goes with it (front, and the rear override's own; the rain tyres' as the starting slick's),
+/// the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears
+/// ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness
+/// ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2538,10 +2542,9 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     let start = config.compound_for_slot(config.v4_start_slot());
     let start = config.compound_data(start).and_then(|t| change(start, t));
     for (compound, data) in &mut config.tyre_compounds {
-        if is_wet_weather(*compound) {
-            continue;
-        }
-        if let Some(c) = change(*compound, data) {
+        // A rain tyre's figures are its config's slick's times a share: it takes what the slick took
+        let c = if is_wet_weather(*compound) { start } else { change(*compound, data) };
+        if let Some(c) = c {
             change_tyres(data, c);
         }
     }
