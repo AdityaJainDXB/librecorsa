@@ -968,6 +968,8 @@ export interface DriveSnapshot {
   gpuLost: GpuLoss | null;
   /** The music track playing, as last announced (the toast shows each new one, the pause menu names it) */
   nowPlaying: NowPlaying | null;
+  /** The music was paused from the headphones, a media key or the lock screen: it holds for this visit (nothing is saved) */
+  musicPausedByOs: boolean;
   /** Transient camera override (e.g. "free" fly camera) that does not overwrite the player's saved default camera */
   cameraOverride: CameraMode | null;
   /** True once at least 1 s of driving has been recorded in the replay buffer */
@@ -1035,6 +1037,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     browserAdvice: null,
     gpuLost: null,
     nowPlaying: null,
+    musicPausedByOs: false,
     cameraOverride: null,
     replayAvailable: false,
     keptReplay: null,
@@ -1308,6 +1311,8 @@ export class DriveSession {
   readonly toggleMute: () => void;
   /** The next track of the music playing (the music key, the pause menu's Skip track) */
   readonly nextTrack: () => void;
+  /** Plays the music on after a pause from outside (headphones, a media key, the lock screen); true when there was one */
+  readonly playMusicOn: () => boolean;
   /** Builds the next race's AI field while the browser is idle in the menus (never while driving or loading) */
   readonly prepareAiField: () => void;
   /**
@@ -1900,10 +1905,14 @@ export class DriveSession {
       });
       music.setDisabled(new Set(a.musicOff));
     };
-    const stopNowPlaying = music.subscribe((nowPlaying) => this.publish({ nowPlaying }));
-    // The OS's media controls (lock screen, media keys, headphone buttons): Pause and Play are the title's music switch
-    const stopMusicRemote = music.setRemote((on) => setSettings((prev) => ({ ...prev, audio: { ...prev.audio, musicMuted: !on } })));
+    const stopNowPlaying = music.subscribe((nowPlaying, musicPausedByOs) => this.publish({ nowPlaying, musicPausedByOs }));
+    // The OS's media controls (lock screen, media keys, headphone buttons): their Play also switches on music the player
+    // had switched off in the game. Their Pause is no setting: saved, it would silence every visit on every device
+    const stopMusicRemote = music.setRemote(() =>
+      setSettings((prev) => (prev.audio.musicMuted ? { ...prev, audio: { ...prev.audio, musicMuted: false } } : prev))
+    );
     this.nextTrack = () => music.playNextInPool();
+    this.playMusicOn = () => music.playOn();
     this.unlockAudio = () => {
       if (disposed) return;
       // The music unlocks on the same press, apart from the car audio (which a browser can refuse on its own)
@@ -2503,6 +2512,7 @@ export class DriveSession {
       browserAdvice: null,
       gpuLost: null,
       nowPlaying: sharedMusic().current,
+      musicPausedByOs: sharedMusic().pausedByOs,
       cameraOverride: null,
       replayAvailable: false,
       keptReplay: null,
