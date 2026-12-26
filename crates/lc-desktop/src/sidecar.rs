@@ -432,8 +432,9 @@ impl Session {
                 Ok(json!({}))
             }
             "v4Coverage" => {
-                let idx = index(m, "carIdx")?;
-                let coverage = w.v4_coverage(idx).ok_or_else(|| format!("v4Coverage: no car at grid place {idx}"))?;
+                // The whole readout, as the WASM worker sends it: what V4 applied to the car too (its mass)
+                let text = w.v4_coverage_json(index(m, "carIdx")?)?;
+                let coverage: Value = serde_json::from_str(&text).map_err(|e| format!("v4Coverage: {e}"))?;
                 Ok(json!({ "coverage": coverage }))
             }
             "setAirDensity" => {
