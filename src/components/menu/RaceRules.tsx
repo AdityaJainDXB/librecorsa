@@ -95,10 +95,6 @@ export function useRaceDistance(laps: number, trackLengthM: number | undefined):
 }
 
 /**
- * The rules of an AI race, the same rows, labels, controls and ranges wherever they are shown: the title's Race panel
- * and the pause menu's session. In pause a row that restarts the race says so; the rest apply from the next start.
- */
-/**
  * The pinned Start bar's two parts, here and on the title's Race panel: the button goes to its own line, full width,
  * where the words beside it would get less than their 7 rem (a long language on a phone), and its label wraps there
  * rather than being cut
@@ -108,6 +104,10 @@ export const PINNED_START = {
   button: "grow h-auto! min-h-13 py-1 phone:min-h-11 [&_.lc-title]:text-center [&_.lc-title]:leading-tight [&_.lc-title]:text-balance [&_.lc-title]:whitespace-normal",
 } as const;
 
+/**
+ * The rules of an AI race, the same rows, labels, controls and ranges wherever they are shown: the title's Race panel
+ * and the pause menu's session. In pause a row that restarts the race says so; the rest apply from the next start.
+ */
 export const RaceRules: React.FC<RaceRulesProps> = ({
   context,
   setup = DEFAULT_RACE_SETUP,
