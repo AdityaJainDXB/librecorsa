@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -191,6 +191,24 @@ fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
     // The other GT cars' data is their config's
     for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
         assert_eq!(slick_peaks(id), None, "{id}");
+    }
+}
+
+/// The AMG's and the LC-GT3's steering is as stiff as the other GT cars', not the 0.30° per kN of logs.
+#[test]
+fn the_amgs_steer_as_stiff_as_the_other_gt_cars_on_v4_only() {
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        assert_eq!(steer_compliance_deg_per_kn(id), Some(0.22), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground(), id).0.chassis.steer_compliance_deg_per_kn, Some(0.22), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.chassis.steer_compliance_deg_per_kn, Some(0.3), "{id}: V3 keeps the config the TS sim has");
+    }
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3"] {
+        assert_eq!(steer_compliance_deg_per_kn(id), None, "{id}");
+        let Some(config) = fleet_config(id) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        assert_eq!(CarPhysicsConfig::from_json_str(&config).unwrap().chassis.steer_compliance_deg_per_kn, Some(0.22), "{id}'s own");
     }
 }
 

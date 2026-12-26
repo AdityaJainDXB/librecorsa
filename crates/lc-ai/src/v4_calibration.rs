@@ -112,6 +112,14 @@
 //! [design, as its config]. Each car's low-drag set keeps what its config has it at over the first set; no ratios of one are
 //! listed.
 //!
+//! **Steering stiffness** ([`steer_compliance_deg_per_kn`], applied by [`apply_grip_and_brakes`]). The AMG's and the
+//! LC-GT3's front wheels give way by 0.22° per kN of side force [analogue: the other GT cars; at least a stiff road car's].
+//! No measurement of a race car's is published. About the kingpin, by its own trail and the tyre's, that is 231 to 271 N·m a
+//! degree at each front wheel; road cars measure 62 to 250 (https://www.researchgate.net/publication/329552571), and a race
+//! car's steering has no rubber in it. The config's 0.30, 164 to 199 N·m, rested on the steering angle in logs whose origin
+//! isn't known, 1.4° of road wheel a g beyond the geometric one. The figure sets how far the driver turns the wheel in a
+//! steady corner and how fast the car answers, not its grip: from 0.30 to none at all the LC-GT3's most grip moves by 0.4 %.
+//!
 //! **Grip and brakes** ([`grip_scale`], [`brake_torque_nm`], applied by [`apply_grip_and_brakes`]), over the config the
 //! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
@@ -878,6 +886,8 @@ pub struct AppliedCalibration {
     pub throttle_map: Option<LutPoints>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
     pub disc_geometry: Option<BrakeDiscGeometry>,
+    /// `chassis.steerComplianceDegPerKN` ([`steer_compliance_deg_per_kn`]).
+    pub steer_compliance_deg_per_kn: Option<f64>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
     /// value applied.
     pub static_toe_deg: Option<[f64; 2]>,
@@ -941,6 +951,7 @@ impl AppliedCalibration {
                 upshift_rpm: upshift_rpm(id),
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
+                steer_compliance_deg_per_kn: steer_compliance_deg_per_kn(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
                 underside: crate::v4_underside::underside(id).is_some(),
@@ -977,6 +988,7 @@ impl AppliedCalibration {
             || self.upshift_ramp_s.is_some()
             || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
+            || self.steer_compliance_deg_per_kn.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -987,7 +999,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]` and `steerComplianceDegPerKN` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1063,6 +1075,9 @@ impl AppliedCalibration {
         }
         if let Some(m) = &self.throttle_map {
             json["throttleMap"] = lc_sim::serde_json::json!(m);
+        }
+        if let Some(c) = self.steer_compliance_deg_per_kn {
+            json["steerComplianceDegPerKN"] = lc_sim::serde_json::json!(c);
         }
         json
     }
@@ -1177,6 +1192,16 @@ pub struct SlickPeak {
 pub fn slick_peaks(car_id: &str) -> Option<[SlickPeak; 2]> {
     match physics_model(car_id) {
         "amg-gt3" | "lc-gt3" => Some([6.12, 6.06].map(|angle_deg| SlickPeak { angle_deg, long_stiffness: 1.05 })),
+        _ => None,
+    }
+}
+
+/// How far car `car_id`'s steering gives way at a front wheel on V4 (° per kN of side force), in place of its config's
+/// (the module's **Steering stiffness**).
+#[must_use]
+pub fn steer_compliance_deg_per_kn(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "amg-gt3" | "lc-gt3" => Some(0.22),
         _ => None,
     }
 }
@@ -2425,8 +2450,8 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
-/// is.
+/// ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the
+/// steering's stiffness ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2505,5 +2530,8 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(g) = disc_geometry(car_id) {
         config.brakes.disc_geometry = Some(g);
+    }
+    if let Some(c) = steer_compliance_deg_per_kn(car_id) {
+        config.chassis.steer_compliance_deg_per_kn = Some(c);
     }
 }
