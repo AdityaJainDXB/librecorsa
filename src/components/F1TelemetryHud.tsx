@@ -806,7 +806,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
   const phoneLayout = usePhoneHudLayout(hudRootRef, phone, scale, touch, menuShown);
   // A touch player has no MFD: the Phone HUD's tyre panel opens a small pit and car sheet, while driving
   const sheetOffered = touchMfdOffered({
-    phone, touch, live: hudMode === "live", hidden: hudHidden, watching: Boolean(props.watch),
+    phone, touch, live: hudMode === "live", hidden: hudHidden, watching: Boolean(props.watch), lights: lightsPhase,
     choices: Boolean((telemetry.pit && props.onChangePitStrategy) || (telemetry.liveTuner && props.onChangeLiveTuner)),
   });
   const touchMfd = useTouchMfd(hudRootRef, sheetOffered, phoneLayout ? { width: phoneLayout.noticeWidth, top: phoneLayout.noticeTop, height: phoneLayout.noticeHeight } : null);

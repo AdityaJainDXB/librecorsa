@@ -4,7 +4,7 @@
  * The pit stop and the car's dials for a touch player, who has no MFD: a small sheet opened from the Phone HUD's tyre
  * panel. Pit: box this lap, the next tyres, repair. Car: brake bias, TC and ABS. The steps and the rules are the MFD's
  * own (mfd-tabs.ts), and so are the words. It goes where no control, instrument or panel is (touch-mfd.ts) and shuts on
- * a tap elsewhere, a second tap on the tyre panel, or by itself. Shut, it does nothing.
+ * a tap elsewhere, a second tap on the tyre panel, or by itself, and at the start lights. Shut, it does nothing.
  */
 import React, { useCallback, useEffect, useState } from "react";
 import { Icon } from "@/components/ui/icons/Icon";

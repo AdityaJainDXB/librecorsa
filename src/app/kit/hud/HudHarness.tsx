@@ -487,7 +487,7 @@ function Harness({ query, onChange }: { query: HarnessQuery; onChange: (q: Parti
   const phoneLayout = usePhoneHudLayout(frameRef, phone, zoom * query.size, Boolean(query.touch));
   // A touch player's pit and car sheet, opened from the tyre panel as in the game; its choices stick on the page
   const sheetOffered = touchMfdOffered({
-    phone, touch: Boolean(query.touch), live: true, hidden: false, watching: false, choices: true,
+    phone, touch: Boolean(query.touch), live: true, hidden: false, watching: false, lights: fixture.t.race?.phase === "lights", choices: true,
   });
   const touchMfd = useTouchMfd(frameRef, sheetOffered, phoneLayout ? { width: phoneLayout.noticeWidth, top: phoneLayout.noticeTop, height: phoneLayout.noticeHeight } : null);
   const [tuned, setTuned] = useState<LiveTunerPatch>({});

@@ -7,7 +7,7 @@
  * height run as far as they can and no further; and the three settings are saved, clamped and kept on the device.
  * The Phone HUD's track map (off by default) sits between the dash and the clock or gives way, and its dots move with
  * no render. The pit and car sheet the tyre panel opens keeps off every control and panel, the notices it moves never
- * land on a control. In headless Chromium (where there is one): a second
+ * land on a control, and there is none under the start lights. In headless Chromium (where there is one): a second
  * finger opens it and chooses while a thumb stays down on a pedal, it shuts, and the pit call fits the notice column.
  *
  *   node scripts/verify/run-verify.mjs touch-layout
@@ -1018,10 +1018,10 @@ const SIDEWAYS = [
   check('sheet: notices clear of it stay', noticesBesideSheet({ x: 457, width: 328, top: 76 }, { x: 153, y: 112, w: 136, h: 196 }, [], 750)?.x === 457);
   const under = noticesBesideSheet({ x: 200, width: 300, top: 76 }, { x: 130, y: 64, w: 136, h: 196 }, [], 400)!;
   check('sheet: with too little width either side, the notices go under it', under.top >= 64 + 196 && under.width === 300, `${under.top} ${under.width}`);
-  const now = { phone: true, touch: true, live: true, hidden: false, watching: false, choices: true };
+  const now = { phone: true, touch: true, live: true, hidden: false, watching: false, lights: false, choices: true };
   check(
-    'sheet: a touch player driving has it, with something to choose',
-    touchMfdOffered(now) && !touchMfdOffered({ ...now, touch: false }) && !touchMfdOffered({ ...now, live: false }) && !touchMfdOffered({ ...now, choices: false }),
+    'sheet: a touch player driving has it, none under the start lights (the tyre panel is no button then)',
+    touchMfdOffered(now) && !touchMfdOffered({ ...now, lights: true }) && !touchMfdOffered({ ...now, touch: false }) && !touchMfdOffered({ ...now, live: false }) && !touchMfdOffered({ ...now, choices: false }),
   );
 }
 
@@ -1176,7 +1176,7 @@ async function sheetInABrowser(exe: string): Promise<void> {
     const offer = (v: boolean) => page.evaluate((to) => (window as unknown as { __offer: (v: boolean) => void }).__offer(to), v);
     await offer(false);
     await page.waitForTimeout(30);
-    check('sheet: it goes when it is no longer offered (a pause, a replay)', !(await open()));
+    check('sheet: it goes when it is no longer offered (the start lights, a pause, a replay)', !(await open()));
     await tap('[data-tyre-tap]');
     await offer(true);
     await page.waitForTimeout(30);

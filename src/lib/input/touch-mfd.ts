@@ -16,10 +16,11 @@ export const NOTICE_MIN = 192;
 export const NOTICE_BAND = 100;
 
 /**
- * Whether this player can have the sheet now: a touch player on the Phone HUD, driving, with something to choose.
+ * Whether this player can have the sheet now: a touch player on the Phone HUD, driving, with something to choose. Not
+ * under the start lights: the gantry and the launch line stay where they are, and the screen is the start's
  */
-export const touchMfdOffered = (now: { phone: boolean; touch: boolean; live: boolean; hidden: boolean; watching: boolean; choices: boolean }): boolean =>
-  now.phone && now.touch && now.live && !now.hidden && !now.watching && now.choices;
+export const touchMfdOffered = (now: { phone: boolean; touch: boolean; live: boolean; hidden: boolean; watching: boolean; lights: boolean; choices: boolean }): boolean =>
+  now.phone && now.touch && now.live && !now.hidden && !now.watching && !now.lights && now.choices;
 
 const near = (a: Box, b: Box, gap: number) =>
   a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap;
