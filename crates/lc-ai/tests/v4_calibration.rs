@@ -889,6 +889,7 @@ fn the_oreca_and_the_kart_roll_on_their_real_tyre_sizes_on_v4_only() {
     // The Oreca's 30/68-18 front and 31/71-18 rear on 18" rims; the kart's Kenda K404 10x4.50-5 and 11x7.10-5, 267 and
     // 290 mm across on 5" rims, at the data's tread widths
     const CARS: &[(&str, [TyreSize; 2])] = &[
+        ("porsche-934-rsr", [TyreSize { width: 0.275, radius: 0.299, rim_radius: 0.2032 }, TyreSize { width: 0.38, radius: 0.31, rim_radius: 0.2032 }]),
         ("oreca-07", [TyreSize { width: 0.30, radius: 0.340, rim_radius: 0.2286 }, TyreSize { width: 0.31, radius: 0.355, rim_radius: 0.2286 }]),
         ("ka100", [TyreSize { width: 0.13, radius: 0.1335, rim_radius: 0.0635 }, TyreSize { width: 0.20, radius: 0.145, rim_radius: 0.0635 }]),
     ];

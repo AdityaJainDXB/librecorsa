@@ -2173,6 +2173,12 @@ pub fn tyre_size(car_id: &str) -> Option<[TyreSize; 2]> {
         // 330/700 R15 at both ends on 10.5 × 15 wheels, the series' figure (linked at [`power_scale`]); the data's tyre on a
         // 16" rim
         "euronascar" => Some([TyreSize { width: 0.33, radius: 0.35, rim_radius: 0.1905 }; 2]),
+        // 10.5 × 16 front and 12.5 × 16 rear wheels (Ultimate Car Page, linked at [`torque_anchors`]'s section), 0.2032 m
+        // of rim radius against the data's 0.24 (18.9 in); the data's tyre widths and radii stay
+        "porsche-934-rsr" => Some([
+            TyreSize { width: 0.275, radius: 0.299, rim_radius: 0.2032 },
+            TyreSize { width: 0.38, radius: 0.31, rim_radius: 0.2032 },
+        ]),
         _ => None,
     }
 }
