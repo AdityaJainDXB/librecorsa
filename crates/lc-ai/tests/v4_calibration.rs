@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -164,6 +164,31 @@ fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
         assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id} on V3");
     }
     assert_eq!((gt_tyre("ferrari-488"), gt_tyre_scale("lc-lmdh", PhysicsTyreCompound::ProtoMedium, [1.6, 1.6])), (None, None));
+}
+
+/// The AMG's and the LC-GT3's slicks peak where their data has them (`AmgGt3Config.ts` as first ported: 6.12° and 6.06°, ×1.05
+/// along), not at the 6.7° and 6.0° their config took from logs.
+#[test]
+fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
+    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    let peaks = |c: &CarPhysicsConfig, k: PhysicsTyreCompound| {
+        let t = &c.tyre_compounds[&k];
+        let r = t.rear_override.as_ref().unwrap().model_data.as_ref().unwrap();
+        [(t.model_data.friction_limit_angle, t.model_data.long_stiffness_mult), (r.friction_limit_angle, r.long_stiffness_mult)]
+    };
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        let c = spawned_config(SimWorld::on_flat_ground(), id).0;
+        for k in base.tyre_compounds.keys().copied() {
+            let wet = matches!(k, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet);
+            let want = if wet { peaks(&base, k) } else { [(Some(6.12), Some(1.05)), (Some(6.06), Some(1.05))] };
+            assert_eq!(peaks(&c, k), want, "{id} {k:?}");
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.tyre_compounds, base.tyre_compounds, "{id} on V3");
+    }
+    // The other GT cars' data is their config's
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
+        assert_eq!(slick_peaks(id), None, "{id}");
+    }
 }
 
 #[test]

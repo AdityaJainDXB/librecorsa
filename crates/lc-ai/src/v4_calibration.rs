@@ -81,6 +81,11 @@
 //! class balance's ×1.13 and ×1.12. Intermediates and wets keep the config's. `ffbReferenceNm` follows the grip across of
 //! the compound the car starts on, so the wheel weighs the same share of it.
 //!
+//! **Slick peaks** ([`slick_peaks`], applied by [`apply_grip_and_brakes`]). The AMG's and the LC-GT3's slicks have their data's
+//! own peak slip angles, 6.12° in front and 6.06° behind, and its stiffness along the tyre, ×1.05 at both ends. Their
+//! config's 6.7° and 6.0°, ×1.15 and ×1.03 were moved to meet the steering angle of the same logs, whose origin isn't known.
+//! Along the tyre the peak stays where it was, at 9.2 to 9.3 % of slip under braking.
+//!
 //! **Grip and brakes** ([`grip_scale`], [`brake_torque_nm`], applied by [`apply_grip_and_brakes`]), over the config the
 //! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
@@ -794,6 +799,8 @@ pub struct AppliedCalibration {
     pub grip: Option<GripScale>,
     /// The dry compounds' grip over the car's source data, a GT class's one figure ([`gt_tyre`]).
     pub gt_tyre: Option<f64>,
+    /// The dry compounds' peak slip angles and stiffness along the tyre, front and rear ([`slick_peaks`]).
+    pub slick_peaks: Option<[SlickPeak; 2]>,
     /// The dry compounds' peak friction past a load, in place of the config's curve there.
     pub load_curve: Option<LoadCurve>,
     /// `brakes.maxTorqueNm`.
@@ -877,6 +884,7 @@ impl AppliedCalibration {
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
                 gt_tyre: gt_tyre(id),
+                slick_peaks: slick_peaks(id),
                 load_curve: tyre_load_curve(id),
                 brake_torque_nm: brake_torque_nm(id),
                 brake_disc_material: brake_disc_material(id),
@@ -911,7 +919,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -942,7 +950,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1006,6 +1014,9 @@ impl AppliedCalibration {
         }
         if let Some(k) = self.gt_tyre {
             json["gtTyre"] = lc_sim::serde_json::json!(k);
+        }
+        if let Some(p) = self.slick_peaks {
+            json["slickPeaks"] = lc_sim::serde_json::json!(p.map(|a| [a.angle_deg, a.long_stiffness]));
         }
         if let Some(d) = self.diff_coast_preload {
             json["diffCoastPreload"] = lc_sim::serde_json::json!(d);
@@ -1110,6 +1121,24 @@ pub fn gt_tyre_scale(car_id: &str, compound: PhysicsTyreCompound, mu: [f64; 2]) 
         // The data's tyre as it is
         _ => over(class),
     })
+}
+
+/// Where a slick's force peaks.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct SlickPeak {
+    /// `friction_limit_angle` (°).
+    pub angle_deg: f64,
+    /// `longStiffnessMult`: the stiffness along the tyre over that across it.
+    pub long_stiffness: f64,
+}
+
+/// Car `car_id`'s slicks' peaks on V4, front and rear, in place of its config's (the module's **Slick peaks**).
+#[must_use]
+pub fn slick_peaks(car_id: &str) -> Option<[SlickPeak; 2]> {
+    match physics_model(car_id) {
+        "amg-gt3" | "lc-gt3" => Some([6.12, 6.06].map(|angle_deg| SlickPeak { angle_deg, long_stiffness: 1.05 })),
+        _ => None,
+    }
 }
 
 /// Car `car_id`'s tyre friction scales on V4, over its config's dry compounds. The GT cars' are [`gt_tyre_scale`]'s.
@@ -2338,6 +2367,12 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
             && let Some(k) = scale(*compound, [m.dy0.unwrap_or(front[0]), m.dx0.unwrap_or(front[1])])
         {
             scale_partial(m, k);
+        }
+        if let Some([front, rear]) = slick_peaks(car_id) {
+            (data.model_data.friction_limit_angle, data.model_data.long_stiffness_mult) = (Some(front.angle_deg), Some(front.long_stiffness));
+            if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut()) {
+                (m.friction_limit_angle, m.long_stiffness_mult) = (Some(rear.angle_deg), Some(rear.long_stiffness));
+            }
         }
     }
     if let Some(k) = ffb {
