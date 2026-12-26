@@ -814,6 +814,9 @@ export class SabHudRuntime implements HotTelemetrySource {
     m.trackLimits = s.trackLimits;
     m.lowGrip = s.lowGrip;
     m.overtakingRules = s.overtakingRules;
+    // The 2026 rules limit no lap's deployment: what is left of it is the whole store, which V4 publishes (`lowGrip` is
+    // there exactly on a car under those rules). Whole joules, so the field stays a small integer and a poll allocates none
+    m.ersDeployLeftJ = s.lowGrip !== undefined ? Math.round(this.frame.get(F.ers_energy_j)) : undefined;
     m.drivingInput = s.drivingInput;
     m.aiAutopilot = s.aiAutopilot;
     m.recovery = s.recovery;

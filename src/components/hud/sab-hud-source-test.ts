@@ -830,6 +830,32 @@ function main(): void {
     rt.setSessionSource(null);
   });
 
+  run("the lap's deploy energy left is the store V4 publishes, on a car under the 2026 rules", () => {
+    const buf = new ArrayBuffer(HudFrame.size);
+    const base = baseTelemetry();
+    const rt = new SabHudRuntime(buf, base, { scheduler: null });
+    const fv = new HudFrameView(buf, 0);
+    // (`lowGrip` is there exactly on a car under those rules: F12026CarSim `updateSessionTelemetry`)
+    const under = { ...base, lowGrip: false } as CarTelemetry;
+    rt.setSessionSource(() => under);
+    const seen = new Set<number>();
+    let same = true;
+    for (let i = 0; i < 120; i++) {
+      writeFrame(fv, i);
+      rt.poll();
+      const left = rt.getSnapshot().ersDeployLeftJ;
+      same &&= left === Math.round(fv.get(F.ers_energy_j));
+      seen.add(left ?? -1);
+    }
+    check("it is the frame's store (J)", same);
+    check("and it moves with it", seen.size > 100, `${seen.size}`);
+    check("React's copy has it too", rt.commit().ersDeployLeftJ === rt.getSnapshot().ersDeployLeftJ);
+    rt.setSessionSource(() => ({ ...base, lowGrip: undefined }) as CarTelemetry);
+    writeFrame(fv, 200);
+    rt.poll();
+    check("none on a car outside those rules", rt.getSnapshot().ersDeployLeftJ === undefined);
+  });
+
   run("no field a HUD layout reads is still the telemetry the HUD started from", () => {
     const names = hudNames();
     const read = FIELDS.telemetry.filter((k) => names.has(k));
