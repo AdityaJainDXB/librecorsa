@@ -621,6 +621,32 @@ mod tests {
     }
 
     #[test]
+    fn a_slides_friction_work_heats_the_tyre_once() {
+        // No cooling and no rolling heat: all the tyre gains is its share of the friction work
+        let p = ThermalV4Params {
+            surf_air: [0.0; 3],
+            carcass_air_wk: [0.0; 2],
+            road_wk: 0.0,
+            disc_rim_emissivity: 0.0,
+            disc_rim_conv_wk: [0.0; 2],
+            rim_air_wk: [0.0; 2],
+            hysteresis: 0.0,
+            surface_hysteresis: 0.0,
+            ..params()
+        };
+        let mut c = ThermalV4Corner::at(40.0, 40.0, 20.0);
+        let power = [9_000.0, 12_000.0, 7_000.0];
+        let inp = ThermalV4Input { strip_power_w: power, shares: [0.4, 0.35, 0.25], fz: 5000.0, wheel_speed_ms: 30.0, ambient_c: 40.0, track_temp_c: 40.0, heat_scale: 1.0, disc_surface_c: 40.0, disc_core_c: 40.0, ..Default::default() };
+        let h0 = c.tyre_heat_j(&p);
+        for _ in 0..250 {
+            let _ = step_thermal_v4(&mut c, &p, &inp, 0.008);
+        }
+        let got = c.tyre_heat_j(&p) - h0;
+        let want = p.tread_heat_share * power.iter().sum::<f64>() * 2.0;
+        assert!((got / want - 1.0).abs() < 1e-9, "{got} J of {want}");
+    }
+
+    #[test]
     fn a_locked_wheels_patch_runs_hotter_than_a_turning_ones() {
         // A GT3 front, 5 kN on 26 psi, sliding at `v` with its rim at `rim` and `mu`
         let heat = |mu: f64, v: f64, rim: f64| held_patch_heat(mu * 5000.0 * v, v, rim, 5000.0, 26.0, 0.30);

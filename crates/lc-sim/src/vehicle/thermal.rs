@@ -334,23 +334,15 @@ impl VehiclePhysics {
         }
         let rubbing_w = strip_power_w[0] + strip_power_w[1] + strip_power_w[2];
         let tread_width_m = if w.is_front { td.front.width } else { td.rear.width };
-        // The compound's sliding-heat settings, as V3 reads them: heat at the peak force rather than the force the
-        // tyre makes (`slipHeatAtPeak`), and less of it the further over its optimum the tyre's pressure is
-        // (`pressureHeat.slipGain`, more under it)
-        let mut slide_scale = 1.0;
-        if th.slip_heat_at_peak == Some(true) && w.fz > 0.0 {
-            let made = (w.fx * w.slip_vel_x).abs() + (w.fy * w.vy).abs();
-            let at_peak = w.mu_y * w.fz * js::hypot(w.slip_vel_x, w.vy);
-            if made > 1e-9 {
-                slide_scale = at_peak / made;
-            }
-        }
+        // The sliding heat is the friction work of the force the tyre makes (V3's `slipHeatAtPeak`, heat at the force it
+        // could give, is not read), less of it the further over its optimum the tyre's pressure is, more under it
+        // (`pressureHeat.slipGain`)
         if let Some(ph) = &th.pressure_heat {
             let p_rel = w.pressure_psi / td.pressure_data.optimal_psi - 1.0;
-            slide_scale *= js::max(0.0, 1.0 - ph.slip_gain * p_rel);
-        }
-        for p in &mut strip_power_w {
-            *p *= slide_scale;
+            let slide_scale = js::max(0.0, 1.0 - ph.slip_gain * p_rel);
+            for p in &mut strip_power_w {
+                *p *= slide_scale;
+            }
         }
         self.v4.strip_energy_j[i] = [0.0; 3];
         self.v4.strip_time_s[i] = 0.0;
