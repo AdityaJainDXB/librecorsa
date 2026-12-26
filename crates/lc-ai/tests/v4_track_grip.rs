@@ -5,6 +5,7 @@
 //! trial's, a solo drive's) the whole of it everywhere.
 use lc_ai::SimWorld;
 use lc_ai::spline::{AiTrack, CenterlineSample};
+use lc_ai::world::SnapshotRing;
 use lc_math::det64;
 use lc_sim::config::builtin::VEHICLE_CODE_AMG_GT3;
 use lc_sim::vehicle::VehicleInputs;
@@ -246,7 +247,7 @@ fn a_driver_takes_a_corner_at_the_speed_its_road_allows() {
         }
         let car = &w.cars()[0];
         assert!(car.road.lateral_m.abs() < 5.0, "on the road: {}", car.road.lateral_m);
-        (sum, car.driver.as_ref().unwrap().road_grip)
+        (sum, car.driver.as_ref().unwrap().road_grip.unwrap())
     };
     let (natural, green, full) = (speed("natural", false), speed("green", false), speed("natural", true));
     println!("90 m corner, m/s and road grip: natural {natural:.3?}, green {green:.3?}, full grip {full:.3?}");
@@ -272,7 +273,7 @@ fn a_driver_reads_the_marbles_before_it_is_on_them() {
         w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
     }
     let car = &w.cars()[0];
-    let ahead = car.driver.as_ref().unwrap().road_grip;
+    let ahead = car.driver.as_ref().unwrap().road_grip.unwrap();
     println!("marbles 60 m ahead: the road's grip {ahead:.3}, under the wheels {:.3?}", car.vehicle.wheel_evo_grip);
     assert!(car.vehicle.wheel_evo_grip.iter().all(|g| (g - NATURAL).abs() < 1e-6), "none under it yet");
     assert!(ahead < 0.97 * NATURAL, "{ahead}");
@@ -293,11 +294,78 @@ fn a_driver_reads_the_wet_road_its_tyres_are_on() {
             w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
         }
         let car = &w.cars()[0];
-        (car.driver.as_ref().unwrap().road_grip, car.vehicle.wheel_evo_grip)
+        (car.driver.as_ref().unwrap().road_grip.unwrap(), car.vehicle.wheel_evo_grip)
     };
     for weather in [None, Some(r#"{"waterMm": 1, "wetness": 0.918, "ambientC": 20}"#)] {
         let (read, under) = grip(weather);
         println!("1 mm on a rubbered line ({weather:?}): read {read:.3}, under the wheels {under:.3?}");
         assert!(read < 0.93 && under.iter().all(|g| (g - read).abs() < 0.01), "{weather:?}: read {read}, under the wheels {under:?}");
     }
+}
+
+#[test]
+#[allow(clippy::cast_precision_loss)]
+fn a_driver_reads_the_road_every_tenth_step_and_at_once_where_it_is_put_back() {
+    // Marbles growing along the lap, so that every reading differs: two cars 100 m apart, each on its own step
+    let mut w = world(600.0);
+    let e = w.track_evolution_mut().unwrap();
+    e.time_scale = 0.0;
+    for (i, m) in e.lane_marbles.iter_mut().enumerate() {
+        *m = (i / TRACK_EVOLUTION_LANES) as f32 / TRACK_EVOLUTION_SECTORS as f32;
+    }
+    let track = w.ai_track().unwrap().clone();
+    for (i, s) in [(0, 200.0), (1, 100.0)] {
+        let (x, y, z) = track.world_pos(s, 0.0);
+        w.spawn_car(i, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(s), 50.0).unwrap();
+        w.enable_ai_driver_on_line(i, 0, "{}").unwrap();
+    }
+    let inputs = [VehicleInputs::default(); lc_ai::MAX_GRID_CARS];
+    let read = |w: &SimWorld| [0, 1].map(|i| w.cars()[i].driver.as_ref().unwrap().road_grip);
+    assert_eq!(read(&w), [None; 2]);
+    w.step_500hz(&inputs);
+    let mut last = read(&w);
+    assert!(last.iter().all(Option::is_some), "read on the first step: {last:?}");
+    let mut on: [Vec<u64>; 2] = [Vec::new(), Vec::new()];
+    for _ in 0..40 {
+        let step = w.steps();
+        w.step_500hz(&inputs);
+        let now = read(&w);
+        for i in 0..2 {
+            if now[i] != last[i] {
+                on[i].push(step);
+            }
+        }
+        last = now;
+    }
+    assert_eq!(on, [vec![10, 20, 30, 40], vec![9, 19, 29, 39]]);
+
+    // Four steps past a reading: saved, driven on, put back and driven again, to the bit
+    for _ in 0..4 {
+        w.step_500hz(&inputs);
+    }
+    let mut ring = SnapshotRing::new(1);
+    ring.save(0, &w).unwrap();
+    let run = |w: &mut SimWorld| {
+        let grips: Vec<_> = (0..200)
+            .map(|_| {
+                w.step_500hz(&inputs);
+                read(w).map(|g| g.map(f64::to_bits))
+            })
+            .collect();
+        (grips, w.state_sha256_hex())
+    };
+    let first = run(&mut w);
+    ring.restore(0, &mut w).unwrap();
+    assert_eq!(run(&mut w), first);
+
+    // Put back most of a lap on, where the marbles are, between two readings: read on its next step
+    assert!(w.steps() % 10 != 0);
+    let before = read(&w)[0].unwrap();
+    let s = 0.8 * track.length_m;
+    let (x, y, z) = track.world_pos(s, 0.0);
+    w.place_car(0, x, y, z, track.heading_rad(s), 50.0).unwrap();
+    assert_eq!(read(&w)[0], None);
+    w.step_500hz(&inputs);
+    let after = read(&w)[0].unwrap();
+    assert!(after < before - 0.03, "{before} then {after}");
 }

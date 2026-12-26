@@ -172,9 +172,11 @@ const AI_ABS_V4_SPEED_GAIN_MIN: f64 = 0.4;
 /// every bit). Read whole, the 0-3 % a field's tyres move through on a start changed every car's pace, and on a 20-car
 /// Istanbul start one car ran into another at 3.4 m/s.
 const TYRE_GRIP_UNFELT: f64 = 0.01;
-/// How many places of the road ahead a V4 driver reads its grip at, and how far ahead at the most (m).
+/// How many places of the road ahead a V4 driver reads its grip at, how far ahead at the most (m), and how many 500 Hz
+/// steps pass between two readings (the road 200 m on is the same 20 ms later).
 const ROAD_READ_POINTS: usize = 5;
 const ROAD_READ_M: f64 = 200.0;
+pub(crate) const ROAD_READ_STEPS: u64 = 10;
 /// The share of an axle's load on its outside wheel in a fast turn (this model's own, a GT3's at about 1.5 g).
 const OUTSIDE_LOAD: f64 = 0.75;
 
@@ -311,8 +313,8 @@ pub struct AiDriverState {
     /// Its tyres' grip as it first drove ([`tyre_condition_grip`]; 0 until then), kept through a reset.
     pub tyre_grip_ref: f64,
     /// V4: the share of its grip the road's rubber, marbles and wet groove leave it on its way to the next corner; its
-    /// plan was measured with all of it ([`Self::read_road`]; 1 with no track evolution).
-    pub road_grip: f64,
+    /// plan was measured with all of it ([`Self::read_road`]). `None` until it has read it, or with no track evolution (1).
+    pub road_grip: Option<f64>,
     /// The water it plans on, and the plan it was given to go back to ([`crate::wet_plan`]); its `plan` is that one's
     /// line at the speeds the water leaves it.
     pub water: WaterWatch,
@@ -350,7 +352,7 @@ impl AiDriverState {
             slows_for_its_line: false,
             abs_when_held: false,
             tyre_grip_ref: 0.0,
-            road_grip: 1.0,
+            road_grip: None,
             water: WaterWatch::default(),
         }
     }
@@ -387,7 +389,7 @@ impl AiDriverState {
             }
             least = js::min(least, 0.5 * sum);
         }
-        self.road_grip = if least.is_finite() { js::clamp(least, 0.5, 1.0) } else { 1.0 };
+        self.road_grip = Some(if least.is_finite() { js::clamp(least, 0.5, 1.0) } else { 1.0 });
     }
 
     /// Its line at `s` (m, + right): the plan's, its standing offset, and its owner's bias held to the road (or to
@@ -894,7 +896,7 @@ impl AiDriverState {
         // V4: the road's own grip, less than its plan counts on wherever its rubber is not all down, on marbles and on a
         // wet groove: ahead of it in its pace, under it in its guard
         let (tyre_grip_now, tyre_grip) = if v.model == PhysicsModel::V4 {
-            (tyre_grip_now * road_grip_here(v), tyre_grip * self.road_grip)
+            (tyre_grip_now * road_grip_here(v), tyre_grip * self.road_grip.unwrap_or(1.0))
         } else {
             (tyre_grip_now, tyre_grip)
         };

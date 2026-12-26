@@ -59,7 +59,7 @@ pub use snapshot::{MAX_SNAPSHOT_SLOTS, SnapshotRing};
 use crate::circuit::{CircuitRules, DEFAULT_PIT_LIMIT_KMH, OvertakingRules};
 use crate::contact_box::{ContactBox, contact_box_of_vehicle};
 use crate::control::{AiCarControl, AiControlCarState, AiControlMode, KNOCK_LATERAL_MS, KNOCK_WALL_MS, KNOCK_YAW_RADS};
-use crate::driver::{AiDriverConfig, AiDriverState, CarProjection};
+use crate::driver::{AiDriverConfig, AiDriverState, CarProjection, ROAD_READ_STEPS};
 use crate::driver_aids::{DriverAids, DriverAidsConfig, DriverDevices};
 use crate::energy_rules::{EnergyButtons, EnergyRules, Lines, RaceControl, judge};
 use crate::lap_clock::LapClock;
@@ -483,7 +483,7 @@ impl CarSlot {
                 // All of its tyres' grip everywhere on it, and no marbles
                 (self.evolution.wheel_grip_multiplier, self.evolution.wheel_marble_level) = ([1.0; 4], [0.0; 4]);
                 if let Some(d) = self.driver.as_mut() {
-                    d.road_grip = 1.0;
+                    d.road_grip = Some(1.0);
                 }
             } else if self.vehicle.model == PhysicsModel::V4 {
                 // V4: each wheel on the rubber, the marbles and the water under it
@@ -494,7 +494,10 @@ impl CarSlot {
                 e.sample_wheels_into(&on.s, &on.lat, r.racing_line_lat_m, &water, no_film, severity, &mut self.evolution);
                 self.evolution.wheel_grip_multiplier = self.evolution.wheel_grip_multiplier.map(share_of_rubbered);
                 self.wheels_at = on;
-                if let (Some(d), Some(a)) = (self.driver.as_mut(), ai) {
+                // (a driver new or put back on the road reads it at once)
+                if let (Some(d), Some(a)) = (self.driver.as_mut(), ai)
+                    && (a.reads_road || d.road_grip.is_none())
+                {
                     d.read_road(a.track, e, &self.vehicle, r.s_m, severity);
                 }
             }
@@ -717,6 +720,8 @@ struct AiView<'a> {
     track: &'a AiTrack,
     cars: &'a [CarProjection],
     me: usize,
+    /// This is its driver's step to read the road ahead ([`ROAD_READ_STEPS`]).
+    reads_road: bool,
 }
 
 /// The AI track and phase 0's fixed scratch.
@@ -1058,6 +1063,7 @@ impl SimWorld {
         let circuit = self.circuit.as_deref();
         let pit_limit_ms = circuit.map_or(DEFAULT_PIT_LIMIT_KMH, |c| c.pit_limit_kmh) / 3.6;
         let v4 = self.physics_model == PhysicsModel::V4;
+        let steps = self.steps;
         let run = |i: usize, slot: &mut CarSlot| {
             // A car withdrawn from the race stands where it was parked
             if slot.field.withdrawn {
@@ -1083,7 +1089,7 @@ impl SimWorld {
                 env.flaps_barred = Some(&barred);
                 env.drs_eligible_at_detection = Some(&eligible);
             }
-            let ai = field.map(|(track, cars)| AiView { track, cars, me: i });
+            let ai = field.map(|(track, cars)| AiView { track, cars, me: i, reads_road: (steps + i as u64) % ROAD_READ_STEPS == 0 });
             slot.step_alone(&inputs[i], full, &env, evo, ai, pit_lane, pit_limit_ms);
         };
         #[cfg(feature = "parallel")]
