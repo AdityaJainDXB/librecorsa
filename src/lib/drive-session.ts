@@ -130,7 +130,7 @@ import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
 import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
 import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
-import { AiOpponentField, raceDriversFor, remoteContactBox, remoteContactMass, type AiDriverDef } from "@/lib/sim/ai-opponents";
+import { raceDriversFor, remoteContactBox, remoteContactMass, type AiDriverDef } from "@/lib/sim/ai-opponents";
 import { F12026CarSim } from "@/lib/sim/f12026-car/F12026CarSim";
 import { V4AiField } from "@/lib/sim/v4-ai-field";
 import { advanceSessionCar } from "@/lib/v4-session-car";
@@ -398,7 +398,6 @@ import type { V4PlaySession } from "@/lib/v4-session-adapter";
 import type { TrackColliderBuffers, TrackWallBuffers } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import type { SabHudRuntime } from "@/components/hud/sab-hud-source";
 import { createSimHost } from "@/lib/sim/runtime/sim-host";
-import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
@@ -860,9 +859,6 @@ export function createCompileWatchdog(
   });
   return { promise, stop };
 }
-/** Safari's wait between the spare AI field's build steps (a few frames for the menus between two AI cars) */
-const AI_PREP_GAP_MS = 150;
-
 /** What the drive shows the UI: one snapshot, replaced whenever any part changes (see DriveSession.subscribe) */
 /** The car a spectator (or a room's host running the race from outside it) follows, for its HUD */
 export interface WatchUi {
@@ -1303,12 +1299,7 @@ export class DriveSession {
   readonly toggleMute: () => void;
   /** The next track of the music playing (the music key, the pause menu's Skip track) */
   readonly nextTrack: () => void;
-  /** Builds the next race's AI field while the browser is idle in the menus (never while driving or loading) */
-  readonly prepareAiField: () => void;
-  /**
-   * The AI field for a race: in the simulation worker when it can run one, else on the page (the one built ahead when
-   * it was built for this car, or a new one)
-   */
+  /** The AI field for a race: V4's cars round the player's (v4-ai-field.ts), made as the race starts */
   readonly takeAiField: () => AiRace;
   /**
    * Qualifying for an AI race (qualifying.ts): the player drives alone, on a flying lap, for `minutes`; then the field
@@ -1555,8 +1546,6 @@ export class DriveSession {
     let wizardStep = "device";
     let rumbleEnabled = false;
     this.setPhase = (phase) => {
-      // The menus are in: the next V4 grid, which does nothing where it was asked for behind the loading screen
-      if (appPhaseNow === "loading" && phase !== "loading" && v4FieldWanted) this.prepareAiField();
       appPhaseNow = phase;
       // Back behind the loading screen (a drive asked for before the circuit was ready): its warm-up may run now;
       // arriving on the title screen or the first-run setup (the garage behind both) may start the non-blocking
@@ -1972,9 +1961,6 @@ export class DriveSession {
       raceOverride?.drivers ?? raceDriversFor(quickRaceOpponentsNow(opponents));
     this.setRaceOverride = (override) => {
       raceOverride = override;
-      // The spare field was built for the player's own race
-      aiFieldSpare = null;
-      workerPrepared = null;
     };
     this.raceSetup = raceSetupNow;
     this.allowRestart = () => !raceOverride?.onRestart || raceOverride.onRestart();
@@ -2333,9 +2319,8 @@ export class DriveSession {
      * (defaults for the first car) and that car's saved tyre setup
      */
     /**
-     * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and online and runs AI races,
-     * through a stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`), on every
-     * device. A steering wheel's car, and every car online, runs there in lockstep with the frames, as the page would
+     * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and online, through a stand-in the
+     * rest of the session uses as the car (`sim-host.ts`), on every device. A steering wheel's car, and every car online, runs there in lockstep with the frames, as the page would
      * step it, and a wheel's force feedback goes from there to the bridge (`worker-ffb.ts`); one whose force WebHID
      * plays stays on the page (`hidPlaysForce`). An online room's own work stays on the page, on the car as each frame
      * left it (`onlineTail`), and so does everything where a worker cannot be started.
@@ -2989,96 +2974,10 @@ export class DriveSession {
     }
 
     /**
-     * An AI field built ahead, while the player is in the menus: building five AI cars (physics, autopilot plans) takes
-     * a few hundred ms, which would otherwise be the first frame of the race. Only valid for the car and the field size
-     * it was built for.
-     */
-    let aiFieldSpare: { field: AiOpponentField; physics: SimulatorCar; opponents: number } | null = null;
-    /**
-     * The AI cars of the next spare field, made one per idle slice before the field goes round them: each settles on
-     * the grid as it is made (the first for real, the rest are given its settle, `settle-memo.ts`). Under `next dev` a
-     * settle took half a second on Safari, so five in one task froze the menus for seconds
-     */
-    let sparePeers: { physics: SimulatorCar; cars: SimulatorCar[] } | null = null;
-    /** The spare AI cars made for this car, used up */
-    const takeSparePeers = (car: SimulatorCar) => {
-      const peers = sparePeers?.physics === car ? sparePeers.cars : undefined;
-      sparePeers = null;
-      return peers;
-    };
-    /**
      * A fixed seed for every AI field this page builds (its grid and dice), from `?aiseed=<integer>`: the overtaking runs
-     * (scripts/v4-acceptance) race the same grid on both physics. Unset, each field draws its own, as always
+     * (scripts/v4-acceptance) race the same grid every time. Unset, each field draws its own, as always
      */
     const aiSeedParam = ((v) => (v !== null && /^\d+$/.test(v) ? Number(v) >>> 0 : undefined))(new URLSearchParams(window.location.search).get("aiseed"));
-    /** A new AI field round the player's car, of the race setup's size, at the player's chosen skill */
-    const buildAiField = (car: SimulatorCar) =>
-      new AiOpponentField(track, car, driversNow(raceSetupNow().opponents), getTrackEnv(), {
-        skill: aiSkillNow(),
-        peers: takeSparePeers(car),
-        ...(aiSeedParam !== undefined ? { seed: aiSeedParam } : {}),
-      });
-    /**
-     * The next race's grid slots, settled ahead on a throwaway AI car each, one per idle slice once the spare field is
-     * built. A new field's AI cars are all alike, so the start then copies these settles (`settle-memo.ts`) instead of
-     * running one per car at the click: only the player's own car still settles there
-     */
-    let gridWarm: { physics: SimulatorCar; key: string; next: number } | null = null;
-    /** One build of the spare field at a time (each call while it runs would start another) */
-    let aiPrepQueued = false;
-    /**
-     * The worker can run the next race: it has the car ready (on any device: a wheel's car runs there in lockstep with
-     * the frames, its force feedback with it, unless WebHID plays the force)
-     */
-    const workerRaceLink = () => (simHost && !hidPlaysForce(settings) ? simHost.raceLink() : null);
-    /** The car and field size the worker was last asked to build a spare field for */
-    let workerPrepared: { physics: SimulatorCar; opponents: number } | null = null;
-    this.prepareAiField = () => {
-      // (V4's field is made at the start of its race: a spare of the page's own cars would never race)
-      if (v4FieldWanted || aiPrepQueued) return;
-      aiPrepQueued = true;
-      const run = () => {
-        aiPrepQueued = false;
-        // Never while driving: the build would be a hitch on track instead; and not for a career round (built at its start)
-        if (disposed || raceOverride || appPhaseNow === "driving" || appPhaseNow === "loading") return;
-        const opponents = quickRaceOpponentsNow(settings.race.opponents);
-        // A race in the worker is built there, off this thread: only the request goes from here
-        const link = workerRaceLink();
-        if (link) {
-          if (workerPrepared?.physics !== physics || workerPrepared.opponents !== opponents) {
-            workerPrepared = { physics, opponents };
-            link.post({ type: "race", op: "prepare", opponents: raceDriversFor(opponents).length, skill: settings.aiSkill });
-          }
-          return;
-        }
-        if (aiFieldSpare?.physics === physics && aiFieldSpare.opponents === opponents) {
-          // The field, the player in it, on the race setup's start
-          const cars = raceDriversFor(opponents).length + 1;
-          const rolling = settings.race.startMode === "rolling";
-          const key = `${cars}:${rolling}`;
-          if (gridWarm?.physics !== physics || gridWarm.key !== key) gridWarm = { physics, key, next: 0 };
-          if (!physics.createAiPeerCar || gridWarm.next >= cars) return;
-          physics.createAiPeerCar().resetToStartGrid(rolling, gridWarm.next, rolling ? cars : undefined, true);
-          gridWarm.next++;
-          aiPrepQueued = true;
-          scheduleSessionIdle(run, AI_PREP_GAP_MS);
-          return;
-        }
-        if (sparePeers?.physics !== physics) sparePeers = { physics, cars: [] };
-        if (physics.createAiPeerCar && sparePeers.cars.length < raceDriversFor(opponents).length) {
-          sparePeers.cars.push(physics.createAiPeerCar());
-          // A gap between the cars, for the menus to draw and take input (Safari has no idle callback to wait for)
-          aiPrepQueued = true;
-          scheduleSessionIdle(run, AI_PREP_GAP_MS);
-          return;
-        }
-        aiFieldSpare = { field: buildAiField(physics), physics, opponents };
-        // Then its grid slots
-        aiPrepQueued = true;
-        scheduleSessionIdle(run, AI_PREP_GAP_MS);
-      };
-      scheduleSessionIdle(run, AI_PREP_GAP_MS);
-    };
     /**
      * A race: the game's field on the page, every car in it V4's (v4-ai-field.ts). Every car the game drives is on the
      * rigid-body engine, which stands in for V4's cars here; one that is not would be raced on the old physics, so it
@@ -3100,31 +2999,7 @@ export class DriveSession {
       }, base.vehicle);
       return new V4AiField(link, track, player, drivers, getTrackEnv(), cars, aiSkillNow(), console, aiSeedParam);
     };
-    this.takeAiField = () => {
-      if (v4FieldWanted) {
-        aiFieldSpare = null;
-        return buildV4Field(physics);
-      }
-      const link = workerRaceLink();
-      if (link) {
-        // The worker's spare field goes with this race: the menus ask for another after it
-        workerPrepared = null;
-        aiFieldSpare = null;
-        const car = physics;
-        const drivers = driversNow(raceSetupNow().opponents);
-        const field = new WorkerAiField(link, getTrackEnv(), car, drivers.length, aiSkillNow(), () => car.groundQuery ?? null, raceOverride?.drivers);
-        if (aiSeedParam !== undefined) field.seed = aiSeedParam;
-        return field;
-      }
-      const spare = aiFieldSpare;
-      aiFieldSpare = null;
-      const skill = aiSkillNow();
-      if (!raceOverride && spare && spare.physics === physics && spare.opponents === quickRaceOpponentsNow(settings.race.opponents)) {
-        if (spare.field.skill !== skill) spare.field.setSkill(skill);
-        return spare.field;
-      }
-      return buildAiField(physics);
-    };
+    this.takeAiField = () => buildV4Field(physics);
 
     this.setCar = (car) => {
       if (disposed) return;
@@ -3159,8 +3034,6 @@ export class DriveSession {
         startAiRace(field, raceSetupNow(), settings.profile, undefined, settings.autoGearbox);
       }
       setTelemetry({ ...physics.telemetry });
-      // In the menus, the next race's field is built for the new car
-      this.prepareAiField();
       // Another car's sound (the physics switch keeps the car, and its sound)
       if (newCar) audio?.setCar(soundFor(car));
     };
@@ -4238,10 +4111,6 @@ export class DriveSession {
         });
       }
       aiFieldOf(raceNow())?.attachTrackRoot(root);
-      aiFieldSpare?.field.attachTrackRoot(root);
-      for (const peer of sparePeers?.cars ?? []) peer.attachTrackRoot?.(root);
-      // Its ground is what the next V4 grid waited for
-      if (v4FieldWanted) this.prepareAiField();
       // Move broadcast cameras that would film the inside of a grandstand: about a second of raycasts on a scan,
       // spread over idle slices so neither the loading screen nor the menus freeze (until done, the TV view uses
       // the stations as built). They see through the holes in leaves and wire, which are read back first
@@ -5517,7 +5386,6 @@ export class DriveSession {
       if (g.driverBody !== pg.driverBody) setDriverBodyShown(g.driverBody);
       // Another field size needs another field: a race running restarts from the lights with it
       if (!raceOverride && quickRaceOpponentsNow(next.race.opponents) !== quickRaceOpponentsNow(prev.race.opponents)) {
-        aiFieldSpare = null;
         const race = raceNow();
         if (race.kind === "ai") {
           this.resetRun("race");
@@ -5528,8 +5396,6 @@ export class DriveSession {
           startAiRace(field, raceSetupFor(next.race, race), next.profile, undefined, next.autoGearbox);
         }
       }
-      // In the menus, the next V4 grid for the new race setup (nothing to do where that is settled already)
-      if (v4FieldWanted && next.race !== prev.race) this.prepareAiField();
     };
     // Never re-entered: what it publishes reaches the page, and a listener that answered by applying settings again
     // would run inside this call, on half-applied state. Such a call waits for this one to return (the latest wins), and

@@ -1,7 +1,6 @@
 /**
- * An AI race as the game sees it, wherever it runs: on the page (`AiOpponentField` itself) or in the simulation worker
- * (`runtime/worker-ai-field.ts`, a stand-in fed by the worker's field). The game starts, steers and draws a race only
- * through this.
+ * An AI race as the game sees it: V4's field (v4-ai-field.ts, an `AiOpponentField`). The game starts, steers and draws a
+ * race only through this. `worker` is what a race the sim worker ran told the page: it goes with that worker.
  */
 import type * as THREE from 'three';
 import type { RaceStatus } from '@/types/f1';
