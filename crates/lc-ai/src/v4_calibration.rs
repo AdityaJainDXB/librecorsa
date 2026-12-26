@@ -70,11 +70,20 @@
 //!   (https://www.imsa.com/news/2018/11/06/michelin-gearing-up-for-imsa-expansion-heading-toward-2019-season/). In that
 //!   year's best sectors on four circuits (https://imsa.results.alkamelcloud.com) the 911 RSR was 2.4 to 5.4 % quicker than
 //!   the AMG and the M6 GT3 in all twelve, which takes ×1.05 to ×1.20 more tyre here, in the slowest sector too. GTD's drivers
-//!   were partly amateurs, so ×1.09 is taken. No cornering figure of a GT3 car is published: this is the weaker one.
+//!   were partly amateurs, so ×1.10 is taken. No cornering figure of a GT3 car is published: this is the weaker one.
 //! - No tyre test asks for as much: a published formula slick (Avon, 20 km/h on a cold drum, at 8°) has 1.67, 1.51 and 1.42 at
 //!   2.9, 4.4 and 5.9 kN, the GT3 data's 1.65, 1.51 and 1.42.
-//! - No lap time set either. The limit laps on Sebring, Watkins Glen, Road America and VIR come out within 1 % of the real
-//!   poles; a change here needs new evidence of the tyre, not of a lap.
+//! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.3 % under the
+//!   real poles (bmw-m6-gt3) to 0.8 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
+//! - Braking keeps what the data adds along the tyre under it (`brakeDxMod`): 9 % on the RSR and the Vantage, 4 % on the 488,
+//!   4.5 % on the M6, none on the AMG and the LC-GT3. With it the GTEs reach 1.94 to 2.03 g at 100 km/h, and no figure of
+//!   a real one's grip there is published to hold that against. What is published is a whole braking zone, from the first touch
+//!   of the pedal into the corner, not a stop at the tyre's limit. At Le Mans in 2016 a GTE took 309 m and 5.4 s from 290 to
+//!   97 km/h, and 310 m from 281 to 80 (Brembo, https://motorinolimits.com/2016/06/18/brembo-24-ore-di-frenate-a-le-mans/).
+//!   That is a mean of 1.0 g, and every car here stops in under half of it, with that share and without. The peaks published
+//!   are the GTD (GT3) cars', 2.0 g at Daytona and 2.3 g at Sebring (Brembo, https://www.brembo.com/en/motorsport/wec/imsa,
+//!   https://www.brembo.com/en/motorsport/wec/brembo-brake-facts-sebring). From 260 km/h the GT3 cars here peak at 2.1 to
+//!   2.2 g, the GTEs at 2.3.
 //!
 //! The AMG's and the LC-GT3's config is their data's 1.58, 1.56 and 1.54 (soft, medium, hard) raised to logs whose origin
 //! isn't known, by 19 to 21 % across and 5 to 7 % along, and by 1.2 % more at the rear; the RSR's and the Vantage's hold the
