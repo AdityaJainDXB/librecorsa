@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -189,6 +189,42 @@ fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
     for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
         assert_eq!(slick_peaks(id), None, "{id}");
     }
+}
+
+/// The AMG's homologated gearbox (its dealer's listing is linked at the module's **Gears**), the LC-GT3's the same on a final
+/// for its limiter, and the garage's low-drag set as far over it as the config's is.
+#[test]
+fn the_amg_runs_its_homologated_gears_on_v4_only() {
+    let listed = [3.0, 2.125, 1.667, 1.381, 1.208, 1.083];
+    let on = |w: SimWorld, id: &str| {
+        let Some(json) = fleet_config(if id == "bmw-m4-gt3" { "amg-gt3" } else { id }) else { return None };
+        let mut w = w;
+        w.register_car_config_json(70, &format!(r#"{{"config": {json}, "carId": "{id}"}}"#)).unwrap();
+        w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        Some((*w.cars()[0].vehicle.config).clone())
+    };
+    for (id, last) in [("amg-gt3", 3.1), ("bmw-m4-gt3", 3.1), ("lc-gt3", 3.1 * 8000.0 / 7450.0)] {
+        assert_eq!(gear_ratios(id).map(|g| (g.ratios, g.final_drive)), Some((listed, last)), "{id}");
+        let (Some(c), Some(v3)) = (on(SimWorld::on_flat_ground(), id), on(SimWorld::on_flat_ground_v3(), id)) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        assert_eq!((c.gearbox.ratios.as_slice(), c.gearbox.final_drive), (listed.as_slice(), last), "{id}: the spawned car's");
+        let (sets, was) = (c.gear_sets.as_ref().unwrap(), v3.gear_sets.as_ref().unwrap());
+        assert_eq!((sets[0].ratios.as_slice(), sets[0].final_drive), (listed.as_slice(), last), "{id}: the garage's first set");
+        for (gear, listed) in listed.iter().enumerate() {
+            let over = |s: &[lc_sim::config::GearSet]| s[1].ratios[gear] * s[1].final_drive / (s[0].ratios[gear] * s[0].final_drive);
+            assert!((over(sets) / over(was) - 1.0).abs() < 1e-12, "{id} gear {}: {listed}", gear + 1);
+        }
+        for (s, b) in sets.iter().zip(was) {
+            assert!((s.reverse * s.final_drive / (b.reverse * b.final_drive) - 1.0).abs() < 1e-12, "{id}: reverse");
+        }
+        assert_eq!(v3.gearbox.ratios[1], if id == "lc-gt3" { 1.94 } else { 1.951 }, "{id}: V3 keeps the TS car's");
+    }
+    // The same road speed at each one's limiter
+    let (a, l) = (gear_ratios("amg-gt3").unwrap(), gear_ratios("lc-gt3").unwrap());
+    assert!((7450.0 / a.final_drive - 8000.0 / l.final_drive).abs() < 1e-9);
+    assert_eq!(gear_ratios("bmw-m6-gt3"), None);
 }
 
 #[test]

@@ -86,6 +86,23 @@
 //! config's 6.7° and 6.0°, ×1.15 and ×1.03 were moved to meet the steering angle of the same logs, whose origin isn't known.
 //! Along the tyre the peak stays where it was, at 9.2 to 9.3 % of slip under braking.
 //!
+//! **Gears** ([`gear_ratios`], applied by [`apply_gear_ratios`]). The AMG GT3's gearbox is homologated, and a dealer lists its
+//! ratios as "the homologized HLS transaxle for the Mercedes AMG-GT3", 2016 to current: 3.000, 2.125, 1.667, 1.381, 1.208 and
+//! 1.083 on a 3.100 final
+//! (https://www.my105.com/search/details/amg-gt3-hewland-hls-transaxle/81cd968f-84a7-4ea0-8e34-576ab2de0b6a), the same as the
+//! config first had. Its 2nd to 5th were then set to the engine speed per wheel speed of logs whose origin isn't known. Those
+//! step 1.282, 1.226 and 1.144 from 2nd to 5th, the homologated box 1.275, 1.207 and 1.143, whatever the tyre: they aren't this
+//! gearbox's. Overall, against the config's:
+//!
+//! | Gear | 1 | 2 | 3 | 4 | 5 | 6 |
+//! |---|---|---|---|---|---|---|
+//! | homologated | 9.300 | 6.588 | 5.168 | 4.281 | 3.745 | 3.357 |
+//! | config's | 8.571 | 6.689 | 5.215 | 4.256 | 3.719 | 3.291 |
+//!
+//! The LC-GT3 has the AMG's ratios on a final 8000/7450 as long, so both reach a gear's top speed at their own limiter
+//! [design, as its config]. Each car's low-drag set keeps what its config has it at over the first set; no ratios of one are
+//! listed.
+//!
 //! **Grip and brakes** ([`grip_scale`], [`brake_torque_nm`], applied by [`apply_grip_and_brakes`]), over the config the
 //! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
@@ -837,6 +854,8 @@ pub struct AppliedCalibration {
     pub tyre_mass_kg: Option<[f64; 2]>,
     /// How its tyres are built ([`tyre_construction`]); every identified car has one, so it is no value applied.
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
+    /// The first gear set's ratios and final drive ([`gear_ratios`]).
+    pub gear_ratios: Option<GearRatios>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
     /// `engine.throttleResponseCurve` ([`throttle_map`]).
@@ -902,6 +921,7 @@ impl AppliedCalibration {
                 rotating_inertia: rotating_inertia(id),
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
+                gear_ratios: gear_ratios(id),
                 upshift_rpm: upshift_rpm(id),
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
@@ -934,6 +954,7 @@ impl AppliedCalibration {
             || self.inerters_banned
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
+            || self.gear_ratios.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
             || self.upshift_clutch_s.is_some()
@@ -950,7 +971,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1014,6 +1035,9 @@ impl AppliedCalibration {
         }
         if let Some(k) = self.gt_tyre {
             json["gtTyre"] = lc_sim::serde_json::json!(k);
+        }
+        if let Some(g) = self.gear_ratios {
+            json["gearRatios"] = lc_sim::serde_json::json!({"ratios": g.ratios, "finalDrive": g.final_drive});
         }
         if let Some(p) = self.slick_peaks {
             json["slickPeaks"] = lc_sim::serde_json::json!(p.map(|a| [a.angle_deg, a.long_stiffness]));
@@ -1920,6 +1944,43 @@ pub fn disc_geometry(car_id: &str) -> Option<BrakeDiscGeometry> {
     }
 }
 
+/// A gearbox's six forward ratios and its final drive.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct GearRatios {
+    pub ratios: [f64; 6],
+    pub final_drive: f64,
+}
+
+/// Car `car_id`'s gears on V4, its first gear set's, in place of its config's (the module's **Gears**).
+#[must_use]
+pub fn gear_ratios(car_id: &str) -> Option<GearRatios> {
+    let on = |final_drive: f64| Some(GearRatios { ratios: [3.0, 2.125, 1.667, 1.381, 1.208, 1.083], final_drive });
+    match physics_model(car_id) {
+        "amg-gt3" => on(3.1),
+        "lc-gt3" => on(3.1 * 8000.0 / 7450.0),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s V4 gears on `config` ([`gear_ratios`]): its gearbox, and every set the garage picks from at what the config
+/// has it at over the gearbox. Reverse keeps its overall ratio.
+fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
+    let Some(own) = gear_ratios(car_id) else { return };
+    let was = (config.gearbox.ratios.clone(), config.gearbox.final_drive);
+    let regear = |ratios: &mut Vec<f64>, reverse: &mut f64, final_drive: &mut f64| {
+        for ((r, w), o) in ratios.iter_mut().zip(&was.0).zip(own.ratios) {
+            *r = o * (*r / w);
+        }
+        *reverse *= was.1 / own.final_drive;
+        *final_drive = own.final_drive * (*final_drive / was.1);
+    };
+    let g = &mut config.gearbox;
+    regear(&mut g.ratios, &mut g.reverse, &mut g.final_drive);
+    for set in config.gear_sets.iter_mut().flatten() {
+        regear(&mut set.ratios, &mut set.reverse, &mut set.final_drive);
+    }
+}
+
 /// Car `car_id`'s V4 auto upshift point (rpm; `gearbox.gears.upshift_rpm`), in place of its config's.
 #[must_use]
 pub fn upshift_rpm(car_id: &str) -> Option<f64> {
@@ -2346,7 +2407,7 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]) and friction across and along (front, and
 /// the rear override's own), the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]),
 /// the kit ([`aero_kit`]), the power
-/// ([`power_scale`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
+/// ([`power_scale`]), the gears ([`gear_ratios`]), the upshift ([`upshift_rpm`]) and the pedal's map ([`throttle_map`]). A car not listed is left as it
 /// is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
@@ -2417,6 +2478,7 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
             p[1] *= k;
         }
     }
+    apply_gear_ratios(car_id, config);
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;
     }
