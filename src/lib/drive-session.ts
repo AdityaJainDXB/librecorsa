@@ -127,6 +127,7 @@ import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, limitsJudged, TrackLimitsMo
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { RunStartWatch, runStartBoxM } from "@/lib/sim/run-start";
 import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
+import { shownGuideOf } from "@/lib/sim/shown-line";
 import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
 import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
@@ -3781,11 +3782,15 @@ export class DriveSession {
     styleLines(settings.racingLineStyle);
     /**
      * The braking guide the player is shown (the line's colours, the HUD's target speed and braking cue): the car's own,
-     * following the grip and mass it has now while the option is on (live-braking-guide.ts). Advisory: nothing that
-     * drives a car reads it (race control measures course cuts on the car's own guide)
+     * along the line shown (shown-line.ts), following the grip and mass it has now while the option is on
+     * (live-braking-guide.ts). Advisory: nothing that drives a car reads it (race control measures course cuts on the
+     * car's own guide)
      */
     const liveGuide = new LiveBrakingGuide();
     let shownGuide: BrakingGuide | null = null;
+    /** Touch auto brake's: the same, but always along the circuit's own line. Its own copy only where the line shown is another */
+    const liveOwnGuide = new LiveBrakingGuide();
+    let autoBrakeGuide: BrakingGuide | null = null;
     /** The player's pit stops (pit/pit-stop.ts); a circuit without a pit lane has none */
     // The crew has the compounds of whichever car the player drives now
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
@@ -9785,8 +9790,8 @@ export class DriveSession {
       // The mouse's buttons as the pedals are keys, with their ramp and their pedal help (mouse-buttons.ts)
       const mouseButtonsLive = driving && !freeCamControl && !renderer.xr.isPresenting;
       const mouseBtn = mouseButtons.frame(mouseButtonUse(settingsNow.mouseSteer, settingsNow.mousePedals), mouseButtonsLive);
-      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the braking guide the player is shown
-      // (last frame's, following the grip), auto accelerate holds the throttle as a held button would, ramp and throttle
+      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the car's braking guide as it follows
+      // the grip (last frame's), auto accelerate holds the throttle as a held button would, ramp and throttle
       // help included, and lifts for any brake
       const touchHelp = settingsNow.touch;
       const autoBrake = touch
@@ -9794,7 +9799,7 @@ export class DriveSession {
             level: touchHelp.autoBrake,
             speedMs: drivenSpeedMs(),
             sMeters: playerLapS(),
-            envelope: (shownGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
+            envelope: (autoBrakeGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
             totalLengthM: track.totalLengthM,
           })
         : 0;
@@ -11154,7 +11159,11 @@ export class DriveSession {
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
         // the planned car's; on a wet road the weather is the same for both, and that is most of the reading)
         const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : t.guideGrip;
-        shownGuide = liveGuide.update(own, { grip: guideGrip, massKg: t.guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
+        const drawn = own && shownGuideOf(track, own);
+        const reading = { grip: guideGrip, massKg: t.guideMassKg };
+        const { followsGrip } = settingsNow.racingLineStyle;
+        shownGuide = liveGuide.update(drawn, reading, dtSeconds, followsGrip);
+        autoBrakeGuide = drawn === own ? shownGuide : liveOwnGuide.update(own, reading, dtSeconds, followsGrip);
         if (shownGuide && (shownGuide !== own || v4Reads()) && !replaying) {
           const L = track.totalLengthM;
           const s = playerLapS();

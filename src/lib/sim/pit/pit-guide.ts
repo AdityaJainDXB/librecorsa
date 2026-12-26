@@ -19,7 +19,7 @@
  */
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { PitPhase, PitTelemetry, RacingLineId } from "@/types/f1";
-import { aiLineOffsetM } from "../speed-profile";
+import { shownLineOffsetM } from "../shown-line";
 import { intoBoxOffsetM, intoBoxRunM } from "./ai-pit";
 import type { PitBox, PitLaneModel } from "./pit-lane";
 
@@ -138,7 +138,7 @@ export function buildPitGuidePath(
   for (let k = 0; k < steps; k++) {
     const rel = relAt(k);
     const smp = track.getSampleAtDistance(joinS + rel);
-    const rl = aiLineOffsetM(smp, line);
+    const rl = shownLineOffsetM(track.id, smp, line);
     const lat = rl + (target[k] - rl) * smooth((rel + PIT_GUIDE_BLEND_M) / PIT_GUIDE_BLEND_M);
     points.push({
       x: smp.position.x + smp.binormal.x * lat,
