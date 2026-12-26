@@ -312,8 +312,6 @@ pub struct ThermalV4Corner {
     pub pressure_psi: f64,
     /// The pad-disc interface temperature (°C): telemetry. The pad's friction follows the disc's surface, as in V3.
     pub pad_interface_c: f64,
-    /// How much hotter the tread runs under the patch of a wheel that hardly turns (K, [`held_patch_heat`]).
-    pub held_patch_k: f64,
 }
 
 impl ThermalV4Corner {
@@ -335,7 +333,6 @@ impl ThermalV4Corner {
             leak_per_s: 0.0,
             pressure_psi: cold_psi,
             pad_interface_c: disc_c,
-            held_patch_k: 0.0,
         }
     }
 
@@ -361,54 +358,6 @@ impl ThermalV4Corner {
     pub fn deflated_gas_ratio(&self, p: &ThermalV4Params) -> f64 {
         let full = tyre_gauge_pressure_of_gas(p.cold_psi, p.cold_ref_c, self.t_gas, p.stretch_per_psi) + ATMOSPHERIC_PRESSURE_PSI;
         ATMOSPHERIC_PRESSURE_PSI / js::max(1.0, full)
-    }
-}
-
-/// What asphalt and tread rubber take up as they are heated, √(k ρ c) (W·√s/(m²·K)): 1.2 W/(m·K), 2 350 kg/m³ and
-/// 900 J/(kg·K); 0.26, 1 150 and 1 900.
-const ASPHALT_EFFUSIVITY: f64 = 1_590.0;
-const TREAD_EFFUSIVITY: f64 = 750.0;
-/// The share of the road's surface the tread stands on, its stones' tops [est].
-const ROAD_TOUCHED: f64 = 0.5;
-/// How the heat of a passing tread falls short of a standing one's, `1 / (1 + PASSING √(rim speed / sliding speed))`:
-/// Carslaw and Jaeger's body heated through a conductance (the road's, `3/4 √(π v / l) √(k ρ c)`), averaged over its
-/// time in the patch.
-const PASSING: f64 = 0.90 * TREAD_EFFUSIVITY / (ASPHALT_EFFUSIVITY * ROAD_TOUCHED);
-/// That share at the slip ratio the sliding law's figures were measured at, 0.29 (a rim 2.5 times as fast).
-const PASSING_MEASURED: f64 = 1.0 / (1.0 + 1.57 * PASSING);
-/// The patch reaches its heat in some tens of milliseconds (s).
-const HELD_PATCH_TAU_S: f64 = 0.02;
-
-/// How much hotter the tread runs under a patch that slides without turning than the sliding law has it (K).
-///
-/// Where a wheel turns, each stretch of tread is in the patch for a few milliseconds and has the rest of the turn to
-/// cool. A locked wheel's stays there and gets as hot as the road can be rubbed: J. C. Jaeger's band source (1942),
-/// `4/3 q √(l / (π v)) / √(k ρ c)` on average, `q` the heat per area and `l` the patch's length. `power_w` is the
-/// patch's sliding power, `slide_ms` and `rim_ms` its sliding speed and the rim's, `fz` its load on `psi` of air and
-/// `width_m` of tread. Grip does not read it: the sliding law's figures for a locked wheel were measured with this heat
-/// in them ([`crate::v4::slide_v4`]).
-#[must_use]
-pub fn held_patch_heat(power_w: f64, slide_ms: f64, rim_ms: f64, fz: f64, psi: f64, width_m: f64) -> f64 {
-    if !(power_w > 0.0 && slide_ms > 0.5 && fz > 100.0) {
-        return 0.0;
-    }
-    let more = 1.0 / (1.0 + PASSING * det64::sqrt(rim_ms.abs() / slide_ms)) - PASSING_MEASURED;
-    if more <= 0.0 {
-        return 0.0;
-    }
-    // The patch carries its load on the tyre's air
-    let pressure = 6_894.757 * js::max(5.0, psi);
-    let length = fz / (pressure * width_m);
-    let flux = power_w * pressure / fz;
-    more * (4.0 / 3.0) * flux * det64::sqrt(length / (core::f64::consts::PI * slide_ms)) / (ASPHALT_EFFUSIVITY * ROAD_TOUCHED)
-}
-
-impl ThermalV4Corner {
-    /// Brings the held patch towards `to` ([`held_patch_heat`]) over `dt`.
-    pub fn step_held_patch(&mut self, to: f64, dt: f64) {
-        let next = self.held_patch_k + (to - self.held_patch_k) * dt / (dt + HELD_PATCH_TAU_S);
-        // Rolling again it is gone, not a trace of it
-        self.held_patch_k = if next > 1e-6 { js::min(next, 400.0) } else { 0.0 };
     }
 }
 
@@ -644,25 +593,6 @@ mod tests {
         let got = c.tyre_heat_j(&p) - h0;
         let want = p.tread_heat_share * power.iter().sum::<f64>() * 2.0;
         assert!((got / want - 1.0).abs() < 1e-9, "{got} J of {want}");
-    }
-
-    #[test]
-    fn a_locked_wheels_patch_runs_hotter_than_a_turning_ones() {
-        // A GT3 front, 5 kN on 26 psi, sliding at `v` with its rim at `rim` and `mu`
-        let heat = |mu: f64, v: f64, rim: f64| held_patch_heat(mu * 5000.0 * v, v, rim, 5000.0, 26.0, 0.30);
-        // Nothing at the slip the sliding law was measured at or under it, nor at a crawl
-        assert_eq!((heat(1.2, 8.0, 25.0), heat(1.2, 0.3, 0.0)), (0.0, 0.0));
-        // Then the more the slower the wheel turns and the faster it slides
-        let (half, locked) = (heat(1.2, 25.0, 25.0), heat(1.2, 25.0, 0.0));
-        assert!(half > 0.0 && locked > 3.0 * half && locked > heat(1.2, 9.0, 0.0), "{half} {locked}");
-        // It comes and goes within a tenth of a second or two
-        let mut c = ThermalV4Corner::at(90.0, 200.0, 26.0);
-        (0..50).for_each(|_| c.step_held_patch(100.0, 0.002));
-        assert!(c.held_patch_k > 98.0);
-        (0..100).for_each(|_| c.step_held_patch(0.0, 0.002));
-        assert!(c.held_patch_k < 0.01);
-        (0..200).for_each(|_| c.step_held_patch(0.0, 0.002));
-        assert_eq!(c.held_patch_k, 0.0);
     }
 
     #[test]
