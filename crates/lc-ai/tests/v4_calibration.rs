@@ -1091,11 +1091,11 @@ fn the_cars_whose_data_gives_the_full_difference() {
         "aston-vantage-gte", "nissan-gtr-gt1", "audi-r8-hit", "bmw-m6-gt3", "mtr-496r", "nissan-r32-jtcc", "nissan-r33-jgtc", "bmw-m1-procar",
         "porsche-934-rsr", "vw-scirocco-gtx", "liana", "chaparral-2d", "chaparral-2d-67", "ferrari-488-gte", "oreca-07", "porsche-911-rsr",
         "vanwall-680", "legends-car", "amg-gt3", "bmw-m4-gt3", "lc-gt3", "f1-2007", "mclaren-mp4-13", "fr35-2014", "euronascar",
-        "copa-montana", "ligier-jsp4", "zonda-c12r", "lamborghini-diablo-se30-jota", "mx5-gt4", "mx5-cup", "cat04", "f12026-car",
+        "copa-montana", "ligier-jsp4", "zonda-c12r", "lamborghini-diablo-se30-jota", "mx5-gt4", "mx5-cup", "cat04", "f12026-car", "lc25",
     ] {
         assert_eq!(diff_share(id), Some([0.5, 1.0]), "{id}");
     }
-    for id in ["lc26", "lc25", "ka100", "a-mod"] {
+    for id in ["lc26", "ka100", "a-mod"] {
         assert_eq!(diff_share(id), None, "{id}");
     }
 }
