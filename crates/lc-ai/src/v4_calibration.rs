@@ -421,6 +421,20 @@
 //! 2.6 % of power under the published) and 175 km/h in 5th. Before the crank torque (17 Dec), a fitted ×0.944 on the
 //! power and ×1.13 on the drag gave 11.65 s and 175.7 km/h.
 //!
+//! **Engine braking** ([`coast_scale`] on `engine.coastCurve`, applied by [`apply_grip_and_brakes`]): the data's coast
+//! curves have no source, and no motored torque is published for the engines here. Where a curve is above what a warm
+//! petrol engine of its size is estimated to motor at, the whole curve is scaled down to meet that upper bound at 75 % of
+//! the redline [derived]: 7.958 × L × (1.30 F + 1.05 bar, + 0.15 with a turbo) Nm, F = 0.40 + 0.25 q bar, q = rpm ×
+//! stroke (mm) / 80 000. F is a 1.6 l petrol four's friction, 0.80 bar at 1800 rpm and 1.30 at 3600 (MIT 2.61, lecture 19,
+//! Fig. 13-1,
+//! https://ocw.mit.edu/courses/2-61-internal-combustion-engines-spring-2017/ad971a51c4a7f2db8a20f9570c870f0d_MIT2_61S17_lec19.pdf),
+//! moved to other strokes by mean piston speed; 1.30 times it, 1.05 bar of pumping and the turbine's 0.15 bar are the
+//! top of an allowance [guess]. It bounds the figure; it is not the engine's own.
+//!
+//! | Car | Engine | At | Data | Upper bound | Factor |
+//! |---|---|---|---|---|---|
+//! | mx5-cup | 2.0 l four, 91.2 mm stroke | 5625 rpm | 64.9 Nm | 58.2 Nm | 0.896 |
+//!
 //! **KA100** (ka100; [`power_scale`], [`rotating_inertia`]): against a real KA100's qualifying log (local only, not
 //! in the repo), its data's kart had half the drive and 25–30 % less lateral grip. The data's part, fixed here: the
 //! engine 10 % under its published 22 hp, and 60 kg of equivalent rotating mass on a 161 kg kart, from wheels of 0.15 /
@@ -907,6 +921,8 @@ pub struct AppliedCalibration {
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
     /// The first gear set's ratios and final drive ([`gear_ratios`]).
     pub gear_ratios: Option<GearRatios>,
+    /// The factor on `engine.coastCurve` ([`coast_scale`]).
+    pub coast_scale: Option<f64>,
     /// `gearbox.gears.redline_rpm` ([`redline_rpm`]).
     pub redline_rpm: Option<f64>,
     /// `gearbox.gears.upshift_rpm`.
@@ -980,6 +996,7 @@ impl AppliedCalibration {
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
                 gear_ratios: gear_ratios(id),
+                coast_scale: coast_scale(id),
                 redline_rpm: redline_rpm(id),
                 upshift_rpm: upshift_rpm(id),
                 torque_anchors: torque_anchors(id),
@@ -1016,6 +1033,7 @@ impl AppliedCalibration {
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
             || self.gear_ratios.is_some()
+            || self.coast_scale.is_some()
             || self.redline_rpm.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
@@ -1094,6 +1112,9 @@ impl AppliedCalibration {
         // Set apart: one more key in the macro above passes its recursion limit
         json["upshiftClutchS"] = lc_sim::serde_json::json!(self.upshift_clutch_s);
         json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
+        if let Some(k) = self.coast_scale {
+            json["coastScale"] = lc_sim::serde_json::json!(k);
+        }
         if let Some(rpm) = self.redline_rpm {
             json["redlineRpm"] = lc_sim::serde_json::json!(rpm);
         }
@@ -2123,6 +2144,15 @@ fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
     }
 }
 
+/// The factor on car `car_id`'s V4 engine braking (`engine.coastCurve`; the module's **Engine braking**).
+#[must_use]
+pub fn coast_scale(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "mx5-cup" => Some(0.896),
+        _ => None,
+    }
+}
+
 /// Car `car_id`'s V4 rev limiter (rpm; `gearbox.gears.redline_rpm`), in place of its config's. The page shows the same
 /// figure (`src/lib/sim/v4-revs.ts`).
 #[must_use]
@@ -2654,6 +2684,11 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
         }
     }
     apply_torque_anchors(car_id, config);
+    if let Some(k) = coast_scale(car_id) {
+        for p in &mut config.engine.coast_curve {
+            p[1] *= k;
+        }
+    }
     apply_gear_ratios(car_id, config);
     if let Some(rpm) = redline_rpm(car_id) {
         config.gearbox.gears.redline_rpm = rpm;

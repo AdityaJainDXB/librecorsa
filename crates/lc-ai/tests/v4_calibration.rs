@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, coast_scale, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -1314,6 +1314,27 @@ fn the_934_revs_to_its_published_limiter_on_v4_only() {
             Some(rpm) => assert!(page.contains(&format!("\"{id}\": {rpm},")), "{id}"),
             None => assert!(!page.contains(&format!("\"{id}\":")), "{id}"),
         }
+    }
+}
+
+#[test]
+fn a_coast_curve_above_its_engines_bound_is_scaled_down_on_v4_only() {
+    // The upper bound of the module's **Engine braking** (Nm) at 75 % of the redline
+    let bound = |litres: f64, stroke_mm: f64, rpm: f64, turbo_bar: f64| {
+        let friction = 0.40 + 0.25 * rpm * stroke_mm / 80_000.0;
+        7.958 * litres * (1.30 * friction + 1.05 + turbo_bar)
+    };
+    // (car, litres, stroke, 75 % of its redline, the turbine's bar, its data's curve there)
+    for (id, litres, stroke, rpm, turbo, data) in [("mx5-cup", 2.0, 91.2, 5625.0, 0.0, 90.0 * (5625.0 - 780.0) / (7500.0 - 780.0))] {
+        let k = coast_scale(id).unwrap();
+        assert!((k - bound(litres, stroke, rpm, turbo) / data).abs() < 0.001, "{id}: {k}");
+        let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+        let (c, _) = spawned_config(SimWorld::on_flat_ground(), id);
+        assert_eq!(c.engine.coast_curve.len(), plain.engine.coast_curve.len());
+        for (a, b) in c.engine.coast_curve.iter().zip(&plain.engine.coast_curve) {
+            assert_eq!((a[0], a[1]), (b[0], b[1] * k), "{id}");
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id}");
     }
 }
 
