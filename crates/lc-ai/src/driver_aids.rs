@@ -98,6 +98,12 @@ const PAD_YAW_STEADY_SLIP_FADE: [f64; 2] = [0.7, 1.0];
 const PAD_FREE_WHEEL_SLIDE: [f64; 2] = [1.0, 1.5];
 /// How long it lasts once the rears hold again (s): through the swing back, when the wheels have to unwind quickest
 const PAD_FREE_WHEEL_HOLD_S: f64 = 0.5;
+/// How much quicker than in a turn the self-steer's smoother follows it: a free wheel turns as fast as the slide grows,
+/// and the smoother's own pace is some 0.1 s behind that
+const PAD_FREE_WHEEL_RATE: f64 = 4.0;
+/// The speeds (m/s) a stick held into a slide stops reaching full lock over: a donut is driven below them. Above them the
+/// fronts' limit stays, as in any turn; without it they'd jump to full lock as soon as the rears step out
+const PAD_FULL_LOCK_SPEED: [f64; 2] = [7.5, 17.5];
 /// A stick held into a turn, with the free wheel, in a car with [`DriverAidsConfig::pad_rear_limit`]. The rears' slip
 /// angle over their own peak from which the fronts give way to them, and where the fronts are left at no slip: a car
 /// whose rears go first cannot use more front grip than they can follow, and more only turns it round
@@ -105,7 +111,7 @@ const PAD_REAR_LIMIT: [f64; 2] = [0.8, 1.5];
 /// ... and from which the fronts are held to their own best slip at all, wherever the car has turned under them (the
 /// dynamic limit stops short of that)
 const PAD_FRONT_HOLD: f64 = 0.6;
-/// ... and at which the turn has become a slide, where a stick held in is a wheel turned to full lock
+/// ... and at which the turn has become a slide, where a stick held in reaches full lock ([`PAD_FULL_LOCK_SPEED`])
 const PAD_LET_GO: [f64; 2] = [1.6, 2.1];
 /// How far ahead (s) the bands read the rears by the rate their slip changes at. In a steady turn at the limit it creeps
 /// (under one peak a second); in a slide it grows by 5-15, which is past the last band before it is far into the first
@@ -367,7 +373,8 @@ pub struct ControllerAssist {
     /// How much quicker the stick's smoother returns toward centre than it turns in (1: the same, today's).
     pub pad_return_ratio: f64,
     /// 0..1 (0: none, today's): in a slide the stick is a hand on a real wheel. Let go, the front wheels turn to where
-    /// their axle travels, as caster turns them; held full into the turn, they reach full lock.
+    /// their axle travels, as caster turns them, up to the assist's `max_self_steer_angle_deg` (below 1: that share of
+    /// the way there from the self-steer's own angle); held full into the turn at a donut's speed, they reach full lock.
     pub pad_free_wheel: f64,
 }
 
@@ -522,8 +529,8 @@ pub struct DriverAidsConfig {
     pub rim_lock_deg: Option<f64>,
     pub pad_lateral_mu: f64,
     /// With the pad's free wheel, a stick held into a turn gives way to the rears as those near their best
-    /// ([`PAD_REAR_LIMIT`]), for a car they let go of first; `false`: past the fronts' peak slip it is a slide and the
-    /// fronts go to full lock. True where the JSON does not say.
+    /// ([`PAD_REAR_LIMIT`]), for a car they let go of first; `false`: only the fronts' own limit holds it. True where the
+    /// JSON does not say.
     pub pad_rear_limit: bool,
     /// The real car races on TC / ABS of its own (`assistDials.pro.tcLevel > 0`, `.absLevel > 0`).
     pub factory_tc: bool,
@@ -1259,17 +1266,19 @@ impl SteeringAssist {
         }
         let initial = self.steering.get(raw, dt, rate_mult * centring_rate);
         let abs_initial = self.abs_steering.get(raw.abs(), dt, rate_mult * centring_rate);
-        // In a slide the free wheel takes the stick as it is: only the rim's own speed holds it back
-        let (initial, abs_initial) = if self.sliding > 0.0 && !keyboard_steers {
-            (lerp(initial, raw, self.sliding), lerp(abs_initial, raw.abs(), self.sliding))
-        } else {
-            (initial, abs_initial)
-        };
 
         // The axles' directions of travel in the body frame (deg, + = moving right)
         let vx = car.vx_ms.abs();
         let v_right_front = -car.vy_ms + car.yaw_rate_rad_s * car.cg_to_front_axle_m;
         let v_right_rear = -car.vy_ms - car.yaw_rate_rad_s * car.cg_to_rear_axle_m;
+        // In a slide the stick counts as it is, held back by the rim's own speed only, unless it turns further into the slide
+        #[allow(clippy::float_cmp)]
+        let further_in = raw.abs() > initial.abs() && sign(raw) != sign(v_right_rear);
+        let (initial, abs_initial) = if self.sliding > 0.0 && !further_in {
+            (lerp(initial, raw, self.sliding), lerp(abs_initial, raw.abs(), self.sliding))
+        } else {
+            (initial, abs_initial)
+        };
         let front_angle = det64::atan2(v_right_front, vx) * RAD2DEG;
         let rear_angle = det64::atan2(v_right_rear, vx) * RAD2DEG;
         let front_speed = js::hypot(car.vx_ms, v_right_front);
@@ -1284,27 +1293,27 @@ impl SteeringAssist {
         let front_grounded = self.grounded.get(if car.slip.front_grounded { 1.0 } else { 0.0 }, dt, 1.0);
         let self_steer_strength = js::max(0.25, front_grounded) * assist_fade_in;
         let damping = -car.yaw_rate_rad_s * active.damping_strength * 0.15 * (30.0 / lock_deg);
-        let raw_self_steer = self_steer_deg(rear_angle, active, lock_deg) / lock_deg + damping;
-        let mut own_steer = js::clamp(self.self_steer.get(raw_self_steer, dt, 1.0), -2.0, 2.0);
+        let turned = self_steer_deg(rear_angle, active, lock_deg);
 
-        // The pad's free wheel. Turned only part of the way, as the self-steer above turns them, the fronts sit at the
-        // slip where they grip best and push the nose further round; caster turns them until they no longer push.
+        // The pad's free wheel. Turned only part of the way, as the self-steer turns them, the fronts sit at the slip
+        // where they grip best and push the nose further round; caster turns them until they no longer push.
         let past_peak = if keyboard_steers || controller.pad_free_wheel <= 0.0 || speed < 1.0 {
             0.0
         } else {
-            lerp_inv_sat(rear_angle.abs(), peak_deg * PAD_FREE_WHEEL_SLIDE[0], peak_deg * PAD_FREE_WHEEL_SLIDE[1]) * controller.pad_free_wheel
+            lerp_inv_sat(rear_angle.abs(), peak_deg * PAD_FREE_WHEEL_SLIDE[0], peak_deg * PAD_FREE_WHEEL_SLIDE[1])
         };
         self.sliding = if keyboard_steers { 0.0 } else { js::max(past_peak, self.sliding - dt / PAD_FREE_WHEEL_HOLD_S) };
-        self.hands_off = self.sliding * (1.0 - clamp01(abs_initial)) * assist_fade_in;
-        if self.sliding > 0.0 {
-            own_steer = lerp(own_steer, js::clamp(front_angle / lock_deg, -1.0, 1.0), self.sliding);
-        }
+        let free = self.sliding * controller.pad_free_wheel;
+        self.hands_off = free * (1.0 - clamp01(abs_initial)) * assist_fade_in;
+        let most = js::min(lock_deg, active.max_self_steer_angle_deg);
+        let turned = if free > 0.0 { lerp(turned, js::clamp(front_angle, -most, most), free) } else { turned };
+        let own_steer = js::clamp(self.self_steer.get(turned / lock_deg + damping, dt, lerp(1.0, PAD_FREE_WHEEL_RATE, free)), -2.0, 2.0);
         let self_steer = own_steer * self_steer_strength;
 
         let rear_peak_deg = if car.slip.rear_peak_deg > 0.0 { car.slip.rear_peak_deg } else { peak_deg };
-        let rears = if keyboard_steers || !cfg.pad_rear_limit { 0.0 } else { controller.pad_free_wheel };
+        let rears = !keyboard_steers && cfg.pad_rear_limit && controller.pad_free_wheel > 0.0;
         let (front_hold, rear_limited, slides) = self.rear_limit(-input_sign, rear_angle, speed, rear_peak_deg, rears, dt);
-        let let_go = if cfg.pad_rear_limit { slides } else { past_peak };
+        let let_go = if cfg.pad_rear_limit { slides } else { past_peak } * (1.0 - lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]));
 
         // The limit that keeps the fronts under their peak slip
         let target_slip_deg = peak_deg * js::clamp(active.target_slip, MIN_ASSIST_TARGET_SLIP, MAX_ASSIST_TARGET_SLIP);
@@ -1347,7 +1356,7 @@ impl SteeringAssist {
             limit_deg = lerp(limit_deg, js::min(limit_deg, follow), front_hold);
         }
         let limit = lerp(limit_deg / lock_deg, 1.0, not_forward);
-        // Nor, with the pad's free wheel, on a stick held into the turn the car slides out of
+        // Nor, with the pad's free wheel, on a stick held into a donut
         #[allow(clippy::float_cmp)]
         let sliding_out = initial.abs() > 1e-6 && input_sign != sign(v_right_rear);
         let limit = if sliding_out && let_go > 0.0 { lerp(limit, 1.0, let_go) } else { limit };
@@ -1357,7 +1366,9 @@ impl SteeringAssist {
         let slide_rate = if raw_slide < self.slide_catch.state { 0.5 } else { 1.0 };
         let slide = self.slide_catch.get(raw_slide, dt, slide_rate) * mid_speed_fade;
 
-        let mut assisted = initial * limit * (1.0 - slide) + self_steer - abs_initial * self_steer * (1.0 - slide);
+        // The stick takes the self-steer away, all of it at full; in a slide a thumb that only rests on it takes little
+        let taken = lerp(abs_initial, abs_initial * abs_initial, self.sliding);
+        let mut assisted = initial * limit * (1.0 - slide) + self_steer - taken * self_steer * (1.0 - slide);
         if !keyboard_steers && controller.pad_yaw_steady > 0.0 {
             assisted += self.yaw_steadying(car, assisted, controller.pad_yaw_steady, speed, lock_deg, abs_initial, dt);
         }
@@ -1370,8 +1381,8 @@ impl SteeringAssist {
     /// The rear axle's part in the limit of a stick held into the turn (0..1 each): how firmly the fronts are held to
     /// their slip, how much of that slip the rears take away, and how much of a slide the turn has become. `outward` is
     /// the direction the rears go out of the turn in (+ = right), `rear_angle` the axle's direction of travel (deg)
-    fn rear_limit(&mut self, outward: f64, rear_angle: f64, speed: f64, peak_deg: f64, on: f64, dt: f64) -> (f64, f64, f64) {
-        if on <= 0.0 {
+    fn rear_limit(&mut self, outward: f64, rear_angle: f64, speed: f64, peak_deg: f64, on: bool, dt: f64) -> (f64, f64, f64) {
+        if !on {
             (self.rear_last, self.rear_rate) = (None, 0.0);
             return (0.0, 0.0, 0.0);
         }
@@ -1381,9 +1392,9 @@ impl SteeringAssist {
         // The rears have to be past their peak already, and going: a slide that comes back is one until it is over, so
         // only a growing one is read ahead
         let past = lerp_inv_sat(share, PAD_FREE_WHEEL_SLIDE[0], PAD_FREE_WHEEL_SLIDE[1]);
-        let slides = js::min(past, lerp_inv_sat(share + PAD_LET_GO_LEAD_S * js::max(0.0, rate), PAD_LET_GO[0], PAD_LET_GO[1])) * on;
+        let slides = js::min(past, lerp_inv_sat(share + PAD_LET_GO_LEAD_S * js::max(0.0, rate), PAD_LET_GO[0], PAD_LET_GO[1]));
         let ahead = share + PAD_REAR_LIMIT_LEAD_S * rate;
-        let fast = lerp_inv_sat(speed, PAD_REAR_LIMIT_SPEED[0], PAD_REAR_LIMIT_SPEED[1]) * on;
+        let fast = lerp_inv_sat(speed, PAD_REAR_LIMIT_SPEED[0], PAD_REAR_LIMIT_SPEED[1]);
         (lerp_inv_sat(ahead, PAD_FRONT_HOLD, PAD_REAR_LIMIT[0]) * fast, lerp_inv_sat(ahead, PAD_REAR_LIMIT[0], PAD_REAR_LIMIT[1]), slides)
     }
 
@@ -2228,28 +2239,73 @@ mod tests {
         let (short, held) = settled_deg(&today, &stick(0.0), car, 1.0);
         assert!(travel < -19.0 && short > travel + 5.0, "{short} against {travel}");
         assert_eq!(held, 0.0);
-        let (free, gone) = settled_deg(&on, &stick(0.0), car, 1.0);
+        // (the yaw damping comes on top, as in a turn)
+        let undamped = |extra: &str| web_aids(&format!(r#","damping_strength":0{extra}"#));
+        let (free, gone) = settled_deg(&undamped(r#","pad_free_wheel":1"#), &stick(0.0), car, 1.0);
         assert!((free - travel).abs() < 1e-9, "{free} against {travel}");
         assert_eq!(gone, 1.0);
+        let damping = on.controller.assist.damping_strength * car.yaw_rate_rad_s * 0.15 * 30.0;
+        assert!((settled_deg(&on, &stick(0.0), car, 1.0).0 - (travel - damping)).abs() < 1e-9 && damping > 0.4);
+        // Half way is half way there from today's; the most it may turn to by itself holds in a slide too, and none is none
+        let (half, _) = settled_deg(&undamped(r#","pad_free_wheel":0.5"#), &stick(0.0), car, 1.0);
+        let (own, _) = settled_deg(&undamped(""), &stick(0.0), car, 1.0);
+        assert!((half - 0.5 * (own + travel)).abs() < 1e-9, "{half} between {own} and {travel}");
+        for most in [5.0, 10.0, 15.0] {
+            let capped = undamped(&format!(r#","pad_free_wheel":1,"max_self_steer_angle_deg":{most}"#));
+            assert!((settled_deg(&capped, &stick(0.0), car, 1.0).0 + most).abs() < 1e-9);
+        }
+        assert_eq!(settled_deg(&undamped(r#","pad_free_wheel":0,"max_self_steer_angle_deg":0"#), &stick(0.0), car, 1.0), (0.0, 0.0));
         // The keys and a wheel steer as today
         for inputs in [SteeringInputs { keys: Some(1.0), pad: Some(0.0), ..SteeringInputs::default() }, SteeringInputs { analog: Some(0.3), rim: true, ..SteeringInputs::default() }] {
             assert_eq!(settled_deg(&on, &inputs, car, 1.0), settled_deg(&today, &inputs, car, 1.0));
         }
     }
 
+    /// [`web_aids`] for a car without the rear limit
+    fn no_rear_limit(controller_extra: &str) -> DriverAidsConfig {
+        DriverAidsConfig { pad_rear_limit: false, ..web_aids(controller_extra) }
+    }
+
     #[test]
-    fn the_pad_held_into_a_slide_reaches_full_lock() {
-        let (today, on) = (web_aids(""), web_aids(r#","pad_free_wheel":1"#));
-        let car = sliding_car();
-        let lock_deg = car.max_steer_angle_rad * RAD2DEG;
+    fn the_pad_held_into_a_donut_reaches_full_lock_and_into_a_slide_at_speed_does_not() {
+        let (today, on) = (no_rear_limit(""), no_rear_limit(r#","pad_free_wheel":1"#));
         let full = SteeringInputs { pad: Some(1.0), keys: Some(0.0), ..SteeringInputs::default() };
-        assert!(settled_deg(&today, &full, car, 1.0).0 < 0.15 * lock_deg);
-        let (deg, let_go) = settled_deg(&on, &full, car, 1.0);
-        assert!((deg - lock_deg).abs() < 1e-9 && let_go == 0.0, "{deg} of {lock_deg}");
+        let slide = |speed: f64| AssistCarState { vx_ms: speed * det64::cos(20.0 * DEG2RAD), vy_ms: speed * det64::sin(20.0 * DEG2RAD), yaw_rate_rad_s: 9.0 / speed, ..sliding_car() };
+        let lock_deg = sliding_car().max_steer_angle_rad * RAD2DEG;
+        for speed in [5.0, 7.0] {
+            for cfg in [&on, &web_aids(r#","pad_free_wheel":1"#)] {
+                let (deg, let_go) = settled_deg(cfg, &full, slide(speed), 1.0);
+                assert!((deg - lock_deg).abs() < 1e-9 && let_go == 0.0, "{deg} of {lock_deg} at {speed} m/s");
+            }
+        }
+        // At 65 km/h and up the grip limit is what it was before the free wheel, and in between it opens step by step
+        let held = |cfg: &DriverAidsConfig, speed: f64| settled_deg(cfg, &full, slide(speed), 1.0).0;
+        for speed in [18.0, 21.0, 30.0, 50.0] {
+            assert!((held(&on, speed) - held(&today, speed)).abs() < 1e-9, "{speed} m/s");
+            assert!(held(&on, speed) < 0.2 * lock_deg);
+        }
+        let opens: Vec<f64> = (0..=44).map(|k| held(&on, 7.0 + 0.25 * f64::from(k))).collect();
+        assert!(opens.windows(2).all(|w| w[1] <= w[0] + 1e-9 && w[0] - w[1] < 0.05 * lock_deg), "{opens:?}");
         // Against the slide the limit stays: past the front axle's travel, short of full lock
-        let back = SteeringInputs { pad: Some(-1.0), keys: Some(0.0), ..SteeringInputs::default() };
-        let (deg, _) = settled_deg(&on, &back, AssistCarState { vy_ms: 0.6 * car.vy_ms, ..car }, 1.0);
+        let car = AssistCarState { vy_ms: 0.6 * sliding_car().vy_ms, ..sliding_car() };
+        let (deg, _) = settled_deg(&on, &SteeringInputs { pad: Some(-1.0), ..full }, car, 1.0);
         assert!(deg < -12.0 && deg > -0.9 * lock_deg, "{deg} of {lock_deg}");
+    }
+
+    #[test]
+    fn a_thumb_that_only_rests_on_the_stick_leaves_the_free_wheel_most_of_its_way() {
+        let on = no_rear_limit(r#","pad_free_wheel":1,"damping_strength":0"#);
+        let at = |x: f64| settled_deg(&on, &SteeringInputs { pad: Some(x), keys: Some(0.0), ..SteeringInputs::default() }, sliding_car(), 1.0).0;
+        let (free, held) = (at(1e-9), at(1.0));
+        for x in [0.1, 0.3, 0.6, 0.9] {
+            assert!((at(x) - (free * (1.0 - x * x) + held * x)).abs() < 1e-6, "{} at {x}, {free} let go, {held} held in", at(x));
+        }
+        // Turned against the slide it always steers further than let go of
+        let mut last = free;
+        for x in [-0.1, -0.3, -0.6, -1.0] {
+            assert!(at(x) < last || at(x) <= -0.9 * 0.4 * RAD2DEG, "{} at {x} after {last}", at(x));
+            last = at(x);
+        }
     }
 
     #[test]
@@ -2304,17 +2360,18 @@ mod tests {
 
     #[test]
     fn without_the_rear_limit_a_pad_steers_as_before_it_bit_for_bit() {
-        // Recorded with this same test on 8faee2b21, the last release before the rear limit (it passes the field over)
+        // Recorded with this same test where the slides began to steer by the sliders (issue #702), with the rear limit's
+        // own terms taken out of `update`
         const BEFORE: [(&str, f64, u64); 9] = [
-            ("held", 12.0, 0xe9a0_e089_fde5_5a40),
-            ("held", 30.0, 0x9af0_d5a0_faa2_d790),
-            ("held", 60.0, 0x0098_67e1_fceb_c4dd),
-            ("let go", 12.0, 0x7280_dd5f_e934_270b),
-            ("let go", 30.0, 0x6cfc_be90_e90e_23b5),
-            ("let go", 60.0, 0x9aea_4a51_8227_d01b),
-            ("against", 12.0, 0x72a5_1a43_a34e_0511),
-            ("against", 30.0, 0xa535_748d_184f_db7a),
-            ("against", 60.0, 0x4d2c_f016_e139_bd94),
+            ("held", 12.0, 0x8919_2886_c2e6_ceae),
+            ("held", 30.0, 0xed10_04fd_3054_72cf),
+            ("held", 60.0, 0x8aa3_7a97_a694_6e79),
+            ("let go", 12.0, 0x97cd_7b5d_0694_b71e),
+            ("let go", 30.0, 0x7deb_32d2_4731_1236),
+            ("let go", 60.0, 0xceae_5e0d_7f46_dfb5),
+            ("against", 12.0, 0xa851_7115_21fb_2f5e),
+            ("against", 30.0, 0x4c34_1a1a_8d17_0da4),
+            ("against", 60.0, 0xc513_ffeb_450a_48f7),
         ];
         let aids = |rear_limit: bool| {
             DriverAidsConfig::from_json_str(&format!(

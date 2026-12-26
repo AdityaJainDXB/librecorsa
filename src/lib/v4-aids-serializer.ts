@@ -25,7 +25,7 @@ import { lowestFuelSetup } from "./sim/time-trial";
 import { V4_BRAKE_FRONT_SHARE } from "./sim/v4-brake-bias";
 import { v4PhysicsRevision } from "./sim/v4-realism";
 import { F12026_ELECTRONICS, type CarSimProfile } from "./sim/f12026-car/F12026CarSim";
-import { steeringAssistSettings, type SteeringAssistSettings } from "./sim/steering-assist";
+import { DEFAULT_DEVICE_ASSIST_TUNING, steeringAssistSettings, type SteeringAssistSettings } from "./sim/steering-assist";
 import { carConfigToJson } from "./sim/transport/vehicle-codes";
 import { padSteerController, type V4PadSteerVariant, V4_PAD_FREE_WHEEL_FIELD, V4_PAD_REAR_LIMIT_CARS, V4_PAD_REAR_LIMIT_FIELD } from "./input/v4-pad-steer";
 import type { PlayerSettings } from "./settings/player-settings";
@@ -208,14 +208,17 @@ export function v4BrakeFrontShare(vehicle: VehicleModelId, own?: CarSimProfile |
 
 /**
  * A slider at 0 % means none of it. `deviceAssistTuning` keeps a floor under its whole range, so at 0 the part is taken
- * out here: no self-steer (its angle capped at 0, and no free wheel, which is self-steer in a slide), no yaw damping
+ * out here: no self-steer (its angle capped at 0), no yaw damping. The free wheel is self-steer in a slide: whole from
+ * the slider's default up, less in step with it below, none at 0
  */
 function noneAtZero(device: Record<string, unknown>, tuning: { selfSteerStrength?: number; dampingStrength: number }): Record<string, unknown> {
-  const noSelfSteer = tuning.selfSteerStrength === 0;
+  const selfSteer = tuning.selfSteerStrength ?? DEFAULT_DEVICE_ASSIST_TUNING.selfSteerStrength;
   return {
     ...device,
-    ...(noSelfSteer ? { max_self_steer_angle_deg: 0 } : {}),
-    ...(noSelfSteer && V4_PAD_FREE_WHEEL_FIELD in device ? { [V4_PAD_FREE_WHEEL_FIELD]: 0 } : {}),
+    ...(selfSteer === 0 ? { max_self_steer_angle_deg: 0 } : {}),
+    ...(V4_PAD_FREE_WHEEL_FIELD in device
+      ? { [V4_PAD_FREE_WHEEL_FIELD]: Math.min(1, Math.max(0, selfSteer / DEFAULT_DEVICE_ASSIST_TUNING.selfSteerStrength)) }
+      : {}),
     ...(tuning.dampingStrength === 0 ? { damping_strength: 0 } : {}),
   };
 }
