@@ -974,6 +974,51 @@ function raceFuel(): void {
   check("22. ... with them not finished, out of fuel", me()?.dnf === true && me()?.dnfReason === "fuel", `dnf ${me()?.dnf}, ${me()?.dnfReason}`);
 }
 
+// 23. A stopped car with no room beside it for a barrier: a car behind it waits, one level with it goes on at a walk
+// (both stood there for good, and the field behind them), and a car ahead of it is free
+{
+  type StoppedInside = {
+    phase: string;
+    raceTimeS: number;
+    rollingFormation: boolean;
+    environment: { weatherPaceScale(car: unknown): number };
+    cars: { isPlayer: boolean; launched: boolean; clock: { distM: number; startDistM: number }; startLaneM: number | null; sim: { teleportToDistance(s: number, v?: number, lat?: number): void; aiSpeedCapMs?: number }; ai: { aiSpeedCapMs: number } | null }[];
+    planTraffic(dt: number): void;
+  };
+  const S = 400;
+  const half = track.getSampleAtDistance(S).width / 2;
+  /** The speed an AI car `ds` m from a stopped one and `dLat` m to its right is held to, the road left of the two taken by a barrier */
+  const heldTo = (ds: number, dLat: number, barrier: boolean) => {
+    const { field, link, player } = rig(2);
+    field.startRace(false);
+    const f = field as unknown as StoppedInside;
+    f.phase = "racing";
+    f.raceTimeS = 60;
+    f.rollingFormation = false;
+    f.environment.weatherPaceScale = () => 1;
+    for (const c of f.cars) {
+      c.startLaneM = null;
+      c.launched = true;
+      // (well under way: off the grid every car is slow, and none is a hazard)
+      c.clock.startDistM = c.clock.distM - 1000;
+    }
+    // (this car's side 0.1 m from the right edge: no room to pass there, and the rest of the road is the barrier's)
+    const at = half - 1.1 - dLat;
+    if (barrier) link.roadCutAt = () => ({ left: half + at - 1.4, right: 0 });
+    const [me, stopped] = f.cars.filter((c) => !c.isPlayer);
+    player.teleportToDistance((S + track.totalLengthM / 2) % track.totalLengthM, 30, 0);
+    stopped.sim.teleportToDistance(S, 0, at);
+    me.sim.teleportToDistance(S + ds, 0, at + dLat);
+    f.planTraffic(1 / 60);
+    return me.ai!.aiSpeedCapMs;
+  };
+  const [behind, beside, ahead] = [heldTo(-6, 0, true), heldTo(-3, 2.2, true), heldTo(2, 2.2, true)];
+  check("23. behind it with no room to pass: it stops", behind === 0, `${behind}`);
+  check("23. beside it, or level and ahead: on at a walk", beside > 0 && beside <= 3 && ahead > 0 && ahead <= 3, `${beside} ${ahead}`);
+  const [openBehind, openBeside] = [heldTo(-7, 0, false), heldTo(-3, 2.2, false)];
+  check("23. no barrier: round it from behind, and on from beside it", openBehind > 0 && openBeside > 0, `${openBehind} ${openBeside}`);
+}
+
 raceFuel();
 console.log(failures ? `\n${failures} of ${checks} checks failed.` : `\nAll ${checks} V4 AI field checks passed.`);
 process.exit(failures ? 1 : 0);

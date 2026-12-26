@@ -209,6 +209,8 @@ const defendsOnPlanLine = (vehicleId: string): boolean => tracksOwnPlanChecks(ve
  */
 const CAR_LEN_M = 5.0;
 const CAR_WID_M = 1.95;
+/** How fast a car goes on past a stopped one beside it with no room to spare (m/s): a walk */
+const BESIDE_HAZARD_MS = 2.5;
 /** Lateral spacing a passing car keeps from the car it passes (m) */
 const PASS_SPACING_M = 2.5;
 /**
@@ -3950,6 +3952,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
         spans.push(...this.barriersInRoad(hazard.sim.sMeters));
         const hl = hazardGapLine(spans, sample.width / 2 - 0.3, CAR_WID_M, line);
         const gap = Math.max(0, hazardGap - CAR_LEN_M);
+        const beside = hazards.every((h) => this.besideOrBehind(me, h.sim));
         if (hl) {
           targetLat = hl.latM;
           maxBias = Math.max(maxBias, sample.width / 2);
@@ -3960,8 +3963,16 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
           // out with the gap, a metre short of it: it stops behind what it can't get round
           const offLine = Math.abs(me.lateralOffsetM - hl.latM) > 1;
           const stopCap = Math.sqrt(2 * 0.6 * effDecel * Math.max(0, gap - 4));
-          if (!bodyClear) speedCap = Math.min(speedCap, Math.max(Math.max(0, hs.vxMs) + clamp(gap - 1, 0, 6), stopCap));
+          // (level with it there is no gap left to run out: on at a walk, or two cars a hand's width apart stood for good)
+          if (!bodyClear) speedCap = Math.min(speedCap, Math.max(Math.max(0, hs.vxMs) + clamp(gap - 1, 0, 6), stopCap, beside ? BESIDE_HAZARD_MS : 0));
           else if (offLine || hl.roomM < CAR_WID_M + 1.5) speedCap = Math.min(speedCap, Math.max(hs.vxMs + 6, stopCap));
+        } else if (beside) {
+          // No room to pass, but it is beside us already or behind, and nothing stands in front: on in our own lane at a
+          // walk. Made to stop for want of room, a car level with one stopped by a barrier never moved again, and the
+          // whole field stood behind the two
+          targetLat = me.lateralOffsetM;
+          maxBias = Math.max(maxBias, sample.width / 2);
+          speedCap = Math.min(speedCap, BESIDE_HAZARD_MS);
         } else {
           speedCap = Math.min(speedCap, Math.max(0, Math.sqrt(2 * 0.6 * effDecel * Math.max(0, gap - 6))));
         }
@@ -5532,6 +5543,12 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
    */
   protected canRecover(_sim: FieldSim): boolean {
     return true;
+  }
+
+  /** Whether `other` is out of `me`'s way straight on: level with it or behind, or beside it with no part of it in front */
+  private besideOrBehind(me: FieldSim, other: FieldSim): boolean {
+    const ds = wrapHalf(other.sMeters - me.sMeters, this.track.totalLengthM);
+    return ds <= 0 || (ds < CAR_LEN_M && Math.abs(other.lateralOffsetM - me.lateralOffsetM) >= 0.95 * CAR_WID_M);
   }
 
   /** The parts of the road at lap distance `s` that barriers stand on. None known here: V4's field knows them (v4-ai-field.ts) */
