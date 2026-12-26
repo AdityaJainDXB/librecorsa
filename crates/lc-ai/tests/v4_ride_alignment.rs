@@ -10,7 +10,7 @@
 
 use std::path::PathBuf;
 
-use lc_ai::v4_calibration::{AppliedCalibration, rear_hardpoints, ride_offset_m, static_toe_deg};
+use lc_ai::v4_calibration::{AppliedCalibration, front_hardpoints, rear_hardpoints, ride_offset_m, static_toe_deg};
 use lc_ai::{MAX_GRID_CARS, SimWorld};
 use lc_sim::PhysicsModel;
 use lc_sim::config::builtin::{VEHICLE_CODE_AMG_GT3, VEHICLE_CODE_LC26, builtin_car};
@@ -344,6 +344,83 @@ fn every_axle_closes_from_droop_to_the_bump_stops_end_at_any_lock() {
     println!("{} cars; the table ends before the bump stop on {short:?}", cars.len());
     fails.truncate(40);
     assert!(fails.is_empty(), "{} failed:\n  {}", fails.len(), fails.join("\n  "));
+}
+
+/// A front corner's figures out of V4's own solve, on a tyre of 0.340 m.
+struct Front {
+    caster: f64,
+    /// Kingpin inclination (°), scrub and trail (mm), camber and toe (°) at rest.
+    at_rest: [f64; 5],
+    /// The roll centre (mm), the contact patch's way forward per metre of bump (mm), and the camber (+ top out) and toe-in
+    /// gained per metre of bump (°, over ± 20 mm).
+    in_bump: [f64; 4],
+    /// The left wheel at the rack's 16° to either side (°).
+    at_16: [f64; 2],
+}
+
+fn front_of(w: &mut SimWorld) -> Front {
+    w.spawn_car(0, CODE, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+    w.step_500hz(&[VehicleInputs::default(); MAX_GRID_CARS]);
+    let v = &w.cars()[0].vehicle;
+    let axle = v.v4_susp.params.as_ref().unwrap().axles[0].wishbone().unwrap();
+    let at = |z: f64, steer_deg: f64| {
+        let mut o = create_axle_kinematics_state().left;
+        axle.solve_corner(z, steer_deg.to_radians() * axle.rack_per_rad(), true, 0.34, &mut o).unwrap();
+        o
+    };
+    let (rest, up, down) = (at(0.0, 0.0), at(0.02, 0.0), at(-0.02, 0.0));
+    let per_m = |f: &dyn Fn(&lc_sim::suspension_kinematics::CornerKinematicsState) -> f64| (f(&up) - f(&down)).to_degrees() / 0.04;
+    Front {
+        caster: rest.caster_rad.to_degrees(),
+        at_rest: [rest.kpi_rad.to_degrees(), 1e3 * rest.kingpin_scrub_m, 1e3 * rest.kingpin_trail_m, rest.upright_camber_rad.to_degrees(), rest.wheel_steer_rad.to_degrees()],
+        in_bump: [
+            -500.0 * v.config.chassis.track_width_front * rest.contact_inboard_per_bump,
+            1e3 * rest.contact_forward_per_bump,
+            per_m(&|k| k.upright_camber_rad),
+            per_m(&|k| -k.wheel_steer_rad),
+        ],
+        at_16: [16.0, -16.0].map(|deg| at(0.0, deg).wheel_steer_rad.to_degrees()),
+    }
+}
+
+/// The AMG's front steering axis leans back 11.0° on V4, not its config's 5.3° (`lc_ai::v4_calibration`, **Front caster**),
+/// and so do those of the two cars on its suspension; the rest of their fronts is the config's. No other car's moves, and
+/// V3's keep the config's points.
+#[test]
+fn the_amg_and_its_like_have_their_road_cars_caster_and_the_rest_of_their_front() {
+    let amg = builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json;
+    for (id, ..) in AT_RIDE {
+        assert_eq!(front_hardpoints(id), None, "{id}");
+    }
+    for (id, config) in [("amg-gt3", Some(amg.to_string())), ("bmw-m4-gt3", Some(amg.to_string())), ("lc-gt3", fleet_config("lc-gt3"))] {
+        let Some(config) = config else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        let (own, v4) = (front_of(&mut world(true, "unlisted", &config, "")), front_of(&mut world(true, id, &config, "")));
+        println!("{id}: caster {:.2} -> {:.2}, at rest {:.2?} -> {:.2?}, in bump {:.2?} -> {:.2?}, at 16 {:.2?} -> {:.2?}", own.caster, v4.caster, own.at_rest, v4.at_rest, own.in_bump, v4.in_bump, own.at_16, v4.at_16);
+        assert!((own.caster - 5.34).abs() < 0.01 && (v4.caster - 11.0).abs() < 0.05, "{id}: {}° for {}°", v4.caster, own.caster);
+        for (what, own, v4, near) in [
+            ("kingpin inclination, scrub, trail, camber, toe", &own.at_rest[..], &v4.at_rest[..], 0.1),
+            ("roll centre, anti-dive, camber gain, bump steer", &own.in_bump[..], &v4.in_bump[..], 0.2),
+            ("steer at 16°", &own.at_16[..], &v4.at_16[..], 0.03),
+        ] {
+            assert!(own.iter().zip(v4).all(|(a, b)| (a - b).abs() < near), "{id}: {what} {v4:?} for {own:?}");
+        }
+        let points = |v4: bool| {
+            let mut w = world(v4, id, &config, "");
+            w.spawn_car(0, CODE, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+            w.cars()[0].vehicle.config.suspensions.front.hardpoints.clone().unwrap()
+        };
+        assert_eq!(points(true), front_hardpoints(id).unwrap().to_vec(), "{id}");
+        assert_eq!(points(false)[4], [0.088, 0.142, -0.014], "{id} on V3");
+        // Standing on its tyres
+        let mut w = world(true, id, &config, "");
+        w.spawn_car(0, CODE, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        let stands = standing(&mut w);
+        let k = &w.cars()[0].vehicle.front_kin.left;
+        println!("{id} standing: caster {:.2}, trail {:.1} mm, camber {:.3?}, toe {:.3?}", k.caster_rad.to_degrees(), 1e3 * k.kingpin_trail_m, stands.camber, stands.toe);
+    }
 }
 
 #[test]

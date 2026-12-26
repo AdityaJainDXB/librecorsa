@@ -79,7 +79,7 @@
 //! - No tyre test asks for as much: a published formula slick (Avon, 20 km/h on a cold drum, at 8°) has 1.67, 1.51 and 1.42 at
 //!   2.9, 4.4 and 5.9 kN, the GT3 data's 1.65, 1.51 and 1.42.
 //! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.5 % under the
-//!   real poles (bmw-m6-gt3) to 0.9 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
+//!   real poles (bmw-m6-gt3) to 0.7 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
 //! - Braking keeps what the data adds along the tyre under it (`brakeDxMod`): 9 % on the RSR and the Vantage, 4 % on the 488,
 //!   4.5 % on the M6, none on the AMG and the LC-GT3. With it the GTEs reach 1.98 to 2.08 g at 100 km/h, and no figure of
 //!   a real one's grip there is published to hold that against. What is published is a whole braking zone, from the first touch
@@ -776,6 +776,36 @@
 //! to 214; and the Chaparral 2D 427 (chaparral-2d-67), whose AI on V4 leaves the road at a plan the TS model drives
 //! cleanly (0.88 of its limits), and runs clean at 0.78. Neither is a factor's to fix; neither gets a factor for it.
 //!
+//! **Front caster** ([`front_hardpoints`], applied by [`apply_hardpoints`]). The AMG's and the LC-GT3's config leans the
+//! front steering axis back by 5.3°, a figure without a source. On V4 it is 11.0° [analogue: the road car it is built on],
+//! range 9 to 13°. No figure of the race car is published. An AMG GT S on its standard suspension stood at 11°10′ and 11°22′
+//! on an alignment machine, the first inside the maker's range
+//! (https://minkara.carview.co.jp/userid/3002638/car/3454608/7687971/note.aspx); the SLS AMG, whose front axle the GT's is
+//! related to, has 11.6°, published by AMG and read in a copy
+//! (https://emercedesbenz.com/autos/mercedes-benz/sls-amg/2011-mercedes-benz-sls-amg-gullwing-in-depth-chassis-and-braking-system).
+//! GT3 rules leave the maker free to move it, so it is likely, not proven.
+//!
+//! Only the lean changes. The ball joints stay at their heights inside the 18 inch barrel, and the axis turns about the point
+//! where it meets the ground, so the trail there stays 31 mm: it passes 35 mm behind the wheel's centre, as it does by 31 mm
+//! on the M6's data and by 11 mm on the RSR's. Through the centre, as at 5.3°, the trail would be 65 mm. Each wishbone moves
+//! back with its ball joint, 49 mm above and 21 mm below, its inner ends up to 2 mm in height; the steering arm goes back 25
+//! mm and the rack 36. From the AMG's config to V4's points, solved at rest on the tyre's 0.340 m:
+//!
+//! | | Config | V4 |
+//! |---|---|---|
+//! | Caster | 5.3° | 11.0° |
+//! | Kingpin inclination, scrub | 7.4°, 25.6 mm | the same |
+//! | Trail | 31.1 mm | 31.0 mm |
+//! | Roll centre, camber gain | 48.9 mm, −42.8°/m | 49.0 mm, −42.8°/m |
+//! | Contact patch forward per metre of bump (anti-dive) | 67.8 mm | 67.9 mm |
+//! | Toe in per metre of bump | 6.5° | the same |
+//! | Wheels at 16° of steer, outer and inner | 17.6°, 15.3° | the same |
+//! | Their camber out of the links there | −1.2°, +1.6° | −2.9°, +3.1° |
+//!
+//! The last row is what caster is for. The trail is held on the unloaded tyre; as the tyre gives, the larger angle shortens it
+//! faster, to 29 mm at rest against 30. So the wheel weighs 6 to 7 % less in a corner, 399 Nm at the kingpins at 1.5 g and 200
+//! km/h against 426 (the M6's 411, the Vantage's 402), and its reference (`ffbReferenceNm`) stays.
+//!
 //! **Brake discs** ([`disc_geometry`], applied by [`apply_grip_and_brakes`] on `brakes.discGeometry`, which only V4's
 //! iron discs read): a car whose data has no `discGeometry` gets a GT3's (390 × 36 mm front, 355 × 32 mm rear,
 //! vented). Each disc's source is the car's own record where there is one, else a **labelled analogue**, a named
@@ -835,7 +865,8 @@ use crate::fuel::FuelFlow;
 #[must_use]
 pub fn physics_model(car_id: &str) -> &str {
     match car_id {
-        // Drawn as the BMW M4 GT3 Evo, driven on the AMG GT3's physics
+        // Drawn as the BMW M4 GT3 Evo, driven on the AMG GT3's physics: its weight, engine, wheelbase, suspension and front
+        // caster are the AMG's, none of them BMW's
         "bmw-m4-gt3" => "amg-gt3",
         id => id,
     }
@@ -943,6 +974,8 @@ pub struct AppliedCalibration {
     pub ride_offset_m: Option<[f64; 2]>,
     /// Its splitter, sills and tail meet the road ([`crate::v4_underside`]). The car's own model, so no value applied.
     pub underside: bool,
+    /// The front suspension's points in place of the config's ([`front_hardpoints`]).
+    pub front_hardpoints: Option<[[f64; 3]; 8]>,
     /// The rear suspension's points in place of the config's ([`rear_hardpoints`]). The car's own data, so no value applied.
     pub rear_hardpoints: Option<[[f64; 3]; 8]>,
     /// The rear axle is solid ([`solid_rear_axle`]). The car's own data, so no value applied.
@@ -1004,6 +1037,7 @@ impl AppliedCalibration {
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
                 underside: crate::v4_underside::underside(id).is_some(),
+                front_hardpoints: front_hardpoints(id),
                 rear_hardpoints: rear_hardpoints(id),
                 solid_rear_axle: solid_rear_axle(id),
                 ts_parity: ts_parity(id),
@@ -1040,6 +1074,7 @@ impl AppliedCalibration {
             || self.steer_compliance_deg_per_kn.is_some()
             || self.cold_pressure_psi.is_some()
             || self.aero_yaw_gain.is_some()
+            || self.front_hardpoints.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -1048,7 +1083,8 @@ impl AppliedCalibration {
     /// tyreSize: [{width, radius, rimRadius}, …], rotatingInertia: {wheelFront, wheelRear, engine}, tyreMassKg: [front,
     /// rear], tyreConstruction, upshiftRpm, upshiftClutchNm, upshiftClutchS: [release,
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
-    /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
+    /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, frontHardpoints and rearHardpoints: [[x, y, z], …],
+    /// tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
     /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]` and `aeroYawGain` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
@@ -1129,6 +1165,9 @@ impl AppliedCalibration {
         }
         if let Some(c) = self.steer_compliance_deg_per_kn {
             json["steerComplianceDegPerKN"] = lc_sim::serde_json::json!(c);
+        }
+        if let Some(p) = self.front_hardpoints {
+            json["frontHardpoints"] = lc_sim::serde_json::json!(p);
         }
         if let Some(p) = self.cold_pressure_psi {
             json["coldPressurePsi"] = lc_sim::serde_json::json!(p);
@@ -2496,6 +2535,25 @@ pub fn ride_offset_m(car_id: &str) -> Option<[f64; 2]> {
     })
 }
 
+/// Car `car_id`'s front suspension on V4 in place of its config's, in the config's order (m; the module's **Front
+/// caster**).
+#[must_use]
+pub fn front_hardpoints(car_id: &str) -> Option<[[f64; 3]; 8]> {
+    match physics_model(car_id) {
+        "amg-gt3" | "lc-gt3" => Some([
+            [0.440, 0.0796, 0.1484],
+            [0.440, -0.0082, -0.1936],
+            [0.487, -0.1667, 0.1944],
+            [0.487, -0.1899, -0.1756],
+            [0.088, 0.142, -0.0626],
+            [0.052, -0.136, -0.0086],
+            [0.447, -0.1560, 0.1243],
+            [0.097, -0.112, 0.1151],
+        ]),
+        _ => None,
+    }
+}
+
 /// Car `car_id`'s rear suspension on V4 in place of its config's, its data's own points in the config's order (m; the
 /// module's **Ride height**).
 #[must_use]
@@ -2544,8 +2602,11 @@ pub fn solid_rear_axle(car_id: &str) -> Option<SolidRearAxle> {
     }
 }
 
-/// Car `car_id`'s V4 rear suspension points on `config` ([`rear_hardpoints`], [`solid_rear_axle`]).
-pub fn apply_rear_hardpoints(car_id: &str, config: &mut CarPhysicsConfig) {
+/// Car `car_id`'s V4 suspension points on `config` ([`front_hardpoints`], [`rear_hardpoints`], [`solid_rear_axle`]).
+pub fn apply_hardpoints(car_id: &str, config: &mut CarPhysicsConfig) {
+    if let Some(points) = front_hardpoints(car_id) {
+        config.suspensions.front.hardpoints = Some(points.to_vec());
+    }
     if let Some(points) = rear_hardpoints(car_id).or_else(|| solid_rear_axle(car_id).and_then(|a| a.arms)) {
         config.suspensions.rear.hardpoints = Some(points.to_vec());
     }

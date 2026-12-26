@@ -132,11 +132,11 @@ impl SettledCar {
         let (weather, tyres) = (i.weather, i.tyres);
         let mut config = i.config.clone();
         let mut tables = i.tables;
-        // V4's own wheelbase, rear suspension, mass, grip and brake torque for a measured car, before the garage and the
+        // V4's own wheelbase, suspension points, mass, grip and brake torque for a measured car, before the garage and the
         // car are built on the config
         if i.model == PhysicsModel::V4 && let Some(id) = i.car_id.as_deref() {
             crate::v4_calibration::apply_wheelbase(id, &mut config);
-            crate::v4_calibration::apply_rear_hardpoints(id, &mut config);
+            crate::v4_calibration::apply_hardpoints(id, &mut config);
             crate::v4_calibration::apply_mass(id, &mut config);
             crate::v4_calibration::apply_grip_and_brakes(id, &mut config);
             // Its own static toe where its registration gives none, under the garage's changes to it
