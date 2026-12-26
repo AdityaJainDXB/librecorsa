@@ -164,6 +164,7 @@
 //! | cat04 | 304 | 319 |
 //! | porsche-934-rsr | 1195 | 1165 |
 //! | legends-car | 558 | 590 |
+//! | mx5-cup | 1122.6 (IMSA's 2,475 lb) | 1043 |
 //!
 //! The Porsche 911 RSR's 1325 kg is already its 2019 IMSA weight with the driver.
 //!
@@ -1551,6 +1552,12 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
         // (2023 rulebook, Legend Cars rule 73, https://www.inexseries.com/documents/2023-inex-rulebook.pdf); the config's
         // 590 is the 1300 lb of the older 1200 and 1250 engines on dirt tyres
         "legends-car" => Some(558.0),
+        // IMSA's minimum for the car with its driver and no fuel or ballast, 2,475 lb (Whelen Mazda MX-5 Cup technical
+        // regulations, §3.13.1, 2026, https://www.imsa.com/wp-content/uploads/sites/32/2026/01/14/TR-MX5-2026-Technical-Regulations-Redline-011426.pdf,
+        // and the same in 2022's; read as a search engine quotes them, the documents themselves not opened). The series'
+        // set-up guide prints "2450 lbs. or 1095 kg", which don't agree, and refers to the series' regulations. The
+        // config's 1043 is 80 kg under it
+        "mx5-cup" => Some(2475.0 * 0.453_592_37),
         _ => None,
     }
 }

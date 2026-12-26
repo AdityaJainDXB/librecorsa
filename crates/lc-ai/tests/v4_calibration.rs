@@ -918,6 +918,15 @@ fn the_934_weighs_its_group_4_minimum_with_a_driver_on_v4_only() {
 }
 
 #[test]
+fn the_mx5_cup_weighs_its_series_minimum_with_a_driver_on_v4_only() {
+    let kg = 2475.0 * 0.453_592_37;
+    assert_eq!(chassis_mass_kg("mx5-cup"), Some(kg));
+    let (c, _) = spawned_config(SimWorld::on_flat_ground(), "mx5-cup");
+    assert_eq!(c.chassis.total_mass_kg, kg);
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "mx5-cup"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
+}
+
+#[test]
 fn a_cars_tyre_radii_are_the_ones_its_physics_runs() {
     let s = "vw-scirocco-gtx";
     let r = TyreSize::marked(185.0, 60.0, 14.0).radius;
