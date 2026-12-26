@@ -49,6 +49,11 @@ export const V4_LINE_MOVES: Readonly<Record<string, readonly V4LineMove[]>> = {
       moves: [0, 0.03, 0.15, 0.35, 0.56, 0.7, 0.7, 0.62, 0.45, 0.16, -0.28, -0.75, -1.13, -1.36, -1.45, -1.36, -1.01, -0.44, 0.29, 0.96, 1.33, 1.33, 1.06, 0.79, 0.45, 0.09, -0.18, -0.36, -0.45, -0.45, -0.43, -0.39, -0.29, -0.09, 0.12, 0.24, 0.3, 0.29, 0.25, 0.16, 0.06, 0, -0.01, 0, 0],
     },
   ],
+  spielberg: [
+    // Turn 3. The GT3s' line runs over the raised kerb inside it at 1265-1271 m: it threw the cars into the air and they
+    // landed sliding, every lap. Held inside the kerb, up to 2 m off the line
+    { line: "gt3", from: 1230, moves: [0, -0.5, -1.3, -2, -2, -1.3, -0.5, 0] },
+  ],
   vir: [
     // The climbing esses. The GT3s' line turns from right to left within 20 m and then holds the left side for the last
     // right-hander. At 230 km/h the cars were 4 m right of it out of the left-hander, came back across it and left the
