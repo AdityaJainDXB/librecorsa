@@ -258,8 +258,10 @@ check('every listed build is 8 hex digits and every model a .glb', KTX2_MODELS.e
 for (const entry of KTX2_MODELS) {
   const twinPath = `public${ktx2ModelUrl(entry.model)}`;
   const originalPath = `public${entry.model}`;
-  if (!existsSync(twinPath) || !existsSync(originalPath)) {
-    console.log(`  SKIP  ${entry.model}: hosted on librecorsa.org only, not in this copy (${!existsSync(twinPath) ? twinPath : originalPath})`);
+  // The full WebP model the game loads: the track data's, or the build that stands in for it (model-builds.ts)
+  const fullPath = `public${modelBuildUrl(entry.model) ?? entry.model}`;
+  if (!existsSync(twinPath) || !existsSync(fullPath)) {
+    console.log(`  SKIP  ${entry.model}: hosted on librecorsa.org only, not in this copy (${!existsSync(twinPath) ? twinPath : fullPath})`);
     continue;
   }
   const twinBytes = readFileSync(twinPath);
@@ -268,7 +270,7 @@ for (const entry of KTX2_MODELS) {
   const tj = twin.json;
   checkTextures(twinPath, twin);
 
-  // Physics through the game's own builders, against the WebP model players load today
+  // Physics through the game's own builders, against the WebP model players load
   const layouts = [...trackData.entries()].filter(([, raw]) => (raw as { metadata?: { mesh?: { url?: string } } }).metadata?.mesh?.url === entry.model);
   for (const [id, raw] of layouts) {
     setActiveTrack(id, raw);
@@ -280,7 +282,7 @@ for (const entry of KTX2_MODELS) {
       return { ...(ground.toBuffers() as unknown as Record<string, unknown>), ...Object.fromEntries(Object.entries(walls.toBuffers() as unknown as Record<string, unknown>).map(([k, v]) => [`wall.${k}`, v])) };
     };
     const digest = (v: unknown) => createHash('sha256').update(ArrayBuffer.isView(v) ? Buffer.from(v.buffer, v.byteOffset, v.byteLength) : JSON.stringify(v)).digest('hex');
-    const a = build(originalPath);
+    const a = build(fullPath);
     const b = build(twinPath);
     const differ = Object.keys(a).filter((k) => digest(a[k]) !== digest(b[k]));
     check(`${id}: colliders from the KTX2 model are byte-identical to the WebP model's (${Object.keys(a).length} buffers)`, differ.length === 0, differ.join(', '));
