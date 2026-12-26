@@ -19,6 +19,7 @@ import type { CarTelemetry, DnfReason, PlayerDamageStatus, TireCompound } from "
 import type { CarDamage, TerminalDamageReason } from "./car-damage";
 import type { RaceFuelLap } from "./race-fuel";
 import { AiOpponentField, type AiDriverDef } from "./ai-opponents";
+import type { HazardSpan } from "./ai-racecraft";
 import { aiSkillModifiers } from "./ai-tuning";
 import { LapClock } from "./race-session";
 import { AI_PIT_MOVE_OVER_M, type AiPitOrder } from "./pit/ai-pit";
@@ -68,6 +69,8 @@ export interface V4FieldLinkLike {
   setDriver(slot: number, skill: number, aggression: number): void;
   /** Grid place `slot`'s car has V4's driver and no hold on it: the field may stop it and have it put back when stuck */
   recoverable(slot: number): boolean;
+  /** How much of the road at lap distance `s` barriers take from each edge (m); null where they take none */
+  roadCutAt?(s: number): { left: number; right: number } | null;
   /** V4 has the circuit's pit lane ("sent"), has none ("lacking"), or has not been asked yet */
   readonly pits: "none" | "sent" | "lacking";
   /** Each grid place's pit state at V4's newest field frame: 0 none, 1 asked, 2 in the lane, 3 in the box, 4 leaving */
@@ -810,6 +813,14 @@ export class V4AiField extends AiOpponentField<FieldSim> {
   protected override canRecover(sim: FieldSim): boolean {
     const slot = (sim as { slot?: number }).slot;
     return slot === undefined || ((this.link.carFlags[slot] & V4_OUT_OF_RACE) === 0 && this.link.recoverable(slot));
+  }
+
+  protected override barriersInRoad(s: number): readonly HazardSpan[] {
+    const cut = this.link.roadCutAt?.(s);
+    if (!cut) return [];
+    const half = this.v4Track.getSampleAtDistance(s).width / 2;
+    const span = (m: number, side: number): HazardSpan[] => (m > 0 ? [{ latM: side * (half - m / 2), halfM: m / 2 }] : []);
+    return [...span(cut.left, -1), ...span(cut.right, 1)];
   }
 
   /** The session has left the race: V4's AI cars go with it */

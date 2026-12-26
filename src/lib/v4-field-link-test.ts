@@ -199,6 +199,25 @@ async function main(): Promise<void> {
     without.link.dispose();
   }
 
+  // 4d. Where barriers stand in the road, as the engine answers the AI track: its points are 2 m apart, each edge its own
+  {
+    const { link } = rig(ALL, new Set(), { load_ai_track_json: new Float64Array([100, 1.5, 0, 102, 3.5, 0.25]) });
+    check("4d. none before the engine has the circuit", link.roadCutAt(100) === null);
+    link.place(3, car(100));
+    await settle();
+    await settle();
+    const at = (s: number) => JSON.stringify(link.roadCutAt(s));
+    check("4d. what the nearest point loses at each edge", at(100.9) === '{"left":1.5,"right":0}' && at(101.9) === '{"left":3.5,"right":0.25}', `${at(100.9)} ${at(101.9)}`);
+    check("4d. none away from it", link.roadCutAt(98) === null && link.roadCutAt(104) === null, `${at(98)} ${at(104)}`);
+    link.dispose();
+    const older = rig(ALL);
+    older.link.place(3, car(100));
+    await settle();
+    await settle();
+    check("4d. an engine that answers nothing cuts nothing, and its cars are driven", older.link.roadCutAt(100) === null && older.link.recoverable(3));
+    older.link.dispose();
+  }
+
   // 5. A sim without the field's AI line (build 8): cars spawned, no driver, none put back; the missing call told once
   {
     const { calls, link } = rig(new Set(["load_ai_track_json"]));

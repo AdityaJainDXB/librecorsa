@@ -1237,6 +1237,8 @@ impl SimWorld {
     /// the autonomous drivers drive. Allocates its scratch once, here.
     pub fn load_ai_track(&mut self, track: AiTrack) {
         self.forget_field_lines();
+        let mut track = track;
+        track.keep_off_barriers(self.walls.as_deref().filter(|_| self.physics_model == PhysicsModel::V4));
         self.ai = Some(Box::new(AiField {
             track: Arc::new(track),
             cars: [CarProjection::default(); MAX_GRID_CARS + MAX_REMOTE_CARS],
@@ -1263,6 +1265,15 @@ impl SimWorld {
     #[must_use]
     pub fn ai_track(&self) -> Option<&AiTrack> {
         self.ai.as_deref().map(|f| &*f.track)
+    }
+
+    /// Where barriers take part of the AI's road ([`AiTrack::keep_off_barriers`]): lap distance, and how much is gone from
+    /// the left and the right edge there (m), at every point of its grid that loses any.
+    #[must_use]
+    #[allow(clippy::cast_precision_loss)]
+    pub fn ai_road_cuts(&self) -> Vec<f64> {
+        let Some(t) = self.ai_track() else { return Vec::new() };
+        (0..t.n).filter(|&i| t.cut_l[i] > 0.0 || t.cut_r[i] > 0.0).flat_map(|i| [i as f64 * t.ds, t.cut_l[i], t.cut_r[i]]).collect()
     }
 
     /// Every car's place on the AI track as phase 0 last took it (slot order); empty without an AI track.
@@ -1349,6 +1360,7 @@ impl SimWorld {
         if model == PhysicsModel::V4 {
             self.auto_track_evolution();
         }
+        self.keep_ai_off_barriers();
     }
 
     /// Starts the live track evolution (`track_length_m` a lap, the road at `base_track_temp_c`, rubber at its
@@ -2398,6 +2410,15 @@ impl SimWorld {
     /// The circuit's barriers, already decoded and shared with other worlds on it.
     pub fn set_walls(&mut self, walls: Option<Arc<TrackWallQuery>>) {
         self.walls = walls;
+        self.keep_ai_off_barriers();
+    }
+
+    /// The AI's road, where the circuit is loaded, short of what these barriers stand on.
+    fn keep_ai_off_barriers(&mut self) {
+        let walls = self.walls.as_deref().filter(|_| self.physics_model == PhysicsModel::V4);
+        if let Some(ai) = self.ai.as_deref_mut() {
+            Arc::make_mut(&mut ai.track).keep_off_barriers(walls);
+        }
     }
 
     /// The circuit's barriers, from an `LCTW` blob.
@@ -2406,6 +2427,7 @@ impl SimWorld {
     /// [`WorldError::Track`] when the blob does not decode.
     pub fn load_walls_lctw(&mut self, bytes: &[u8]) -> Result<(), WorldError> {
         self.walls = Some(Arc::new(TrackWallQuery::from_lctw_bytes(bytes).map_err(WorldError::Track)?));
+        self.keep_ai_off_barriers();
         Ok(())
     }
 
@@ -3977,6 +3999,33 @@ mod stuck_car_tests {
 
     /// Under this (m/s) a car has not left the pocket.
     const STUCK_SPEED_MS: f64 = 2.0;
+
+    #[test]
+    fn the_ais_road_ends_short_of_a_barrier_standing_in_it() {
+        let world = |model| SimWorld::on_flat_ground().with_physics_model(model);
+        let mut w = world(PhysicsModel::V4);
+        w.load_walls_lctw(&pocket_lctw(101.5)).expect("barriers");
+        w.load_ai_track(ring());
+        let track = w.ai_track().expect("a track").clone();
+        // The barrier across the road's outside half: from 1.56 m left of its middle to past its edge, 7 m out
+        let at = POCKET_S + 3.5;
+        assert!((track.at(&track.cut_l, at) - 5.64).abs() < 0.05, "{}", track.at(&track.cut_l, at));
+        let (lo, hi) = AiDriverState::road_range(&track, at);
+        assert!((lo + 0.26).abs() < 0.05 && (hi - 5.9).abs() < 0.05, "{lo} to {hi}");
+        // Eased in ahead of it and out behind it, and nothing cut elsewhere: the barrier along the road stands outside it
+        let cuts: Vec<f64> = (3..=60).map(|d| track.at(&track.cut_l, at + f64::from(d))).collect();
+        assert!(cuts.windows(2).all(|c| c[1] <= c[0] && c[0] - c[1] < 0.3) && cuts[42] == 0.0, "{cuts:?}");
+        assert!(track.cut_r.iter().all(|&c| c == 0.0) && track.at(&track.cut_l, at + 200.0) == 0.0);
+        // Whichever is loaded first; and V3's drivers keep the road they had
+        let mut w = world(PhysicsModel::V4);
+        w.load_ai_track(ring());
+        w.load_walls_lctw(&pocket_lctw(101.5)).expect("barriers");
+        assert_eq!(w.ai_track(), Some(&track));
+        let mut v3 = world(PhysicsModel::V3);
+        v3.load_walls_lctw(&pocket_lctw(101.5)).expect("barriers");
+        v3.load_ai_track(ring());
+        assert_eq!(v3.ai_track(), Some(&ring()));
+    }
 
     #[test]
     fn a_car_stuck_against_a_barrier_is_put_back_and_drives_on() {

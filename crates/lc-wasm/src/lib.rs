@@ -348,12 +348,14 @@ impl WasmSimWorld {
 
     /// The AI track from the circuit's track data (`SimWorld::load_ai_track_json`): `{metadata: {lengthMeters},
     /// samples: [{p, w, b?, kL?, kR?}]}`, as text. Where each car is on the lap comes from it: the circuit's zones,
-    /// energy sectors and Overtake lines.
+    /// energy sectors and Overtake lines. Returns where the circuit's barriers take part of the AI's road
+    /// (`SimWorld::ai_road_cuts`): `[s, left, right, …]`, m along the lap and m off each edge.
     ///
     /// # Errors
     /// Track data that does not build an AI track.
-    pub fn load_ai_track_json(&mut self, json: &str) -> Result<(), JsValue> {
-        self.world.load_ai_track_json(json).map_err(|e| JsValue::from_str(&e))
+    pub fn load_ai_track_json(&mut self, json: &str) -> Result<Vec<f64>, JsValue> {
+        self.world.load_ai_track_json(json).map_err(|e| JsValue::from_str(&e))?;
+        Ok(self.world.ai_road_cuts())
     }
 
     /// Grid place `car_idx`'s cockpit dials turned while driving (`SimWorld::set_live_controls_json`), as text:

@@ -419,8 +419,10 @@ impl AiDriverState {
         let edge = js::max(0.0, 0.5 * t.at(&t.width, s) - EDGE_MARGIN_M * (1.0 + reserve));
         // Withdraw the kerb allowance progressively as the bend consumes the spare road.
         let (lo, hi) = Self::road_range(t, s);
+        let (cut_l, cut_r) = (t.at(&t.cut_l, s), t.at(&t.cut_r, s));
         let outer = 0.5 * t.at(&t.width, s) - EDGE_MARGIN_M;
-        (-edge + (lo + outer) * (1.0 - reserve), edge + (hi - outer) * (1.0 - reserve))
+        let (a, b) = (cut_l - edge + (lo - cut_l + outer) * (1.0 - reserve), edge - cut_r + (hi + cut_r - outer) * (1.0 - reserve));
+        if a <= b { (a, b) } else { (lo, hi) }
     }
 
     /// The lateral place (m, + right) of the lane `lane` at `s`.
@@ -515,13 +517,21 @@ impl AiDriverState {
         }
     }
 
-    /// The usable road at `s` (m, + right): the edges less [`EDGE_MARGIN_M`], a kerb's width more.
+    /// The usable road at `s` (m, + right): the edges less [`EDGE_MARGIN_M`], a kerb's width more; short of a barrier that
+    /// stands in it ([`AiTrack::keep_off_barriers`]).
     pub(crate) fn road_range(t: &AiTrack, s: f64) -> (f64, f64) {
         let half = 0.5 * t.at(&t.width, s);
         let i = crate::spline::grid_index(s, t.ds, t.n);
-        let lo = -half + EDGE_MARGIN_M - if t.kerb_l[i] != 0 { KERB_ALLOW_M } else { 0.0 };
-        let hi = half - EDGE_MARGIN_M + if t.kerb_r[i] != 0 { KERB_ALLOW_M } else { 0.0 };
-        if lo <= hi { (lo, hi) } else { (0.0, 0.0) }
+        let (cut_l, cut_r) = (t.at(&t.cut_l, s), t.at(&t.cut_r, s));
+        let lo = -half + EDGE_MARGIN_M + cut_l - if t.kerb_l[i] != 0 && cut_l == 0.0 { KERB_ALLOW_M } else { 0.0 };
+        let hi = half - EDGE_MARGIN_M - cut_r + if t.kerb_r[i] != 0 && cut_r == 0.0 { KERB_ALLOW_M } else { 0.0 };
+        if lo <= hi {
+            (lo, hi)
+        } else {
+            // (too narrow for a car and its margins: its middle)
+            let mid = 0.5 * (cut_l - cut_r);
+            (mid, mid)
+        }
     }
 
     /// `planTargetAt`: where the car aims at lap distance `s`: its lane, out of a car alongside (between two, the

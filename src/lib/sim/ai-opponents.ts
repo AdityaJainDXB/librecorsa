@@ -3947,6 +3947,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
           spans.push({ latM: h.sim.lateralOffsetM, halfM });
           if (Math.abs(me.lateralOffsetM - h.sim.lateralOffsetM) < halfM + CAR_WID_M / 2) bodyClear = false;
         }
+        spans.push(...this.barriersInRoad(hazard.sim.sMeters));
         const hl = hazardGapLine(spans, sample.width / 2 - 0.3, CAR_WID_M, line);
         const gap = Math.max(0, hazardGap - CAR_LEN_M);
         if (hl) {
@@ -5510,6 +5511,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
           const ds = wrapHalf(other.sim.sMeters - sim.sMeters, this.track.totalLengthM);
           if (ds > -CAR_LEN_M && ds < 3 * CAR_LEN_M) spans.push({ latM: other.sim.lateralOffsetM, halfM: hazardHalfWidthM(this.headingErr(other.sim), CAR_LEN_M, CAR_WID_M) });
         }
+        spans.push(...this.barriersInRoad(sim.sMeters));
         const lat = hazardGapLine(spans, sample.width / 2 - 0.3, CAR_WID_M, lineLat)?.latM ?? lineLat;
         // On the tyres it had: the marshals move the car, they don't fit it a new set
         sim.teleportToDistance(sim.sMeters, 0, lat, true);
@@ -5530,6 +5532,11 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
    */
   protected canRecover(_sim: FieldSim): boolean {
     return true;
+  }
+
+  /** The parts of the road at lap distance `s` that barriers stand on. None known here: V4's field knows them (v4-ai-field.ts) */
+  protected barriersInRoad(_s: number): readonly HazardSpan[] {
+    return [];
   }
 
   /** Off the racing road: taken away by the marshals, or down the pit lane on the field's path */

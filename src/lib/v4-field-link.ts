@@ -120,7 +120,12 @@ const TYRES_OFF_FRAMES = 30;
 /** In a wet race, frames between two readings of what V4's drivers plan on, one car after another */
 const WET_LIMITS_FRAMES = 30;
 
+/** V4 cuts its drivers' road at points about 2 m apart: how near one of them is the place asked for (m) */
+const CUT_POINT_M = 1.1;
+
 export class V4FieldLink implements V4FieldPort {
+  /** Where barriers take part of the road V4's drivers have: lap distance, m off the left edge, m off the right */
+  private barrierCuts: Float64Array = new Float64Array();
   readonly capMs = new Float64Array(MAX_GRID_CARS).fill(NaN);
   readonly biasM = new Float64Array(MAX_GRID_CARS).fill(NaN);
   /** What happened, for a headless check */
@@ -993,7 +998,9 @@ export class V4FieldLink implements V4FieldPort {
 
   private async sendAiTrackOnce(drive: V4DriveController): Promise<void> {
     this.aiTrack = "lacking";
-    if (!(await this.call(drive, "load_ai_track_json", [fieldTrackJson(this.track)]))) return;
+    const cuts = await this.callFor(drive, "load_ai_track_json", [fieldTrackJson(this.track)]);
+    if (cuts === undefined) return;
+    this.barrierCuts = cuts instanceof Float64Array ? cuts : new Float64Array();
     if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, this.lineId ?? "f1")]))) return;
     this.aiTrack = "sent";
     const lane = this.track.pitLane;
@@ -1055,6 +1062,13 @@ export class V4FieldLink implements V4FieldPort {
       },
       () => undefined
     );
+  }
+
+  /** How much of the road at lap distance `s` barriers take from each edge (m); null where they take none */
+  roadCutAt(s: number): { left: number; right: number } | null {
+    const c = this.barrierCuts;
+    for (let i = 0; i + 2 < c.length; i += 3) if (Math.abs(c[i] - s) <= CUT_POINT_M) return { left: c[i + 1], right: c[i + 2] };
+    return null;
   }
 
   /** A world call by name: false when the sim lacks it (told once, not sent again) */
