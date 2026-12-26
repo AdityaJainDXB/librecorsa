@@ -381,10 +381,11 @@ const LAST_DRIVEN = ['lastInputs', 'followInputs', 'lastStepTimeS'];
  * have to be equal too: changed, it settles again. Left out besides, what a placement works out from the tyres the car
  * last had (it is fuelled, and its hubs' static travel found, before its tyres are made fresh): that travel and the
  * height it is seated at. Where it stands is in the settle's own inputs. What the setup says of those tyres goes with
- * the placement instead (`also`)
+ * the placement instead (`also`). Nor `wallIds`, the wall query's scratch buffer: on a grid beside a wall it still
+ * lists the barriers of wherever the car drove last
  */
 export const SESSION_CAR_LEFTOVER: Without = {
-  car: new Set([...[...LEFTOVER.car].filter((k) => !SESSION.includes(k) || LAST_DRIVEN.includes(k)), 'position']),
+  car: new Set([...[...LEFTOVER.car].filter((k) => !SESSION.includes(k) || LAST_DRIVEN.includes(k)), 'position', 'wallIds']),
   wheel: new Set([...LEFTOVER.wheel, 'staticHubDist']),
 };
 

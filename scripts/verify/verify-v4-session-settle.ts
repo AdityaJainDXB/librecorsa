@@ -196,6 +196,10 @@ function drive(make: typeof createLc26Sim, setup: Setup, reuse: boolean, changes
     start(`${name}, taken back`);
     start(`${name}, then as it stood`);
   }
+  // A car that has been near other barriers since still holds their numbers in its wall query's buffer
+  start('before the walls');
+  (car.vehicle as unknown as { wallIds: Int32Array }).wallIds.fill(7);
+  start('after the walls');
   return { starts };
 }
 
@@ -220,6 +224,10 @@ for (const [name, make] of [['GT3', createAmgGt3Sim], ['LC26', createLc26Sim]] a
     check(`${tag}: ... and V4 is given the same spawn`, same(gf.spawn, ga.spawn), `${gf.spawn.join(', ')} -> ${ga.spawn.join(', ')}`);
     const realMoved = Math.hypot(...ra.spawn.slice(0, 3).map((x, i) => x - rf.spawn[i]));
     console.log(`      (without reuse the same restart puts the spawn ${(realMoved * 1000).toFixed(4)} mm from the first start's)`);
+
+    const [before, after] = [given.get('before the walls')!, given.get('after the walls')!];
+    const walls = differences(before.state, after.state, SHOWN);
+    check(`${tag}: other barriers in the wall query's buffer: no settle, the same car`, after.substeps === 0 && walls.length === 0 && same(before.spawn, after.spawn), `${after.substeps} sub-steps${brief(walls) ? `; ${brief(walls)}` : ''}`);
 
     for (const [change] of changes) {
       const r = real.get(change)!;
