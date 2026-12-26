@@ -462,6 +462,7 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
   // Quit to desktop, in the desktop app only: asks first, as Main menu does
   const desktopQuit = useQuitToDesktop();
   const tq = useTranslations("menu.quitDesktop");
+  const tmute = useTranslations("common.mute");
   const restartAsks = aiOpponents || mpRace || Boolean(career);
   const panelRef = useRef<HTMLElement | null>(null);
   const panelId = useId();
@@ -524,8 +525,26 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
 
   const restartKind = props.restartStart ?? (raceSetup ? raceStartKindOf(raceSetup) : "standing");
   const startWord = restartKind === "rolling" ? tx("actions.rollingStart") : tx("actions.standingStart");
+  const { isMuted, onToggleMute } = props;
   const actions: { id: string; use: PauseUse; label: string; detail?: string; highlight?: boolean; icon: IconName; run: () => void }[] = useMemo(
     () => [
+      // The whole game is muted (the Mute key, saved): the way back stands under Resume, on every tab, while it is
+      ...(isMuted
+        ? [
+            {
+              id: "sound",
+              use: "volume" as const,
+              label: tmute("turnOn"),
+              detail: tmute("muted"),
+              icon: "mute" as const,
+              run: () => {
+                // The row goes as the sound comes back: the cursor waits on Resume
+                rootRef.current?.querySelector<HTMLElement>('[data-nav-zone="rail"] [data-rail-id="resume"]')?.focus();
+                onToggleMute();
+              },
+            },
+          ]
+        : []),
       ...(canRestart
         ? [
             {
@@ -641,6 +660,9 @@ export const PauseMenu: React.FC<PauseMenuProps> = (props) => {
       ...(desktopQuit.available ? [{ id: "desktop", use: "main_menu" as const, label: tq("label"), icon: "close" as const, run: () => setAsking("desktop") }] : []),
     ],
     [
+      isMuted,
+      onToggleMute,
+      tmute,
       desktopQuit.available,
       tq,
       aiOpponents,
