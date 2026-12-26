@@ -49,21 +49,50 @@
 //!
 //! The LC25 keeps the 0.0278 kg/s default: 100 kg/h, its rules' limit.
 //!
+//! **GT tyres** ([`gt_tyre`], applied by [`apply_grip_and_brakes`]). The seven GT cars' slicks are their source data's, whose
+//! peak μ is the same across the tyre and along it, times one figure a class, on both axes and both axles. Whatever a
+//! config has put on its data's tyre comes off first ([`gt_tyre_scale`]):
+//!
+//! | Class | Cars | Over the data | Range |
+//! |---|---|---|---|
+//! | GTE | porsche-911-rsr, ferrari-488-gte, aston-vantage-gte | ×1.20 [derived; analogue for the last two] | 1.16–1.28 |
+//! | GT3 | amg-gt3 (the bmw-m4-gt3 too), lc-gt3, bmw-m6-gt3 | ×1.10 [derived] | 1.05–1.12 |
+//!
+//! - GTE: Porsche gives the 911 RSR's peaks in the Porsche Curves as 2.29 g at 189 km/h to 2.42 g at 228 (press release, 11
+//!   Sept 2020,
+//!   https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf).
+//!   On its data's tyre and downforce it holds 1.65 to 1.81. The tyre needs ×1.16 even with the downforce of a car at
+//!   L/D 4.0, the most a Hypercar's rules allow; on the data's tyre the downforce alone would have to be 1090 kg at 200
+//!   km/h. ×1.20 with its V4 downforce ([`lift_scale`]) makes it 2.0 to 2.3 g. The 488 and the Vantage raced its class,
+//!   years and tyre maker, and at equal load the three data sets' tyres are within 8 %.
+//! - GT3: the two classes didn't race one tyre. In IMSA in 2019 the GTLM cars ran Michelin's confidential tyres, developed
+//!   for each, and GTD the commercial one
+//!   (https://www.imsa.com/news/2018/11/06/michelin-gearing-up-for-imsa-expansion-heading-toward-2019-season/). In that
+//!   year's best sectors on four circuits (https://imsa.results.alkamelcloud.com) the 911 RSR was 2.4 to 5.4 % quicker than
+//!   the AMG and the M6 GT3 in all twelve, which takes ×1.05 to ×1.20 more tyre here, in the slowest sector too. GTD's drivers
+//!   were partly amateurs, so ×1.09 is taken. No cornering figure of a GT3 car is published: this is the weaker one.
+//! - No tyre test asks for as much: a published formula slick (Avon, 20 km/h on a cold drum, at 8°) has 1.67, 1.51 and 1.42 at
+//!   2.9, 4.4 and 5.9 kN, the GT3 data's 1.65, 1.51 and 1.42.
+//! - No lap time set either. The limit laps on Sebring, Watkins Glen, Road America and VIR come out within 1 % of the real
+//!   poles; a change here needs new evidence of the tyre, not of a lap.
+//!
+//! The AMG's and the LC-GT3's config is their data's 1.58, 1.56 and 1.54 (soft, medium, hard) raised to logs whose origin
+//! isn't known, by 19 to 21 % across and 5 to 7 % along, and by 1.2 % more at the rear; the RSR's and the Vantage's hold the
+//! class balance's ×1.13 and ×1.12. Intermediates and wets keep the config's. `ffbReferenceNm` follows the grip across of
+//! the compound the car starts on, so the wheel weighs the same share of it.
+//!
 //! **Grip and brakes** ([`grip_scale`], [`brake_torque_nm`], applied by [`apply_grip_and_brakes`]), over the config the
-//! car is given (for the RSR and the Aston that already holds the class balance's ×1.13 and ×1.12, along and across).
+//! car is given.
 //! The lateral scale goes on every dry compound's `Dy0` and `dyCurve` and on `ffbReferenceNm`, so the wheel weighs the
 //! same share of the grip; the longitudinal one on `Dx0` and `dxCurve`; both front and rear override. Intermediates and
 //! wets keep theirs:
 //!
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
-//! | amg-gt3 | config's | config's | 5600 | 4850 |
-//! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
-//! | ferrari-488-gte | ×1.20 | ×0.95 | config's | 3800 |
-//! | porsche-911-rsr | ×1.062 (+20 % in all) | ×0.90 | config's | 3900 |
-//! | aston-vantage-gte | ×1.071 (+20 % in all) | ×0.92 | config's | 3750 |
+//! | amg-gt3 | **GT tyres** | **GT tyres** | 5600 | 4850 |
+//! | lc-gt3 | **GT tyres** | **GT tyres** | 5600 (parity with the AMG) | 4850 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
-//! | bmw-m6-gt3 | ×1.115 | ×1.00 | 4600 | 4046 |
+//! | bmw-m6-gt3 | **GT tyres** | **GT tyres** | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
 //! | f1-2007 | config's | config's | 5000 | 4200 |
 //! | ligier-jsp4 | config's | config's | 4726 | 3045 |
@@ -72,8 +101,8 @@
 //! | copa-montana | config's | config's | 4240 | 2221 |
 //! | zonda-c12r | config's | config's | 6330 | 5000 |
 //!
-//! The scales put each car's limit lap from 0.3 % over to 1.5 % under the real IMSA qualifying pole of its class, on the mean of
-//! Sebring, Watkins Glen, Road America and VIR. The Oreca's is fitted to its lap ratio to the AMG instead (below).
+//! The LMDh's scale puts its limit lap 1.0 % under the real IMSA qualifying poles of its class, on the mean of Sebring,
+//! Watkins Glen and Road America. The Oreca is fitted to its lap ratio to the AMG instead (below).
 //!
 //! **Tyre load curve** ([`tyre_load_curve`], applied by [`apply_grip_and_brakes`] before the grip scale): every dry
 //! compound's `dyCurve` and `dxCurve`, front and rear override, past a knee load follow `μ(knee) · (Fz / knee)^p`:
@@ -763,6 +792,8 @@ pub struct AppliedCalibration {
     pub mass_figures: Option<MassFigures>,
     /// The friction scales over the config's dry compounds.
     pub grip: Option<GripScale>,
+    /// The dry compounds' grip over the car's source data, a GT class's one figure ([`gt_tyre`]).
+    pub gt_tyre: Option<f64>,
     /// The dry compounds' peak friction past a load, in place of the config's curve there.
     pub load_curve: Option<LoadCurve>,
     /// `brakes.maxTorqueNm`.
@@ -845,6 +876,7 @@ impl AppliedCalibration {
                 diff_coast_preload: diff_coast_preload(id),
                 mass_figures: Some(mass_figures(id)),
                 grip: grip_scale(id),
+                gt_tyre: gt_tyre(id),
                 load_curve: tyre_load_curve(id),
                 brake_torque_nm: brake_torque_nm(id),
                 brake_disc_material: brake_disc_material(id),
@@ -879,7 +911,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -910,7 +942,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `diffCoastPreload: [coast, N·m]` and `throttleMap: [[pedal, throttle], …]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -971,6 +1003,9 @@ impl AppliedCalibration {
         json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
+        }
+        if let Some(k) = self.gt_tyre {
+            json["gtTyre"] = lc_sim::serde_json::json!(k);
         }
         if let Some(d) = self.diff_coast_preload {
             json["diffCoastPreload"] = lc_sim::serde_json::json!(d);
@@ -1036,47 +1071,57 @@ pub struct GripScale {
     pub longitudinal: f64,
 }
 
-/// Car `car_id`'s tyre friction scales on V4, over its config's dry compounds. The real class gap asks for about 8 % more
-/// cornering and braking than V4's AMG; braking comes from the longitudinal scale at low speed and the brake torque
-/// above, so the longitudinal scale stays near the config's.
+/// A GTE's slick over its car's source data (the module's **GT tyres**).
+const GTE_TYRE: f64 = 1.20;
+/// A GT3's.
+const GT3_TYRE: f64 = 1.10;
+
+/// Car `car_id`'s dry grip on V4 over its source data's tyre, across and along alike: its GT class's one figure (the
+/// module's **GT tyres**).
+#[must_use]
+pub fn gt_tyre(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "porsche-911-rsr" | "ferrari-488-gte" | "aston-vantage-gte" => Some(GTE_TYRE),
+        "amg-gt3" | "lc-gt3" | "bmw-m6-gt3" => Some(GT3_TYRE),
+        _ => None,
+    }
+}
+
+/// The scales that put a GT car's config tyre on its class's grip ([`gt_tyre`]): `mu`, the peak μ across and along the
+/// config's `compound` has at its reference load, front or rear. What the config added to the data's tyre comes off in it.
+#[must_use]
+pub fn gt_tyre_scale(car_id: &str, compound: PhysicsTyreCompound, mu: [f64; 2]) -> Option<GripScale> {
+    use PhysicsTyreCompound as C;
+    let class = gt_tyre(car_id)?;
+    let over = |k: f64| GripScale { lateral: k, longitudinal: k };
+    Some(match (physics_model(car_id), compound) {
+        // Raised by compound, axle and axis: the data's own figures instead, one for both axles and both axes
+        ("amg-gt3" | "lc-gt3", C::Gt3Soft | C::Gt3Medium | C::Gt3Hard) => {
+            let data = match compound {
+                C::Gt3Soft => 1.58,
+                C::Gt3Medium => 1.56,
+                _ => 1.54,
+            };
+            GripScale { lateral: class * data / mu[0], longitudinal: class * data / mu[1] }
+        }
+        // The class balance's grip (`GT_BOP`, src/lib/sim/gt3/gt-bop.ts)
+        ("porsche-911-rsr", _) => over(class / 1.13),
+        ("aston-vantage-gte", _) => over(class / 1.12),
+        // The data's tyre as it is
+        _ => over(class),
+    })
+}
+
+/// Car `car_id`'s tyre friction scales on V4, over its config's dry compounds. The GT cars' are [`gt_tyre_scale`]'s.
 #[must_use]
 pub fn grip_scale(car_id: &str) -> Option<GripScale> {
     let (lateral, longitudinal) = match physics_model(car_id) {
-        // A limit lap against the real GTLM qualifying poles (IMSA 2019/2021, dry: Sebring, Watkins Glen, Road America,
-        // VIR) lands about 0.2 % under them on the mean, at its real weight, on its data's brakes and its V4 power
-        // ([`power_scale`]); on its data's grip it would be 4 % over them. ×1.20 is what the 911 RSR's data needs [analogue:
-        // the same class, tyre maker and years, and at equal load the two data sets' tyres have about the same friction]. Its
-        // downforce stays the data's: 652 kg at 200 km/h, between a 911 GT3 R's 520 kg (a weak figure, see [`lift_scale`]) and
-        // the 756 kg of Ferrari's 488 GT Modificata, the same body free of the class's rules (over 1000 kg at 230 km/h,
-        // https://www.ferrari.com/articles/ferrari-488-gt-modificata-greater-power-for-a-track-icon). No cornering figure of
-        // the car is published
-        "ferrari-488-gte" => (1.20, 0.95),
-        // +20 % across over the car's data, 1.13 of it the class balance's. With its V4 downforce ([`lift_scale`]) it holds
-        // 2.1 to 2.3 g from 189 to 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g
-        // (press release, 11 Sept 2020,
-        // https://newsroom.porsche.com/dam/jcr:e5130f65-1e59-47c8-8db0-7734c202111e/PI20200911e_WEC_Le_Mans_911_RSR_Porsche_Curves.pdf),
-        // and its limit lap is about 0.2 % under the same poles on the mean. On its data's grip it would be 5.5 % over them. Both
-        // figures fix the tyre and the downforce together, not how they share it: at ×1.13 and its data's downforce it did
-        // the same with more grip in slow corners, where no figure of a GTE car is published
-        "porsche-911-rsr" => (1.20 / 1.13, 0.90),
-        // +20 % across over the car's data, 1.12 of it the class balance's, as the 911 RSR [analogue: the same class and tyre
-        // maker, and the two data sets have the same tyre]. At its real weight and on its data's brakes that is within 0.3 % of
-        // the same poles on the mean (the GTLM field's; the Vantage never raced GTLM in IMSA) and of the RSR, whose class was
-        // balanced to one pace; on its data's grip it would be 5 % over them. Its downforce stays the data's, 503 kg at 200
-        // km/h, the least of the three: this is the V8 car of 2017, which its team called a low-drag one beside its successor
-        // of 2018 (https://racer.com/2017/11/21/analysis-developing-the-2018-vantage-gte/)
-        "aston-vantage-gte" => (1.20 / 1.12, 0.92),
         // A limit lap against the real GTP qualifying poles (IMSA 2023/24, dry; Sebring, Watkins Glen, Road America: VIR
         // has none), with its V4 drag ([`drag_scale`]): 5 % less across puts it about 1.0 % under them on the mean (1.4 /
         // 1.4 / 0.3 %), from 1.8 % at ×0.97. Daytona's infield (IMSA's S1) then runs within 1.2 % of the AMG's ratio to
         // the real cars in the 2026 Rolex 24 qualifying; S2 (the 1-2 banking and half the back straight) stays about
         // 2.4 % quick, which grip does not move. The longitudinal scale moved neither. This model's own fit
         "lc-lmdh" => (0.95, 1.00),
-        // A GT3 in the AMG's field: its config's dry tyre peaks 16–17 % under the AMG's GT3 compound across (8 % along),
-        // where both raced one control tyre. 11.5 % more across puts its limit lap 0.3 % ahead of the AMG's, on the mean of
-        // the four circuits; in the four IMSA qualifying sessions of 2019 (GTD, https://imsa.results.alkamelcloud.com) the real
-        // two were within 0.7 % of each other, either way. At 15 % it was over 1 % ahead. The brake torque carries its braking
-        "bmw-m6-gt3" => (1.115, 1.00),
         _ => return None,
     };
     Some(GripScale { lateral, longitudinal })
@@ -1742,7 +1787,7 @@ pub fn lift_scale(car_id: &str) -> Option<f64> {
         // The upper bound is a Hypercar's lift over drag of about 4
         // (https://www.motorsportmagazine.com/articles/sports-cars/le-mans-hypercar-latest-entries-rules-and-specs-for-the-new-sports-car-category),
         // ×1.38 at its data's drag, which IMSA's speed traps fit. ×1.20, 622 kg and 3.5, is between the two; the tyre takes the
-        // rest of what the Porsche Curves ask for ([`grip_scale`])
+        // rest of what the Porsche Curves ask for ([`gt_tyre`])
         "porsche-911-rsr" => Some(1.20),
         _ => None,
     }
@@ -2278,16 +2323,24 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
     apply_dx_curve(car_id, config);
-    if let Some(k) = grip_scale(car_id) {
-        for (compound, data) in &mut config.tyre_compounds {
-            if is_wet_weather(*compound) {
-                continue;
-            }
-            scale_model(&mut data.model_data, k);
-            if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut()) {
-                scale_partial(m, k);
-            }
+    let scale = |compound: PhysicsTyreCompound, mu: [f64; 2]| grip_scale(car_id).or_else(|| gt_tyre_scale(car_id, compound, mu));
+    let start = config.compound_for_slot(config.v4_start_slot());
+    let ffb = config.compound_data(start).and_then(|t| scale(start, [t.model_data.dy0, t.model_data.dx0]));
+    for (compound, data) in &mut config.tyre_compounds {
+        if is_wet_weather(*compound) {
+            continue;
         }
+        let front = [data.model_data.dy0, data.model_data.dx0];
+        if let Some(k) = scale(*compound, front) {
+            scale_model(&mut data.model_data, k);
+        }
+        if let Some(m) = data.rear_override.as_mut().and_then(|r| r.model_data.as_mut())
+            && let Some(k) = scale(*compound, [m.dy0.unwrap_or(front[0]), m.dx0.unwrap_or(front[1])])
+        {
+            scale_partial(m, k);
+        }
+    }
+    if let Some(k) = ffb {
         config.chassis.ffb_reference_nm = Some(config.chassis.ffb_reference_nm.unwrap_or(FFB_REFERENCE_NM) * k.lateral);
     }
     if let Some(nm) = brake_torque_nm(car_id) {

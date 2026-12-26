@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -84,45 +84,95 @@ fn spawned_config(mut w: SimWorld, id: &str) -> (CarPhysicsConfig, f64) {
     ((*v.config).clone(), v.ffb_reference_nm)
 }
 
+/// Every dry μ a tyre's data gives, front and rear: `[across, along]` at the reference load, then along the load curves.
+fn dry_mu(c: &CarPhysicsConfig) -> Vec<(PhysicsTyreCompound, &'static str, [f64; 2], [Vec<[f64; 2]>; 2])> {
+    let mut out = Vec::new();
+    for (compound, t) in &c.tyre_compounds {
+        if matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet) {
+            continue;
+        }
+        let m = &t.model_data;
+        out.push((*compound, "front", [m.dy0, m.dx0], [&m.dy_curve, &m.dx_curve].map(|c| c.clone().unwrap_or_default())));
+        if let Some(r) = t.rear_override.as_ref().and_then(|r| r.model_data.as_ref()) {
+            out.push((*compound, "rear", [r.dy0.unwrap_or(m.dy0), r.dx0.unwrap_or(m.dx0)], [&r.dy_curve, &r.dx_curve].map(|c| c.clone().unwrap_or_default())));
+        }
+    }
+    out
+}
+
+/// A GT car's slick is its class's one figure times its source data's, across and along alike, whatever its config added.
 #[test]
-fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
+fn the_gt_cars_run_one_grip_a_class_over_their_data_on_v4_only() {
     let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
     assert_eq!(base.chassis.ffb_reference_nm, None);
-    // Lateral, longitudinal, brake torque (none: the config's)
+    // The class's figure and what the car's config holds of its data's grip, along and across
     let cars = [
-        ("ferrari-488-gte", 1.20, 0.95, None),
-        ("porsche-911-rsr", 1.20 / 1.13, 0.90, None),
-        ("aston-vantage-gte", 1.20 / 1.12, 0.92, None),
-        ("bmw-m6-gt3", 1.115, 1.00, Some(4600.0)),
+        ("ferrari-488-gte", 1.20, 1.0),
+        ("porsche-911-rsr", 1.20, 1.13),
+        ("aston-vantage-gte", 1.20, 1.12),
+        ("bmw-m6-gt3", 1.10, 1.0),
     ];
-    for (id, ky, kx, nm) in cars {
-        assert_eq!((grip_scale(id), brake_torque_nm(id)), (Some(GripScale { lateral: ky, longitudinal: kx }), nm));
+    for (id, class, held) in cars {
+        assert_eq!((gt_tyre(id), grip_scale(id)), (Some(class), None), "{id}: the class's figure and nothing on top");
+        let k = class / held;
         let (c, ffb) = spawned_config(SimWorld::on_flat_ground(), id);
-        assert_eq!(c.brakes.max_torque_nm, nm.unwrap_or(base.brakes.max_torque_nm), "{id}");
-        assert_eq!(ffb, FFB_REFERENCE_NM * ky, "{id}: the wheel weighs the same share of the grip");
-        let mut scaled_rear = 0;
+        assert_eq!(ffb, FFB_REFERENCE_NM * k, "{id}: the wheel weighs the same share of the grip");
+        let (got, was) = (dry_mu(&c), dry_mu(&base));
+        assert_eq!(got.len(), 6, "three slicks, front and rear");
+        for ((compound, axle, mu, curves), (.., bmu, bcurves)) in got.iter().zip(&was) {
+            assert_eq!(*mu, bmu.map(|d| d * k), "{id} {compound:?} {axle}");
+            assert_eq!(*curves, bcurves.clone().map(|c| c.iter().map(|p| [p[0], p[1] * k]).collect::<Vec<_>>()), "{id} {compound:?} {axle}");
+        }
         for (compound, t) in &c.tyre_compounds {
-            let b = &base.tyre_compounds[compound];
-            let wet = matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet);
-            let (fy, fx) = if wet { (1.0, 1.0) } else { (ky, kx) };
-            let (m, bm) = (&t.model_data, &b.model_data);
-            assert_eq!((m.dy0, m.dx0), (bm.dy0 * fy, bm.dx0 * fx), "{id} {compound:?}");
-            for (curve, base_curve, f) in [(&m.dy_curve, &bm.dy_curve, fy), (&m.dx_curve, &bm.dx_curve, fx)] {
-                let pts: Vec<[f64; 2]> = base_curve.iter().flatten().map(|p| [p[0], p[1] * f]).collect();
-                assert_eq!(curve.clone().unwrap_or_default(), pts, "{id} {compound:?}");
-            }
-            // Everything else in the force model is the config's
-            assert_eq!((m.fz0, m.ls_exp_y, m.p_ky2), (bm.fz0, bm.ls_exp_y, bm.p_ky2));
-            let (r, br) = (t.rear_override.as_ref().and_then(|r| r.model_data.as_ref()), b.rear_override.as_ref().and_then(|r| r.model_data.as_ref()));
-            if let (Some(r), Some(br)) = (r, br) {
-                assert_eq!((r.dy0, r.dx0), (br.dy0.map(|d| d * fy), br.dx0.map(|d| d * fx)), "{id} {compound:?} rear");
-                scaled_rear += usize::from(br.dy0.is_some() && !wet);
+            let (m, b) = (&t.model_data, &base.tyre_compounds[compound].model_data);
+            // Everything else in the force model is the config's, and all of a wet
+            assert_eq!((m.fz0, m.ls_exp_y, m.p_ky2), (b.fz0, b.ls_exp_y, b.p_ky2));
+            if matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet) {
+                assert_eq!(t, &base.tyre_compounds[compound], "{id} {compound:?}");
             }
         }
-        assert!(scaled_rear > 0, "the AMG's rear overrides have their own Dy0");
-
         // V3 keeps the config the TS sim has, as a car with an id not listed
         assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id} on V3");
+    }
+    // The AMG, the M4 on its physics and the LC-GT3: their config was raised by compound, axle and axis, so each slick is
+    // held to its data's own figure (`AmgGt3Config.ts` as first ported: 1.58, 1.56 and 1.54, both axles)
+    let data = |c: PhysicsTyreCompound| match c {
+        PhysicsTyreCompound::Gt3Soft => 1.58,
+        PhysicsTyreCompound::Gt3Medium => 1.56,
+        PhysicsTyreCompound::Gt3Hard => 1.54,
+        _ => unreachable!(),
+    };
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        assert_eq!((gt_tyre(id), grip_scale(id)), (Some(1.10), None), "{id}");
+        let (c, ffb) = spawned_config(SimWorld::on_flat_ground(), id);
+        for ((compound, axle, mu, curves), (_, _, bmu, bcurves)) in dry_mu(&c).iter().zip(&dry_mu(&base)) {
+            for (axis, m) in mu.iter().enumerate() {
+                let want = 1.10 * data(*compound);
+                assert!((m / want - 1.0).abs() < 1e-12, "{id} {compound:?} {axle} axis {axis}: {m} for {want}");
+                // Its load curve keeps the data's shape
+                for (p, b) in curves[axis].iter().zip(&bcurves[axis]) {
+                    assert!((p[1] / b[1] - want / bmu[axis]).abs() < 1e-12, "{id} {compound:?} {axle} at {} N", p[0]);
+                }
+            }
+        }
+        // By the medium, which it starts on
+        let medium = &base.tyre_compounds[&PhysicsTyreCompound::Gt3Medium].model_data;
+        assert!((ffb / FFB_REFERENCE_NM - 1.10 * 1.56 / medium.dy0).abs() < 1e-12, "{id}: {ffb}");
+        for c2 in [PhysicsTyreCompound::Gt3Intermediate, PhysicsTyreCompound::Gt3Wet] {
+            assert_eq!(c.tyre_compounds[&c2], base.tyre_compounds[&c2], "{id} {c2:?}");
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id} on V3");
+    }
+    assert_eq!((gt_tyre("ferrari-488"), gt_tyre_scale("lc-lmdh", PhysicsTyreCompound::ProtoMedium, [1.6, 1.6])), (None, None));
+}
+
+#[test]
+fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
+    let base = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    // Brake torque (none: the config's)
+    for (id, nm) in [("ferrari-488-gte", None), ("porsche-911-rsr", None), ("aston-vantage-gte", None), ("bmw-m6-gt3", Some(4600.0))] {
+        assert_eq!(brake_torque_nm(id), nm, "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground(), id).0.brakes.max_torque_nm, nm.unwrap_or(base.brakes.max_torque_nm), "{id}");
     }
     // Any other car keeps its config
     let (unlisted, ffb) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
@@ -143,9 +193,8 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
         [chassis_mass_kg("ferrari-488-gte"), chassis_mass_kg("aston-vantage-gte"), chassis_mass_kg("bmw-m6-gt3"), chassis_mass_kg("porsche-911-rsr")],
         [Some(1335.0), Some(1330.0), Some(1405.0), None]
     );
-    // The AMG keeps its grip and takes the brakes its real weight needs (its mass is its own test); the LMDh has the
-    // lateral scale alone
-    assert_eq!((grip_scale("amg-gt3"), brake_torque_nm("amg-gt3")), (None, Some(5600.0)));
+    // The AMG takes the brakes its real weight needs (its mass is its own test); the LMDh has the lateral scale alone
+    assert_eq!(brake_torque_nm("amg-gt3"), Some(5600.0));
     let amg_cfg = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
     assert_eq!(amg_cfg.brakes.max_torque_nm, 4850.0);
     let mut w = SimWorld::on_flat_ground();
@@ -225,7 +274,7 @@ fn the_amg_runs_at_its_real_weight_on_v4_only() {
 fn the_lc_gt3_runs_the_amgs_weight_brakes_and_drag_on_v4_only() {
     let id = "lc-gt3";
     assert_eq!([chassis_mass_kg(id), brake_torque_nm(id), drag_scale(id)], [chassis_mass_kg("amg-gt3"), brake_torque_nm("amg-gt3"), drag_scale("amg-gt3")]);
-    assert_eq!((grip_scale(id), power_scale(id), brake_front_share(id)), (None, None, None));
+    assert_eq!((gt_tyre(id), grip_scale(id), power_scale(id), brake_front_share(id)), (gt_tyre("amg-gt3"), None, None, None));
     let plain = spawned_config(SimWorld::on_flat_ground(), "unlisted").0;
     let c = spawned_config(SimWorld::on_flat_ground(), id).0;
     let k = AMG_MASS_KG / plain.chassis.total_mass_kg;
