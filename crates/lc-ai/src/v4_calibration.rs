@@ -589,6 +589,10 @@
 //! already. The floor elements' tables lie on the body's whole pitch, rake at rest included, so they move by the change in
 //! that rake (−0.05°) and give at rest what they gave. V3 keeps 2.590 m.
 //!
+//! The Porsche 934's is 2.270 m (Ultimate Car Page, https://www.ultimatecarpage.com/spec/1663/Porsche-934.html; the
+//! German history gives 2.268, https://de.wikipedia.org/wiki/Porsche_934), against its data's 2.296, the same way: its
+//! tank, in the nose, moves with the front axle, and the game draws the car 1.1 % shorter on V4. V3 keeps 2.296 m.
+//!
 //! **Static toe** ([`static_toe_deg`], onto the garage tables' `static_toe_deg` in [`crate::SimWorld::spawn_car`], so the
 //! garage's toe changes add to it): how far each wheel is turned in with the steering straight, at the position the data
 //! draws the suspension at (V4's links add what the wheel turns from there to the ride height: **Ride height**). The
@@ -1608,6 +1612,7 @@ pub fn apply_track_widths(car_id: &str, config: &mut CarPhysicsConfig) {
 pub fn wheelbase_m(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "nissan-gtr-gt1" => Some(2.78),
+        "porsche-934-rsr" => Some(2.27),
         _ => None,
     }
 }
@@ -1622,8 +1627,13 @@ pub fn apply_wheelbase(car_id: &str, config: &mut CarPhysicsConfig) {
     let front = (l - was) * (1.0 - ch.front_weight_fraction);
     let rear = -(l - was) * ch.front_weight_fraction;
     ch.wheelbase = l;
+    // The tank with the axle it lies toward (the GT-R's behind, the 934's in its nose); one at the centre of gravity stays
     if let Some(tank) = ch.fuel_tank.as_mut() {
-        tank.z += rear;
+        tank.z += match tank.z {
+            z if z > 0.0 => front,
+            z if z < 0.0 => rear,
+            _ => 0.0,
+        };
     }
     for p in ch.body_plan.iter_mut().flatten() {
         p[1] *= l / was;

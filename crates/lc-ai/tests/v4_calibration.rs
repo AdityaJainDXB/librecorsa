@@ -1231,7 +1231,7 @@ fn standing(mut w: SimWorld, id: &str, cfg: &str) -> (CarPhysicsConfig, [f64; 2]
 #[test]
 fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
     let near = |a: f64, b: f64, tol: f64| (a - b).abs() < tol;
-    assert_eq!(V4_FLEET.iter().filter(|id| wheelbase_m(id).is_some()).collect::<Vec<_>>(), [&"nissan-gtr-gt1"]);
+    assert_eq!(V4_FLEET.iter().filter(|id| wheelbase_m(id).is_some()).collect::<Vec<_>>(), [&"nissan-gtr-gt1", &"porsche-934-rsr"]);
     assert_eq!(wheelbase_m("nissan-gtr-gt1"), Some(2.78));
     let json = AppliedCalibration::of(Some("nissan-gtr-gt1"), lc_sim::PhysicsModel::V4).to_json();
     assert_eq!((json["wheelbaseM"].as_f64(), json["calibrated"].as_bool()), (Some(2.78), Some(true)));
@@ -1270,6 +1270,30 @@ fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
     assert!(near(downforce[1] / short_downforce[1], 1.0, 0.01), "{downforce:?} {short_downforce:?}");
     let share = |d: [f64; 2]| d[0] / d[1];
     assert!(near(share(downforce), share(short_downforce), 0.02), "{} {}", share(downforce), share(short_downforce));
+}
+
+#[test]
+fn the_934_stands_on_its_published_wheelbase_on_v4_only() {
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert_eq!(wheelbase_m("porsche-934-rsr"), Some(2.27));
+    let Some(cfg) = fleet_config("porsche-934-rsr") else {
+        println!("SKIP  the 934's own config: the fleet is not exported here");
+        return;
+    };
+    let given = CarPhysicsConfig::from_json_str(&cfg).unwrap();
+    assert_eq!(standing(SimWorld::on_flat_ground_v3(), "porsche-934-rsr", &cfg), standing(SimWorld::on_flat_ground_v3(), "unlisted", &cfg));
+
+    let (config, axles, ..) = standing(SimWorld::on_flat_ground(), "porsche-934-rsr", &cfg);
+    let (_, long_axles, ..) = standing(SimWorld::on_flat_ground(), "unlisted", &cfg);
+    // 26 mm shorter on the weight share it has: the front axle 15.6 mm further back, the rear 10.4 mm further forward
+    let (ahead, behind) = (axles[0] - long_axles[0], axles[1] - long_axles[1]);
+    assert!(near(ahead, -0.0156) && near(behind, 0.0104), "{ahead} {behind}");
+    assert_eq!(config.chassis.front_weight_fraction, given.chassis.front_weight_fraction);
+    // Its tank, in the nose, keeps its distance from the front axle
+    let (tank, tank_was) = (config.chassis.fuel_tank.as_ref().unwrap(), given.chassis.fuel_tank.as_ref().unwrap());
+    assert!(tank_was.z > 0.0 && near(tank.z, tank_was.z + ahead) && tank.y == tank_was.y);
+    let z: Vec<f64> = config.aero.wings.iter().map(|w| w.position_z).collect();
+    assert!(z.iter().zip([1.9 + ahead, -1.79482 + behind]).all(|(a, b)| near(*a, b)), "{z:?}");
 }
 
 #[test]

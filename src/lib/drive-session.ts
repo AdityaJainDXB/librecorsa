@@ -4329,7 +4329,7 @@ export class DriveSession {
     /** The model whose V4 wheelbase a car has (none: a converted car's physics have their own) */
     const v4Wheelbase = (car: CarId): VehicleModelId | undefined => (carById(car).simProfile ? undefined : carById(car).physics);
     /**
-     * How long a car is drawn, over its model: V4 runs some cars on their real wheelbase, longer than the config and the
+     * How long a car is drawn, over its model: V4 runs some cars on their real wheelbase, not the one the config and the
      * model have (v4-wheelbase.ts); 1 for every other car, and for all on the game's own physics
      */
     const bodyLengthOf = (car: CarId): number => (v4Requested ? v4BodyLength(v4Wheelbase(car), rigModel(car).rigConfig.chassis) : 1);
