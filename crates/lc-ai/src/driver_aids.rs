@@ -1341,13 +1341,10 @@ impl SteeringAssist {
         let rear_peak_deg = if car.slip.rear_peak_deg > 0.0 { car.slip.rear_peak_deg } else { peak_deg };
         let rears = if keyboard_steers { car.rears_limit_keys } else { controller.pad_free_wheel > 0.0 };
         let (front_hold, rear_limited, slides) = self.rear_limit(-input_sign, rear_angle, speed, rear_peak_deg, keyboard_steers, rears, dt);
-        // Full lock in a slide is a stick's alone, and so is a slide the pedals start
-        let (front_hold, held_in) = if keyboard_steers {
-            (front_hold, 0.0)
-        } else {
-            let pedals = self.pedal_slide(rear_angle.abs() / js::max(1.0, rear_peak_deg), car.slip.rear_nd_slip, dt);
-            (front_hold * (1.0 - pedals), lerp(slides, past_peak, pedals))
-        };
+        // A slide the pedals start is the driver's, stick or keys; full lock in a slide is a stick's alone
+        let pedals = self.pedal_slide(rear_angle.abs() / js::max(1.0, rear_peak_deg), car.slip.rear_nd_slip, dt);
+        let front_hold = front_hold * (1.0 - pedals);
+        let held_in = if keyboard_steers { 0.0 } else { lerp(slides, past_peak, pedals) };
         let let_go = held_in * (1.0 - lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]));
 
         // The limit that keeps the fronts under their peak slip
@@ -2328,6 +2325,21 @@ mod tests {
             t += 0.002;
         }
         (out * car.max_steer_angle_rad * RAD2DEG, a.hands_off)
+    }
+
+    #[test]
+    fn a_held_key_gives_way_to_the_rears_and_leaves_a_slide_the_pedals_start_to_the_driver() {
+        let key = SteeringInputs { keys: Some(1.0), pad: Some(0.0), ..SteeringInputs::default() };
+        let base = AssistCarState { slip: AxleSlip { rear_peak_deg: 6.0, front_on_road: false, ..sliding_car().slip }, ..sliding_car() };
+        // A right turn at 30 m/s with the rears 8 degrees out, their whole slip `rear_nd_slip` of its peak
+        let steers = |rear_nd_slip: f64, rears_limit_keys: bool| {
+            let vy_ms = 30.0 * det64::tan(8.0 * DEG2RAD) - base.yaw_rate_rad_s * base.cg_to_rear_axle_m;
+            let slip = AxleSlip { rear_nd_slip, ..base.slip };
+            settled_deg(&web_aids(""), &key, AssistCarState { vx_ms: 30.0, vy_ms, slip, rears_limit_keys, ..base }, 2.0).0
+        };
+        // Sideways: the fronts give way. Spinning: they stay where the driver puts them
+        assert!(steers(1.35, true) < steers(1.35, false) - 1.0, "{} {}", steers(1.35, true), steers(1.35, false));
+        assert_eq!(steers(10.0, true).to_bits(), steers(10.0, false).to_bits());
     }
 
     #[test]
