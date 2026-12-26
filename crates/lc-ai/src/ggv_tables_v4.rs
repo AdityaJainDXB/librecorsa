@@ -480,7 +480,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("ligier-jsp4", "667c2bee188a651e"),
     ("mclaren-mp4-13", "c7e0dc172bbf2935"),
     ("mtr-496r", "48fb04386908365c"),
-    ("mx5-cup", "8cf0d25bb06e795b"),
+    ("mx5-cup", "76d37fddabe8edde"),
     ("mx5-gt4", "0b719015010249cd"),
     ("nissan-gtr-gt1", "1a3cd02c14229888"),
     ("nissan-r32-jtcc", "084fc870d20e0001"),

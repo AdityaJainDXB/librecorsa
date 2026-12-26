@@ -2233,6 +2233,10 @@ pub fn tyre_size(car_id: &str) -> Option<[TyreSize; 2]> {
         // 330/700 R15 at both ends on 10.5 × 15 wheels, the series' figure (linked at [`power_scale`]); the data's tyre on a
         // 16" rim
         "euronascar" => Some([TyreSize { width: 0.33, radius: 0.35, rim_radius: 0.1905 }; 2]),
+        // 20/61-17 at both ends, the Michelin its series requires (Flis Performance, technical service bulletin
+        // 2024-01-15, https://flisperformance.com/wp-content/uploads/2024/10/ND2-TSB-2024-01-15-Michelin-Pilot-Sport-Competition-Tire-Required.pdf):
+        // 610 mm across, as the data's, on a 17" rim (0.2159 m) where the data has an 18"; its tread width stays
+        "mx5-cup" => Some([TyreSize { width: 0.215, radius: 0.305, rim_radius: 0.2159 }; 2]),
         // 10.5 × 16 front and 12.5 × 16 rear wheels (Ultimate Car Page, linked at [`torque_anchors`]'s section), 0.2032 m
         // of rim radius against the data's 0.24 (18.9 in); the data's tyre widths and radii stay
         "porsche-934-rsr" => Some([
