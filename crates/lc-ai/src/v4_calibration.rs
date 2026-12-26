@@ -111,10 +111,12 @@
 //!
 //! | Car | Lateral | Longitudinal | Brake torque (Nm) | Config's |
 //! |---|---|---|---|---|
-//! | amg-gt3 | **GT tyres** | **GT tyres** | 5600 | 4850 |
-//! | lc-gt3 | **GT tyres** | **GT tyres** | 5600 (parity with the AMG) | 4850 |
+//! | amg-gt3, lc-gt3 | **GT tyres** | **GT tyres** | config's, its data's | 4850 |
+//! | porsche-911-rsr | **GT tyres** | **GT tyres** | 4650 [derived] | 3900 |
+//! | ferrari-488-gte | **GT tyres** | **GT tyres** | 4800 [derived] | 3800 |
+//! | aston-vantage-gte | **GT tyres** | **GT tyres** | 4740 [derived] | 3750 |
+//! | bmw-m6-gt3 | **GT tyres** | **GT tyres** | 4830 [derived] | 4046 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
-//! | bmw-m6-gt3 | **GT tyres** | **GT tyres** | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
 //! | f1-2007 | config's | config's | 5000 | 4200 |
 //! | ligier-jsp4 | config's | config's | 4726 | 3045 |
@@ -1249,32 +1251,22 @@ fn apply_load_curve(car_id: &str, config: &mut CarPhysicsConfig) {
 #[must_use]
 pub fn brake_torque_nm(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
-        // At its real weight the config's 4850 Nm stopped it on torque, not grip, from about 200 km/h: full pedal gave
-        // 2.06 g at 216 km/h, under the 2.11 g its reference logs reach there with the ABS at its slip (lower bounds,
-        // `scripts/lib/gt3-reference.ts`). 5600 Nm, the least in 400 Nm steps, leaves pedal in hand to 252 km/h. Those logs'
-        // origin isn't known, so they don't carry it alone: Brembo gives IMSA's GTD cars 2 g into Daytona's first corner
-        // (https://zendogtcollective.com/2025/03/12/brembo-unveils-the-secrets-of-imsa-braking/), from the top speed of the
-        // lap, and a GT3's torque has to reach its ABS
-        "amg-gt3" => Some(5600.0),
-        // [parity with the AMG, not evidence: no real car] The AMG's, which its brakes are, at the AMG's weight
-        // ([`chassis_mass_kg`]); the config's 4850 Nm was the AMG's until that car took its real weight. Its ABS stops it from
-        // 200 to 60 km/h in 78 m, the AMG in 79
-        "lc-gt3" => Some(5600.0),
-        // The GTEs run their data's torque: no source publishes one, and they have no ABS, so what the tyres can't hold
-        // locks a wheel.
-        //  - porsche-911-rsr, 3900 Nm: with 4940 it locked its fronts from 74 % of the pedal at 100 km/h and 96 % at 250. On
-        //    its data's torque and front share ([`brake_front_share`]) no wheel locks above 100 km/h, and there the rears
-        //    lock first, as a driver of the real one reports (Auto Hebdo, 16 Aug 2019,
-        //    https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html); a full pedal
-        //    stops it from 200 to 60 km/h in 81 m, not 107
-        //  - ferrari-488-gte, 3800 Nm: with 4940 a full pedal locked a wheel from 200 km/h down, the rears first at 100; now
-        //    none, by a little at 100 km/h. 200 to 60 km/h in 83 m, not 108
-        //  - aston-vantage-gte, 3750 Nm: with 5700 it locked its fronts from 66 to 76 % of the pedal at every speed; now at a
-        //    full pedal at 100 km/h only. 200 to 60 km/h in 83 m, not 127. It keeps its config's 66 % front share, 6 points
-        //    over its data's [derived]: on 60 and on 63 % it spins when it brakes into a corner
-        // The AMG's torque for its mass, over the M6's mass and tyre radius: the config's 4046 Nm stopped it 0.2 g short of
-        // the AMG at 250 km/h, where both stop on torque rather than grip
-        "bmw-m6-gt3" => Some(4600.0),
+        // The AMG and the LC-GT3 run their data's 4850 Nm, which reaches the ABS up to about 190 km/h.
+        //
+        // [derived: the torque that just locks a wheel at 100 km/h, no more] for the GTEs and the M6. None publishes its
+        // brakes' torque, and on its data's none of them ever locked a wheel. A race car without ABS can at the end of a stop: a
+        // driver of the real 911 RSR reports it ready to lock its rears (Auto Hebdo, 16 Aug 2019,
+        // https://www.autohebdof1.com/actualites/endurance/wec/essai-course-porsche-911-rsr-205318.html). Read as a stop, on the
+        // tyre of [`gt_tyre`]: from 200 km/h with the full pedal down in 0.2 s and no aid, the least torque that has a wheel past
+        // 30 % of slip before 100 km/h. A pedal stamped down in one step locks one on 2 to 9 % less.
+        //  - porsche-911-rsr: the rears first, as that driver says, on its front share ([`brake_front_share`])
+        //  - ferrari-488-gte: the rears first
+        //  - aston-vantage-gte: the fronts first
+        //  - bmw-m6-gt3: the fronts first; its ABS works from there down
+        "porsche-911-rsr" => Some(4650.0),
+        "ferrari-488-gte" => Some(4800.0),
+        "aston-vantage-gte" => Some(4740.0),
+        "bmw-m6-gt3" => Some(4830.0),
         // With the aero kit's load ([`aero_kit`]) the config's 3900 Nm stopped it on torque, not grip, near 2.3 g from
         // the top of the Daytona straight; 5500 Nm lets the tyres set the stop there. Part of the kit's fit
         "oreca-07" => Some(5500.0),
@@ -1363,9 +1355,20 @@ pub fn brake_front_share(car_id: &str) -> Option<f64> {
         // module), and the tyre data's peak μ along the tyre at each wheel's load, solved for the deceleration they
         // give together: 63.5 % at 1.58 g
         "copa-montana" => Some(0.635),
-        // Its data's own (brakes.ini FRONT_SHARE). The config's 67 % keeps it from sliding when it brakes into a corner on V3;
-        // on V4 it slides under 3° there on 64 %, up to 80 % of the pedal
-        "porsche-911-rsr" => Some(0.64),
+        // [derived: ideal braking distribution] The front axle's share of the grip in a straight stop from 100 km/h, on the
+        // axle loads V4's car has there (the static ones, the load moved forward m·a·h/L, the downforce) and its tyre's peak μ
+        // along the tyre at each wheel's load, less what the engine takes at the rear a gear above the automatic box's: 64.7 %
+        // at 1.5 g and 67 % at 1.75 g, its hardest stop there. The same sum gives, at 1.5 and 1.75 g:
+        //
+        //  | porsche-911-rsr | aston-vantage-gte | ferrari-488-gte | bmw-m6-gt3 | amg-gt3 | lc-gt3 |
+        //  |---|---|---|---|---|---|
+        //  | 64.7–67 | 63.3–65.5 | 60.7–63 | 64.2–66 | 64.1–66.5 | 63.3–65.5 |
+        //
+        // so the others keep their config's: 66, 61, 66.1, 64 and 63.5 %. (The Vantage's 66 % is 6 points over its data's; on
+        // that 60 % it spins when it brakes into a corner.) The RSR's data has 64 %, and its range as the driver sets it 55 to
+        // 70 %; on 64 %, held at a steady steer in a corner at 61 % of its limit at 160 km/h, it turns 38° off its path at 60 % of
+        // the pedal, on 66 % 3°
+        "porsche-911-rsr" => Some(0.66),
         // [derived: the front axle has to lock first] The config's 55 % was the lowest that did so without the engine's
         // inertia in the rear brake-by-wire (`lc_sim::v4::brake_by_wire_v4`); with it the rears locked first at 46 and
         // 63 km/h. In steps of 0.5 %, 56.5 % is the lowest at which the fronts lock first at 60, 100, 160, 250 and
