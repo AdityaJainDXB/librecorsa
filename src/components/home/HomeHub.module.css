@@ -377,6 +377,10 @@
     width: 44%;
     inset-inline-end: 3%;
   }
+  /* The car tile's text ends where its picture begins (44 % wide, 3 % in from the end), so no line runs under it */
+  .spec.besideCar {
+    width: 53%;
+  }
   .map {
     width: 40%;
     gap: 1px;

@@ -618,7 +618,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                   aria-label={tx("carTile.label", { car: car.title })}
                   className={cx(TILE, styles.selection)}
                 >
-                  <span className={styles.spec}>
+                  <span className={cx(styles.spec, styles.besideCar)}>
                     <span className="lc-h2">{car.title}</span>
                     <span className="lc-body">{tx("classYear", { class: car.classTitle, year: String(car.year) })}</span>
                     <CarQualityTag car={car} text={data.qualityText} size="sm" className={styles.grade} />
