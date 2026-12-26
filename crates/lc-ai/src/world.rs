@@ -1545,9 +1545,9 @@ impl SimWorld {
     }
 
     /// Phase 3: each car, in slot order, lays rubber and marbles and heats the road where it is (its sliding power
-    /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls, unless the
-    /// road is even); in a V4 world rain takes rubber and marbles off a road that isn't even, and the asphalt steps one
-    /// fixed step; every car's odometer moves on.
+    /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls, and only
+    /// what the water under it lets through (its dry share, an estimate), unless the road is even); in a V4 world rain takes
+    /// rubber and marbles off a road that isn't even, and the asphalt steps one fixed step; every car's odometer moves on.
     fn evolve_track(&mut self) {
         let even = self.road_is_even();
         if let Some(e) = self.track_evolution.as_mut() {
@@ -1559,7 +1559,8 @@ impl SimWorld {
                     let speed = v.speed_ms();
                     if speed > ROLLING_MS {
                         for (k, i) in EVOLUTION_WHEELS.into_iter().enumerate() {
-                            e.deposit_wheel_pass(slot.wheels_at.s[k], slot.wheels_at.lat[k], r.racing_line_lat_m, wheel_sliding_power_w(&v.wheels[i], speed), FIXED_DT);
+                            let (s, lat, dry) = (slot.wheels_at.s[k], slot.wheels_at.lat[k], 1.0 - v.wheel_wetness(i));
+                            e.deposit_wheel_pass(s, lat, r.racing_line_lat_m, wheel_sliding_power_w(&v.wheels[i], speed), FIXED_DT * dry);
                         }
                     }
                 } else {

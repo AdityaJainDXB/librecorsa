@@ -217,8 +217,9 @@ fn a_wheel_in_a_puddle_loses_the_rubber_the_dry_ones_have() {
 #[test]
 fn rubber_goes_down_under_the_wheels_of_a_car_that_rolls() {
     // Two metres right of the line: the right-hand wheels' lane and the left-hand ones' get rubber, the far side none
-    let laid = |speed: f64| {
+    let laid = |speed: f64, water_mm: f64| {
         let mut w = world(2000.0);
+        w.set_water_mm(water_mm);
         let track = w.ai_track().unwrap().clone();
         let (x, y, z) = track.world_pos(100.0, 2.0);
         w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(100.0), speed).unwrap();
@@ -233,10 +234,12 @@ fn rubber_goes_down_under_the_wheels_of_a_car_that_rolls() {
         }
         lanes
     };
-    let (rolls, stands) = (laid(40.0), laid(0.0));
-    println!("rubber laid by lane (1e-6): rolling {:?}, standing {:?}", rolls.map(|l| (l * 1e6).round()), stands.map(|l| (l * 1e6).round()));
+    let (rolls, stands, wet) = (laid(40.0, 0.0), laid(0.0, 0.0), laid(40.0, 1.0));
+    let show = |lanes: &[f64; TRACK_EVOLUTION_LANES]| lanes.map(|l| (l * 1e6).round());
+    println!("rubber laid by lane (1e-6): rolling {:?}, on 1 mm of water {:?}, standing {:?}", show(&rolls), show(&wet), show(&stands));
     assert!(rolls[3] > rolls[2] && rolls[2] > 0.0 && rolls[0].abs() < 1e-9 && rolls[1].abs() < 1e-9, "{rolls:?}");
     assert!(stands.iter().all(|&l| l.abs() < 1e-9), "a car standing on the grid lays none: {stands:?}");
+    assert!(wet[3] > 0.0 && wet[3] < 0.1 * rolls[3], "a film of water keeps most of it off the road: {wet:?}");
 }
 
 /// An AMG GT3 with its own driver on `w`'s road at `speed_ms`.
