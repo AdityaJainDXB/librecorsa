@@ -235,7 +235,7 @@ import {
   mergeLapWindows,
   STRAIGHT_NOTICE_M,
 } from '../straight-mode-zones';
-import { beginSettle, settlesPutOff, type SettleRun } from './settle-memo';
+import { beginSettle, type SettleRun } from './settle-memo';
 import { GRIP_TEMP_SURFACE_SHARE, TYRE_SUBSURFACE_CAPACITY_SHARE } from '../tyre-grip-temp';
 
 const G = 9.81;
@@ -3392,12 +3392,9 @@ export class VehiclePhysics {
           : null;
       if (!memo?.applied) {
         const settle = this.settleAt(x, z, speedMs);
-        if (settlesPutOff()) memo?.putOff(settle);
-        else {
-          settle.run(Infinity);
-          // Events seen here (a barrier hit) would not be seen by a car given this settle's result: it is not kept then
-          memo?.store(settle.events > 0);
-        }
+        settle.run(Infinity);
+        // Events seen here (a barrier hit) would not be seen by a car given this settle's result: it is not kept then
+        memo?.store(settle.events > 0);
       }
     } finally {
       this.aiLitePhysics = savedAiLite;

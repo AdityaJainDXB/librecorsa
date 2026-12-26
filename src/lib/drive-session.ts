@@ -134,7 +134,6 @@ import { AiOpponentField, raceDriversFor, remoteContactBox, remoteContactMass, t
 import { F12026CarSim } from "@/lib/sim/f12026-car/F12026CarSim";
 import { V4AiField } from "@/lib/sim/v4-ai-field";
 import { advanceSessionCar } from "@/lib/v4-session-car";
-import { settleV4GridAhead } from "@/lib/sim/v4-grid-ahead";
 import { followPlacements, V4FieldCar, V4FieldPlayerCar } from "@/lib/sim/v4-field-car";
 import { aiTrackJson, V4FieldLink } from "@/lib/v4-field-link";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
@@ -863,8 +862,6 @@ export function createCompileWatchdog(
 }
 /** Safari's wait between the spare AI field's build steps (a few frames for the menus between two AI cars) */
 const AI_PREP_GAP_MS = 150;
-/** How long a slice of settling the next V4 grid in the menus may take (ms): short of a frame, for the menus to stay smooth */
-const V4_GRID_SLICE_MS = 5;
 
 /** What the drive shows the UI: one snapshot, replaced whenever any part changes (see DriveSession.subscribe) */
 /** The car a spectator (or a room's host running the race from outside it) follows, for its HUD */
@@ -3036,41 +3033,10 @@ export class DriveSession {
     const workerRaceLink = () => (simHost && !hidPlaysForce(settings) ? simHost.raceLink() : null);
     /** The car and field size the worker was last asked to build a spare field for */
     let workerPrepared: { physics: SimulatorCar; opponents: number } | null = null;
-    /** The next V4 grid being settled, or settled, ahead (v4-grid-ahead.ts), for this car and field; `work` null: done */
-    let v4GridAhead: { physics: SimulatorCar; key: string; work: Iterator<void> | null } | null = null;
-    /**
-     * V4's own field is made at the start of its race (a spare of the page's old cars would never race). Its cars are let
-     * down onto their springs there, most of what the press of Drive takes: that is done here before, a slice at a time
-     */
-    const prepareV4Grid = () => {
-      aiPrepQueued = false;
-      if (disposed || raceOverride || appPhaseNow === "driving" || appPhaseNow === "loading") return;
-      const base = (physics as { twin?: SimulatorCar }).twin ?? physics;
-      // (no race starts on a free-roam map or a hill climb; before the circuit's own ground is in, no settle there is known)
-      if (freeRoam || track.pointToPoint || !(base instanceof F12026CarSim) || !base.onTrackColliders) return;
-      const setup = raceSetupNow();
-      const drivers = driversNow(setup.opponents);
-      const key = `${drivers.length}:${setup.startMode}:${setup.grid}`;
-      if (v4GridAhead?.physics !== physics || v4GridAhead.key !== key) v4GridAhead = { physics, key, work: settleV4GridAhead(base, track, drivers, setup) };
-      const ahead = v4GridAhead;
-      try {
-        for (const until = performance.now() + V4_GRID_SLICE_MS; ahead.work && performance.now() < until; ) if (ahead.work.next().done) ahead.work = null;
-      } catch (err) {
-        // The race settles its own cars then, as ever
-        ahead.work = null;
-        console.warn("[sim] V4 race: the next grid was not settled ahead", err);
-      }
-      if (!ahead.work) return;
-      aiPrepQueued = true;
-      scheduleSessionIdle(prepareV4Grid, 16, 100);
-    };
     this.prepareAiField = () => {
-      if (aiPrepQueued) return;
+      // (V4's field is made at the start of its race: a spare of the page's own cars would never race)
+      if (v4FieldWanted || aiPrepQueued) return;
       aiPrepQueued = true;
-      if (v4FieldWanted) {
-        scheduleSessionIdle(prepareV4Grid, AI_PREP_GAP_MS);
-        return;
-      }
       const run = () => {
         aiPrepQueued = false;
         // Never while driving: the build would be a hitch on track instead; and not for a career round (built at its start)
