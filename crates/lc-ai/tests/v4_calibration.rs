@@ -84,8 +84,11 @@ fn spawned_config(mut w: SimWorld, id: &str) -> (CarPhysicsConfig, f64) {
     ((*v.config).clone(), v.ffb_reference_nm)
 }
 
+/// A compound, its axle, its μ `[across, along]` at the reference load, and its two load curves.
+type DryMu = (PhysicsTyreCompound, &'static str, [f64; 2], [Vec<[f64; 2]>; 2]);
+
 /// Every dry μ a tyre's data gives, front and rear: `[across, along]` at the reference load, then along the load curves.
-fn dry_mu(c: &CarPhysicsConfig) -> Vec<(PhysicsTyreCompound, &'static str, [f64; 2], [Vec<[f64; 2]>; 2])> {
+fn dry_mu(c: &CarPhysicsConfig) -> Vec<DryMu> {
     let mut out = Vec::new();
     for (compound, t) in &c.tyre_compounds {
         if matches!(compound, PhysicsTyreCompound::Gt3Intermediate | PhysicsTyreCompound::Gt3Wet) {
@@ -197,7 +200,7 @@ fn the_amgs_slicks_peak_at_their_datas_slip_on_v4_only() {
 fn the_amg_runs_its_homologated_gears_on_v4_only() {
     let listed = [3.0, 2.125, 1.667, 1.381, 1.208, 1.083];
     let on = |w: SimWorld, id: &str| {
-        let Some(json) = fleet_config(if id == "bmw-m4-gt3" { "amg-gt3" } else { id }) else { return None };
+        let json = fleet_config(if id == "bmw-m4-gt3" { "amg-gt3" } else { id })?;
         let mut w = w;
         w.register_car_config_json(70, &format!(r#"{{"config": {json}, "carId": "{id}"}}"#)).unwrap();
         w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
