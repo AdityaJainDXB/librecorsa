@@ -2083,7 +2083,8 @@
       "fuel": "Sin combustible",
       "stalled": "Motor apagado",
       "stuck": "Auto atascado",
-      "offRoad": "Fuera de pista"
+      "offRoad": "Fuera de pista",
+      "box": "Tu box"
     },
     "detail": {
       "collision": "Demasiado dañado para conducir tras la colisión",
@@ -2092,7 +2093,8 @@
       "damage": "Demasiado dañado para conducir",
       "fuel": "El tanque está vacío",
       "stuck": "El auto no se mueve",
-      "offRoad": "Detenido fuera de pista"
+      "offRoad": "Detenido fuera de pista",
+      "box": "Sigues con los neumáticos usados"
     },
     "hold": "Mantener",
     "tow": "Remolcar a boxes · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Remolque",
     "towing": "En boxes, equipo trabajando · {seconds} s",
     "recovering": "Comisarios recuperando el auto · {seconds} s",
-    "road": "Volver a la calle"
+    "road": "Volver a la calle",
+    "newTyres": "Neumáticos nuevos"
   },
   "stallPrompt": {
     "text": "¿Se te apaga el motor? <b>Embrague automático</b> maneja el embrague por ti, así el motor nunca se apaga.",

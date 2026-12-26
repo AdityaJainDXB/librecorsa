@@ -766,6 +766,22 @@ export class V4PlaySession {
     this.visual.resetWallContact();
   }
 
+  /**
+   * The page's car was put somewhere else in a race (a tow to the pits, the autopilot's rescue): car 0 goes there at a
+   * standstill as it is (`place_car`), with its fuel, its tyres and their wear, and its damage repaired (a flat with it).
+   * A `respawn()` puts a new car down, on a new set and with the race's starting load again. Not drawn until it is there
+   */
+  putBack(): void {
+    const { position, quaternion } = this.opts.car();
+    this.poseHidden = true;
+    this.moveCar({ x: position.x, y: position.y, z: position.z, yawRad: yawOfQuaternion(quaternion), speedMs: 0 }, () => {
+      const view = this.drive.transport?.view;
+      this.poseBarrier = view ? view.load("pose_seq") : null;
+      if (!this.respawnWanted) this.poseHidden = false;
+    });
+    this.servicePit({ newSet: false, repair: true });
+  }
+
   /** V4's count of the times it put car 0 back after a fall through the ground (`lost_recoveries`); NaN without a sim */
   lostRecoveries(): number {
     return this.drive.sabHud?.raw?.lostRecoveries ?? NaN;
@@ -773,9 +789,9 @@ export class V4PlaySession {
 
   /**
    * Car 0 moved to a pose as it is (`place_car`): its tyres, fuel and damage stay, where a `respawn()` puts a new car
-   * down. A sim without the call, or one that refuses it, gets the respawn
+   * down. A sim without the call, or one that refuses it, gets the respawn. `moved`: told once the sim has it there
    */
-  moveCar(at: SpawnPose): void {
+  moveCar(at: SpawnPose, moved?: () => void): void {
     const spawns = this.stats.spawns;
     const instead = () => {
       if (!this.disposed && spawns === this.stats.spawns) this.respawn();
@@ -784,6 +800,7 @@ export class V4PlaySession {
     this.drive.fieldCall("place_car", [0, at.x, at.y, at.z, at.yawRad, at.speedMs]).then(
       (r) => {
         if (!r.applied) instead();
+        else if (!this.disposed && spawns === this.stats.spawns) moved?.();
       },
       (err: unknown) => {
         if (!this.disposed) this.log.warn("[sim] V4: the car could not be moved:", err);

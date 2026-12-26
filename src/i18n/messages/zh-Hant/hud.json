@@ -2083,7 +2083,8 @@
       "fuel": "燃油耗盡",
       "stalled": "引擎熄火",
       "stuck": "車輛受困",
-      "offRoad": "偏離賽道"
+      "offRoad": "偏離賽道",
+      "box": "維修格"
     },
     "detail": {
       "collision": "碰撞後受損過重，無法行駛",
@@ -2092,7 +2093,8 @@
       "damage": "受損過重，無法行駛",
       "fuel": "油箱已空",
       "stuck": "車輛無法移動",
-      "offRoad": "停在賽道外"
+      "offRoad": "停在賽道外",
+      "box": "仍是舊輪胎"
     },
     "hold": "按住",
     "tow": "拖回維修區 · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "拖吊",
     "towing": "已進維修區，技師搶修中 · {seconds} s",
     "recovering": "賽道工作人員正在救援車輛 · {seconds} s",
-    "road": "返回道路"
+    "road": "返回道路",
+    "newTyres": "換新胎"
   },
   "stallPrompt": {
     "text": "老是熄火？<b>自動離合器</b>會替你操作離合器，引擎就不會熄火。",

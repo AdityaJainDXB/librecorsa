@@ -2083,7 +2083,8 @@
       "fuel": "Senza carburante",
       "stalled": "Motore spento",
       "stuck": "Auto bloccata",
-      "offRoad": "Fuori pista"
+      "offRoad": "Fuori pista",
+      "box": "Il tuo box"
     },
     "detail": {
       "collision": "Troppo danneggiata per proseguire dopo la collisione",
@@ -2092,7 +2093,8 @@
       "damage": "Troppo danneggiata per proseguire",
       "fuel": "Il serbatoio è vuoto",
       "stuck": "L’auto non si muove",
-      "offRoad": "Ferma fuori pista"
+      "offRoad": "Ferma fuori pista",
+      "box": "Hai ancora le gomme usate"
     },
     "hold": "Tieni premuto",
     "tow": "Rimorchio ai box · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Rimorchio",
     "towing": "Ai box, meccanici al lavoro · {seconds} s",
     "recovering": "I commissari recuperano l’auto · {seconds} s",
-    "road": "Torna in strada"
+    "road": "Torna in strada",
+    "newTyres": "Gomme nuove"
   },
   "stallPrompt": {
     "text": "Ti si spegne il motore? <b>Frizione automatica</b> gestisce la frizione per te, così il motore non si spegne mai.",
