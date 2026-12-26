@@ -50,9 +50,9 @@ pub fn measured_on(car: &VehiclePhysics, car_id: &str) -> String {
 /// `amg-gt3` on V4, on the GT3 medium.
 pub const GGV4_AMG_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.585, 1.663, 1.751, 1.868, 2.0, 2.155, 2.3, 2.39],
-    brake_g: &[1.553, 1.634, 1.709, 1.822, 1.963, 2.14, 2.311, 2.402],
-    accel_g: &[0.739, 0.64, 0.467, 0.36, 0.24, 0.133, 0.031, -0.062],
+    lat_g: &[1.469, 1.553, 1.611, 1.726, 1.855, 2.002, 2.145, 2.225],
+    brake_g: &[1.588, 1.68, 1.751, 1.867, 2.016, 2.081, 2.141, 2.193],
+    accel_g: &[0.81, 0.511, 0.501, 0.36, 0.24, 0.133, 0.031, -0.155],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
     wheelbase_m: 2.65,
@@ -61,9 +61,9 @@ pub const GGV4_AMG_GT3: GgvTable = GgvTable {
 /// `aston-vantage-gte` on V4, on the GT3 medium.
 pub const GGV4_ASTON_VANTAGE_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.691, 1.78, 1.88, 2.009, 2.165, 2.358, 2.542, 2.649],
-    brake_g: &[1.521, 1.61, 1.682, 1.722, 1.769, 1.815, 1.868, 1.94],
-    accel_g: &[0.715, 0.611, 0.441, 0.381, 0.263, 0.162, 0.05, -0.025],
+    lat_g: &[1.589, 1.693, 1.81, 1.933, 2.081, 2.267, 2.448, 2.536],
+    brake_g: &[1.887, 1.964, 2.027, 2.113, 2.173, 2.228, 2.281, 2.354],
+    accel_g: &[0.717, 0.54, 0.431, 0.381, 0.263, 0.162, 0.05, -0.025],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 15.5,
     wheelbase_m: 2.72,
@@ -94,9 +94,9 @@ pub const GGV4_BMW_M1_PROCAR: GgvTable = GgvTable {
 /// `bmw-m6-gt3` on V4, on the GT3 hard.
 pub const GGV4_BMW_M6_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.586, 1.654, 1.733, 1.829, 1.936, 2.064, 2.181, 2.293],
-    brake_g: &[1.483, 1.6, 1.688, 1.806, 1.866, 1.925, 1.99, 2.081],
-    accel_g: &[0.757, 0.7, 0.523, 0.381, 0.254, 0.137, 0.026, -0.073],
+    lat_g: &[1.54, 1.623, 1.713, 1.807, 1.913, 2.04, 2.155, 2.257],
+    brake_g: &[1.626, 1.733, 1.801, 1.904, 1.949, 2.011, 2.075, 2.166],
+    accel_g: &[0.758, 0.699, 0.521, 0.38, 0.253, 0.136, 0.025, -0.073],
     compression_gain: 1.0,
     lock_road_deg: 283.0 / 15.0,
     wheelbase_m: 2.9,
@@ -182,9 +182,9 @@ pub const GGV4_F12026_CAR: GgvTable = GgvTable {
 /// `ferrari-488-gte` on V4, on the GT3 hard.
 pub const GGV4_FERRARI_488_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.671, 1.775, 1.869, 1.978, 2.121, 2.31, 2.512, 2.631],
-    brake_g: &[1.541, 1.596, 1.664, 1.71, 1.752, 1.806, 1.873, 1.942],
-    accel_g: &[0.907, 0.676, 0.546, 0.396, 0.271, 0.16, 0.053, -0.05],
+    lat_g: &[1.584, 1.682, 1.768, 1.88, 2.034, 2.223, 2.402, 2.517],
+    brake_g: &[1.846, 1.914, 2.004, 2.101, 2.151, 2.203, 2.268, 2.345],
+    accel_g: &[0.905, 0.658, 0.545, 0.396, 0.271, 0.159, 0.053, -0.05],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.9,
     wheelbase_m: 2.7,
@@ -226,9 +226,9 @@ pub const GGV4_LAMBORGHINI_DIABLO_SE30_JOTA: GgvTable = GgvTable {
 /// `lc-gt3` on V4, on the GT3 medium.
 pub const GGV4_LC_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.58, 1.656, 1.755, 1.873, 2.005, 2.162, 2.309, 2.403],
-    brake_g: &[1.559, 1.638, 1.714, 1.825, 1.968, 2.147, 2.315, 2.404],
-    accel_g: &[0.749, 0.635, 0.473, 0.361, 0.241, 0.133, 0.03, -0.054],
+    lat_g: &[1.468, 1.554, 1.619, 1.731, 1.862, 2.011, 2.157, 2.237],
+    brake_g: &[1.602, 1.684, 1.756, 1.871, 2.021, 2.084, 2.143, 2.196],
+    accel_g: &[0.829, 0.52, 0.502, 0.36, 0.241, 0.133, 0.03, -0.147],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
     wheelbase_m: 2.7,
@@ -391,9 +391,9 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 /// `porsche-911-rsr` on V4, on the GT3 medium.
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.59, 1.684, 1.781, 1.916, 2.127, 2.377, 2.625, 2.695],
-    brake_g: &[1.598, 1.677, 1.759, 1.818, 1.857, 1.904, 1.953, 2.005],
-    accel_g: &[0.871, 0.625, 0.414, 0.363, 0.253, 0.094, 0.054, -0.305],
+    lat_g: &[1.547, 1.64, 1.747, 1.902, 2.119, 2.362, 2.603, 2.657],
+    brake_g: &[1.86, 1.95, 2.043, 2.126, 2.176, 2.224, 2.274, 2.327],
+    accel_g: &[0.87, 0.615, 0.475, 0.35, 0.241, 0.095, 0.054, -0.312],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
     wheelbase_m: 2.523,
@@ -451,11 +451,11 @@ pub fn ggv_table_v4_key(model_id: &str) -> Option<&'static str> {
 
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
-    ("amg-gt3", "69e5a233b067328c"),
-    ("aston-vantage-gte", "1184b1c84220aab7"),
+    ("amg-gt3", "e6866f2d0047e4f9"),
+    ("aston-vantage-gte", "95d3bfcf18e4a0c4"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
-    ("bmw-m6-gt3", "174d334a7894851c"),
+    ("bmw-m6-gt3", "f9e6db846e83bba3"),
     ("cat04", "2a9d71c6afe8c1da"),
     ("chaparral-2d", "b47cf9f80f2a6ac7"),
     ("chaparral-2d-67", "1c447b0dccbed0bd"),
@@ -463,11 +463,11 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("euronascar", "17484ce4c2a90cfe"),
     ("f1-2007", "4be55ebf612e86d6"),
     ("f12026-car", "21d98af34f851141"),
-    ("ferrari-488-gte", "f32ca9f0b05ee8bf"),
+    ("ferrari-488-gte", "1def59e981aaea9c"),
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
-    ("lc-gt3", "e3431bbb4fbbea2a"),
+    ("lc-gt3", "6b5202787df6cbb6"),
     ("lc-lmdh", "ec64fd3bc3ce048e"),
     ("lc25", "93ddf5a9b3cefbbf"),
     ("lc26", "7fac97b3909bea2f"),
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "112ea98381962ae6"),
+    ("porsche-911-rsr", "e45601e65dca07e5"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),

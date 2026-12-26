@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -286,6 +286,47 @@ fn the_amgs_steer_as_stiff_as_the_other_gt_cars_on_v4_only() {
             continue;
         };
         assert_eq!(CarPhysicsConfig::from_json_str(&config).unwrap().chassis.steer_compliance_deg_per_kn, Some(0.22), "{id}'s own");
+    }
+}
+
+/// Every GT car's aero loses its lift with yaw by one rule: a straight line per element, the AMG's and the LC-GT3's by the
+/// M6's figure instead of their config's estimate.
+#[test]
+fn the_gt_cars_lose_their_downforce_in_a_slide_by_one_rule() {
+    // What each element loses per radian, by its table's own points
+    let gains = |c: &CarPhysicsConfig, id: &str| -> Vec<f64> {
+        c.aero
+            .wings
+            .iter()
+            .map(|w| {
+                let table = w.lut_yaw_cl_mult.as_ref().unwrap_or_else(|| panic!("{id}: {:?} has no loss with yaw", w.name));
+                assert_eq!(table[0][1], 1.0, "{id}: {:?} straight on", w.name);
+                let gain = |p: &[f64; 2]| (p[1] - 1.0) / p[0].to_radians();
+                let last = gain(table.last().unwrap());
+                // (the ported tables are rounded to four decimals)
+                for p in table.iter().filter(|p| p[0] > 0.0) {
+                    assert!((p[1] - (1.0 + last * p[0].to_radians())).abs() < 1.01e-4, "{id}: {:?} at {}°: {} on a line of {last:.3}", w.name, p[0], p[1]);
+                }
+                last
+            })
+            .collect()
+    };
+    for id in ["amg-gt3", "bmw-m4-gt3", "lc-gt3"] {
+        assert_eq!(aero_yaw_gain(id), Some(-0.10), "{id}");
+        for g in gains(&spawned_config(SimWorld::on_flat_ground(), id).0, id) {
+            assert!((g + 0.10).abs() < 1e-12, "{id}: {g}");
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero, "{id} on V3");
+    }
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3"] {
+        assert_eq!(aero_yaw_gain(id), None, "{id}: its data's");
+        let Some(config) = fleet_config(id) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        for g in gains(&CarPhysicsConfig::from_json_str(&config).unwrap(), id) {
+            assert!((-0.181..=0.001).contains(&g), "{id}: {g}");
+        }
     }
 }
 

@@ -372,6 +372,14 @@
 //! | zonda-c12r | ×0.477 | 1.993, front 44.9 % (the config's share); config's 4.177 |
 //! | porsche-911-rsr | ×1.20 [estimate] | 3.42 at 200 km/h (622 kg at ρ 1.16), front 47 % (the config's share); config's 2.85 (521 kg) |
 //!
+//! **Downforce in a slide** ([`aero_yaw_gain`], applied by [`apply_grip_and_brakes`]). A GT car's data gives each element
+//! of its aero one figure, the share of its lift that goes per radian of slide: `1 + gain × |yaw|`. On the RSR, the 488, the
+//! Vantage and the M6 it is −0.05 to −0.18, and none on a few parts of the floor. The AMG's and the LC-GT3's data has none,
+//! and their config holds an estimate instead, 9 % off the rear wing at 10° and 24 % at 20°, so in a slide they lost twice
+//! the rear downforce of the others and their balance went forward. Here their splitter, floor and rear wing have −0.10
+//! [analogue: the class's other GT3, whose wings and floor have it]: 1.7 % at 10°. The forward speed squared, which the lift
+//! goes by, takes its share from every car alike. No measurement of a GT car against yaw is published.
+//!
 //! **Zonda aero** [analogue: McLaren F1 GTR, 1997 long-tail, high-downforce trim]. The Zonda's data makes ClA 4.18 m² at
 //! CdA 0.86 (L/D 4.8), 12.3 kN at 250 km/h: about twice a GT1 car's. No downforce, drag or Cl/Cd of the Zonda GR (the
 //! car's racing version, 2003-04) is published, and its top speed is given anywhere from 295 to 338 km/h, by fan and
@@ -900,6 +908,8 @@ pub struct AppliedCalibration {
     pub disc_geometry: Option<BrakeDiscGeometry>,
     /// `chassis.steerComplianceDegPerKN` ([`steer_compliance_deg_per_kn`]).
     pub steer_compliance_deg_per_kn: Option<f64>,
+    /// `lutYaw_CL_mult` of every wing, as its gain per radian ([`aero_yaw_gain`]).
+    pub aero_yaw_gain: Option<f64>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
     /// value applied.
     pub static_toe_deg: Option<[f64; 2]>,
@@ -964,6 +974,7 @@ impl AppliedCalibration {
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
                 steer_compliance_deg_per_kn: steer_compliance_deg_per_kn(id),
+                aero_yaw_gain: aero_yaw_gain(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
                 underside: crate::v4_underside::underside(id).is_some(),
@@ -1001,6 +1012,7 @@ impl AppliedCalibration {
             || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
             || self.steer_compliance_deg_per_kn.is_some()
+            || self.aero_yaw_gain.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -1011,7 +1023,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]` and `steerComplianceDegPerKN` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN` and `aeroYawGain` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1090,6 +1102,9 @@ impl AppliedCalibration {
         }
         if let Some(c) = self.steer_compliance_deg_per_kn {
             json["steerComplianceDegPerKN"] = lc_sim::serde_json::json!(c);
+        }
+        if let Some(g) = self.aero_yaw_gain {
+            json["aeroYawGain"] = lc_sim::serde_json::json!(g);
         }
         json
     }
@@ -1214,6 +1229,16 @@ pub fn slick_peaks(car_id: &str) -> Option<[SlickPeak; 2]> {
 pub fn steer_compliance_deg_per_kn(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "amg-gt3" | "lc-gt3" => Some(0.22),
+        _ => None,
+    }
+}
+
+/// The share of its lift each of car `car_id`'s aero elements gains per radian of slide on V4 (a loss is negative), in place
+/// of its config's `lutYaw_CL_mult` tables (the module's **Downforce in a slide**).
+#[must_use]
+pub fn aero_yaw_gain(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "amg-gt3" | "lc-gt3" => Some(-0.10),
         _ => None,
     }
 }
@@ -2513,6 +2538,16 @@ fn apply_lift(car_id: &str, config: &mut CarPhysicsConfig) {
     }
 }
 
+/// Car `car_id`'s loss of downforce with yaw on `config` ([`aero_yaw_gain`]): the same straight line on every element, at the
+/// slide angles (°) the other GT cars' tables have.
+fn apply_aero_yaw(car_id: &str, config: &mut CarPhysicsConfig) {
+    if let Some(gain) = aero_yaw_gain(car_id) {
+        for w in &mut config.aero.wings {
+            w.lut_yaw_cl_mult = Some([0.0, 2.0, 5.0, 10.0, 20.0, 30.0].map(|deg| [deg, 1.0 + gain * deg * DEG2RAD]).to_vec());
+        }
+    }
+}
+
 /// Car `car_id`'s V4 drag on `config` ([`drag_scale`]): the body's drag and every wing's drag table.
 fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
     if let Some(k) = drag_scale(car_id) {
@@ -2528,9 +2563,10 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, differential, lift, drag, aero kit, power and upshift
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), each compound's friction across and
 /// along and the peak slip that goes with it (front, and the rear override's own; the rain tyres' as the starting slick's),
-/// the FFB reference with the lateral, the lift ([`lift_scale`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears
-/// ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness
-/// ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
+/// the FFB reference with the lateral, the lift ([`lift_scale`]), its loss with yaw ([`aero_yaw_gain`]), the drag
+/// ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears ([`gear_ratios`]), the upshift
+/// ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness ([`steer_compliance_deg_per_kn`]). A
+/// car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2564,6 +2600,7 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
         (config.differential.settings.coast, config.differential.settings.preload) = (coast, preload);
     }
     apply_lift(car_id, config);
+    apply_aero_yaw(car_id, config);
     apply_drag(car_id, config);
     apply_aero_kit(car_id, config);
     if crank_torque_data(car_id) {
