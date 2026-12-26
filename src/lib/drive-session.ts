@@ -400,7 +400,7 @@ import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
-import { effectiveChassisSetup, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4SetupMode, type V4SetupMode } from "@/lib/v4-aids-serializer";
+import { effectiveChassisSetup, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures, v4SetupMode, type V4SetupMode } from "@/lib/v4-aids-serializer";
 import { v4BodyLength, v4RigConfig } from "@/lib/sim/v4-wheelbase";
 import { activeGridCap, realismInForce, v4FieldRequested, v4LapMark, v4PhysicsRequested, v4ReportedGridCap } from "@/lib/sim/v4-realism";
 import { v4LapS } from "@/lib/sim/v4-lap-times";
@@ -2413,8 +2413,11 @@ export class DriveSession {
       ownNow = profile ?? null;
       const built = createVehicleSim(vehicle, track, trackRoot, bodyPlan, profile);
       const car = simHost ? simHost.adopt(built, vehicle, trackRoot, bodyPlan, profile) : built;
-      // Its dials show, and start from, the brake bias V4 gives the car
-      if (v4Requested) car.useV4Brakes?.(v4BrakeFrontShare(vehicle, profile));
+      // Its dials show, and start from, the brake bias and the cold pressures V4 gives the car
+      if (v4Requested) {
+        car.useV4Brakes?.(v4BrakeFrontShare(vehicle, profile));
+        car.useV4ColdPressures?.(v4ColdPressures(vehicle, profile));
+      }
       // An F1 car's overtaking aids by its year, and race control for them while a race is on (free in practice);
       // other classes have none
       giveOvertakingRules(car, carId);
@@ -2963,6 +2966,7 @@ export class DriveSession {
               if (own === ownNow) {
                 ownNow = null;
                 physics.useV4Brakes?.(v4BrakeFrontShare(vehicleNow));
+                physics.useV4ColdPressures?.(v4ColdPressures(vehicleNow));
               }
               tellRefused(own);
             },

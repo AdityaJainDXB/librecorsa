@@ -318,6 +318,11 @@ export interface SimulatorCar {
   setLiveTuner?(patch: LiveTunerPatch): void;
   /** V4 drives the car, braking with this front share (0..1): the dials show it and start from it (v4-brake-bias.ts) */
   useV4Brakes?(frontShare: number): void;
+  /**
+   * V4 drives the car, whose slicks come at these cold pressures, front and rear (psi); none given: at its config's
+   * (v4-cold-pressure.ts). A pressure the player has set stays
+   */
+  useV4ColdPressures?(psi: readonly [number, number] | undefined): void;
 
   /** Apply the car's damage (`car-damage.ts`): aero, per-wheel grip and toe, engine; null = undamaged */
   setDamageEffects?(effects: Readonly<import('./car-damage').CarDamageEffects> | null): void;

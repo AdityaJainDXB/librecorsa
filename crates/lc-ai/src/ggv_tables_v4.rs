@@ -61,9 +61,9 @@ pub const GGV4_AMG_GT3: GgvTable = GgvTable {
 /// `aston-vantage-gte` on V4, on the GT3 medium.
 pub const GGV4_ASTON_VANTAGE_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.589, 1.693, 1.81, 1.933, 2.081, 2.267, 2.448, 2.536],
-    brake_g: &[1.887, 1.964, 2.027, 2.113, 2.173, 2.228, 2.281, 2.354],
-    accel_g: &[0.717, 0.54, 0.431, 0.381, 0.263, 0.162, 0.05, -0.025],
+    lat_g: &[1.613, 1.715, 1.835, 1.96, 2.109, 2.299, 2.486, 2.592],
+    brake_g: &[1.904, 1.978, 2.048, 2.122, 2.17, 2.221, 2.273, 2.348],
+    accel_g: &[0.717, 0.563, 0.439, 0.382, 0.264, 0.163, 0.051, -0.024],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 15.5,
     wheelbase_m: 2.72,
@@ -94,8 +94,8 @@ pub const GGV4_BMW_M1_PROCAR: GgvTable = GgvTable {
 /// `bmw-m6-gt3` on V4, on the GT3 hard.
 pub const GGV4_BMW_M6_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.54, 1.623, 1.713, 1.807, 1.913, 2.04, 2.155, 2.257],
-    brake_g: &[1.626, 1.733, 1.801, 1.904, 1.949, 2.011, 2.075, 2.166],
+    lat_g: &[1.542, 1.622, 1.709, 1.805, 1.91, 2.036, 2.15, 2.25],
+    brake_g: &[1.628, 1.732, 1.802, 1.905, 1.949, 2.01, 2.075, 2.166],
     accel_g: &[0.758, 0.699, 0.521, 0.38, 0.253, 0.136, 0.025, -0.073],
     compression_gain: 1.0,
     lock_road_deg: 283.0 / 15.0,
@@ -182,9 +182,9 @@ pub const GGV4_F12026_CAR: GgvTable = GgvTable {
 /// `ferrari-488-gte` on V4, on the GT3 hard.
 pub const GGV4_FERRARI_488_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.584, 1.682, 1.768, 1.88, 2.034, 2.223, 2.402, 2.517],
-    brake_g: &[1.846, 1.914, 2.004, 2.101, 2.151, 2.203, 2.268, 2.345],
-    accel_g: &[0.905, 0.658, 0.545, 0.396, 0.271, 0.159, 0.053, -0.05],
+    lat_g: &[1.574, 1.669, 1.76, 1.88, 2.034, 2.223, 2.395, 2.501],
+    brake_g: &[1.827, 1.915, 2.007, 2.107, 2.157, 2.209, 2.275, 2.351],
+    accel_g: &[0.906, 0.635, 0.544, 0.395, 0.27, 0.159, 0.052, -0.067],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.9,
     wheelbase_m: 2.7,
@@ -391,9 +391,9 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 /// `porsche-911-rsr` on V4, on the GT3 medium.
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.547, 1.64, 1.747, 1.902, 2.119, 2.362, 2.603, 2.657],
-    brake_g: &[1.86, 1.95, 2.043, 2.126, 2.176, 2.224, 2.274, 2.327],
-    accel_g: &[0.87, 0.615, 0.475, 0.35, 0.241, 0.095, 0.054, -0.312],
+    lat_g: &[1.564, 1.659, 1.763, 1.921, 2.133, 2.389, 2.635, 2.705],
+    brake_g: &[1.884, 1.96, 2.044, 2.121, 2.168, 2.217, 2.267, 2.32],
+    accel_g: &[0.87, 0.615, 0.419, 0.349, 0.241, 0.102, 0.056, -0.29],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
     wheelbase_m: 2.523,
@@ -452,10 +452,10 @@ pub fn ggv_table_v4_key(model_id: &str) -> Option<&'static str> {
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
     ("amg-gt3", "e6866f2d0047e4f9"),
-    ("aston-vantage-gte", "95d3bfcf18e4a0c4"),
+    ("aston-vantage-gte", "b6654d3d583dfaf4"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
-    ("bmw-m6-gt3", "f9e6db846e83bba3"),
+    ("bmw-m6-gt3", "0f4588ad6c74303e"),
     ("cat04", "2a9d71c6afe8c1da"),
     ("chaparral-2d", "b47cf9f80f2a6ac7"),
     ("chaparral-2d-67", "1c447b0dccbed0bd"),
@@ -463,7 +463,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("euronascar", "17484ce4c2a90cfe"),
     ("f1-2007", "4be55ebf612e86d6"),
     ("f12026-car", "21d98af34f851141"),
-    ("ferrari-488-gte", "1def59e981aaea9c"),
+    ("ferrari-488-gte", "1255fac32ab0af3b"),
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "e45601e65dca07e5"),
+    ("porsche-911-rsr", "d496446b296700c1"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),

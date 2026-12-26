@@ -2,11 +2,12 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, cold_pressure_psi, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
-use lc_sim::vehicle::FFB_REFERENCE_NM;
+use lc_sim::tyre_pressure::tyre_gauge_pressure_of_gas;
+use lc_sim::vehicle::{FFB_REFERENCE_NM, RIM_GAS_DEFAULTS};
 use lc_sim::config::builtin::{VEHICLE_CODE_AMG_GT3, VEHICLE_CODE_LC26, builtin_car};
 use lc_sim::v4::belt::TyreConstruction;
 use lc_sim::v4::thermal_v4::CureParams;
@@ -287,6 +288,43 @@ fn the_amgs_steer_as_stiff_as_the_other_gt_cars_on_v4_only() {
         };
         assert_eq!(CarPhysicsConfig::from_json_str(&config).unwrap().chassis.steer_compliance_deg_per_kn, Some(0.22), "{id}'s own");
     }
+}
+
+/// Each slick starts at the cold pressure that brings its axle to its own optimum at the gas temperature the car settles at.
+#[test]
+fn the_gtes_and_the_m6_reach_their_tyres_pressure_on_v4_only() {
+    // What the gas settles at (°C, front and rear; the module's table)
+    let settled = [("porsche-911-rsr", [109.0, 90.0]), ("ferrari-488-gte", [103.0, 96.0]), ("aston-vantage-gte", [107.0, 90.0]), ("bmw-m6-gt3", [113.0, 92.0])];
+    for (id, gas_c) in settled {
+        let own = cold_pressure_psi(id).unwrap();
+        let Some(config) = fleet_config(id) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        let base = CarPhysicsConfig::from_json_str(&config).unwrap();
+        let mut c = base.clone();
+        lc_ai::v4_calibration::apply_grip_and_brakes(id, &mut c);
+        for (compound, t) in &c.tyre_compounds {
+            let (was, p) = (&base.tyre_compounds[compound], &t.pressure_data);
+            let rear = t.rear_override.as_ref().and_then(|r| r.pressure_data.as_ref()).unwrap();
+            let was_rear = was.rear_override.as_ref().and_then(|r| r.pressure_data.as_ref());
+            if t.wet_traits.is_some() {
+                assert_eq!((p, Some(rear)), (&was.pressure_data, was_rear), "{id} {compound:?}: a rain tyre keeps its own");
+                continue;
+            }
+            assert_eq!([p.set_psi, rear.set_psi], own.map(Some), "{id} {compound:?}");
+            assert_eq!(rear.pressure_spring_curve, was_rear.and_then(|r| r.pressure_spring_curve.clone()), "{id} {compound:?}: the rear's spring stays");
+            let stretch = t.thermal_data.rim_gas.as_ref().and_then(|r| r.carcass_volume_stretch_per_psi).unwrap_or(RIM_GAS_DEFAULTS.carcass_volume_stretch_per_psi);
+            for (axle, (cold, gas)) in own.into_iter().zip(gas_c).enumerate() {
+                let hot = tyre_gauge_pressure_of_gas(cold, p.cold_ref_c, gas, stretch);
+                assert!((hot - p.optimal_psi).abs() < 0.4, "{id} {compound:?} axle {axle}: {hot:.2} psi hot, best at {}", p.optimal_psi);
+            }
+        }
+    }
+    for id in ["amg-gt3", "lc-gt3", "bmw-m4-gt3"] {
+        assert_eq!(cold_pressure_psi(id), None, "{id}: its class's published 140 kPa");
+    }
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "porsche-911-rsr").0.tyre_compounds, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.tyre_compounds, "V3");
 }
 
 /// Every GT car's aero loses its lift with yaw by one rule: a straight line per element, the AMG's and the LC-GT3's by the

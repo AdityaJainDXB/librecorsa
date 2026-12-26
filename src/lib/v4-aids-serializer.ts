@@ -23,6 +23,7 @@ import { isVehicleModelId, VEHICLE_MODELS } from "./cars/vehicle-models";
 import { DEFAULT_CHASSIS_SETUP, FUEL_LOAD, STEER_RATIO_BASE, WING_CLICK_DEG, type ChassisSetup } from "./sim/car-setup";
 import { lowestFuelSetup } from "./sim/time-trial";
 import { V4_BRAKE_FRONT_SHARE } from "./sim/v4-brake-bias";
+import { V4_COLD_PRESSURE_PSI } from "./sim/v4-cold-pressure";
 import { v4PhysicsRevision } from "./sim/v4-realism";
 import { F12026_ELECTRONICS, type CarSimProfile } from "./sim/f12026-car/F12026CarSim";
 import { DEFAULT_DEVICE_ASSIST_TUNING, steeringAssistSettings, type SteeringAssistSettings } from "./sim/steering-assist";
@@ -204,6 +205,11 @@ export function serializeCarConfigEnvelopeJson(vehicle: VehicleModelId, own?: Ca
 export function v4BrakeFrontShare(vehicle: VehicleModelId, own?: CarSimProfile | null): number {
   if (own) return own.config.brakes.front_bias;
   return V4_BRAKE_FRONT_SHARE[vehicle] ?? simProfile(vehicle).config.brakes.front_bias;
+}
+
+/** The cold pressures V4 gives a model's slicks in place of its config's, front and rear; none on a converted car (`own`) */
+export function v4ColdPressures(vehicle: VehicleModelId, own?: CarSimProfile | null): readonly [number, number] | undefined {
+  return own ? undefined : V4_COLD_PRESSURE_PSI[vehicle];
 }
 
 /**

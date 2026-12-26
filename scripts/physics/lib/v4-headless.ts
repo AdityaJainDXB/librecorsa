@@ -42,7 +42,7 @@ import { resolveTimeOfDay } from '../../../src/lib/sim/weather';
 import { type BuiltTrackData, getActiveTrackData, planCheckFor, type RawTrackJson, setActiveTrack } from '../../../src/lib/track-data';
 import { trackDefaultTimeOfDay } from '../../../src/lib/track-registry';
 import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from '../../../src/lib/sim/v4-plan-grip';
-import { serializeCarConfigEnvelopeJson, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare } from '../../../src/lib/v4-aids-serializer';
+import { serializeCarConfigEnvelopeJson, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures } from '../../../src/lib/v4-aids-serializer';
 import { V4_PAD_STEER_DEFAULT } from '../../../src/lib/input/v4-pad-steer';
 import { aiTrackJson, fieldLine, fieldTrackJson } from '../../../src/lib/v4-field-link';
 import { fitSessionCar, giveOvertakingRules, v4EnvironmentState } from '../../../src/lib/v4-page-session';
@@ -151,6 +151,7 @@ function sessionCar(c: Circuit, vehicle: VehicleModelId, own: CarSimProfile | nu
   const profile = own ?? (def.physics === vehicle ? def.simProfile : undefined);
   const car = createVehicleSim(vehicle, c.track, c.root, def.bodyPlan, profile);
   car.useV4Brakes?.(v4BrakeFrontShare(vehicle, profile));
+  car.useV4ColdPressures?.(v4ColdPressures(vehicle, profile));
   giveOvertakingRules(car, def.id);
   const { chassis } = fitSessionCar(car, { vehicle, prev: null, settings, playerAids: new PlayerAidLevels(), v4: true, lineWaterMm: () => env.weather.lineWaterMm });
   // A qualifying session's energy allowances (drive-session.ts, each driving frame)

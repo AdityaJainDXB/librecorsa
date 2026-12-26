@@ -372,6 +372,27 @@
 //! | zonda-c12r | ×0.477 | 1.993, front 44.9 % (the config's share); config's 4.177 |
 //! | porsche-911-rsr | ×1.20 [estimate] | 3.42 at 200 km/h (622 kg at ρ 1.16), front 47 % (the config's share); config's 2.85 (521 kg) |
 //!
+//! **Cold pressures** ([`cold_pressure_psi`], applied by [`apply_grip_and_brakes`] to the slicks). The hot pressure each GT
+//! car's slick grips best at in its data, 26 to 27 psi, is a real one: the FIA's LMGT3 minimum on a car at temperature is
+//! 1.80 bar at Qatar 2024 (Decisions 24 and 25) and 1.85 bar at Le Mans 2026 (Decision 15), its Hypercar minimum 1.8 bar at
+//! Qatar 2024, 26.1 psi. No GTE's is published [analogue: those]. But the RSR's, the 488's, the Vantage's and the M6's data
+//! fills them for a gas temperature V4's tyres don't settle at: the RSR and the Vantage, at 16 psi cold, settled at 24 in front
+//! and 22.4 behind, a car the FIA's sheet would keep off the track. Here each axle starts at what brings it to its own
+//! optimum when the gas has settled [derived: V4's own temperatures], the mean over four circuits (Road America, Sebring,
+//! Watkins Glen and VIR), nine laps each at the AI's limit on 25 °C of air:
+//!
+//! | Car | Gas, front and rear | Hot, on the config's cold pressure | Optimum | Cold, front and rear | Config's |
+//! |---|---|---|---|---|---|
+//! | porsche-911-rsr | 109 and 90 °C | 24.1 and 22.4 | 26 | 17.5 and 19.0 | 16 |
+//! | aston-vantage-gte | 107 and 90 °C | 23.8 and 22.4 | 26 | 18.0 and 19.0 | 16 |
+//! | ferrari-488-gte | 103 and 96 °C | 29.4 and 28.6 | 26 | 18.0 and 18.5 | 21 |
+//! | bmw-m6-gt3 | 113 and 92 °C | 28.2 and 26.0 | 27 | 18.0 and 20.0 | 19 |
+//!
+//! Set to the garage's half psi; from one circuit to another each moves by up to 0.3. The AMG's and the LC-GT3's 140 kPa
+//! cold is their class's published figure and stays: in the same stints they settle 3.2 psi over their optimum in front and
+//! 1.6 behind, 0.8 and 0.4 % of their grip. The game's garage has the same pressures on V4
+//! (`src/lib/sim/v4-cold-pressure.ts`).
+//!
 //! **Downforce in a slide** ([`aero_yaw_gain`], applied by [`apply_grip_and_brakes`]). A GT car's data gives each element
 //! of its aero one figure, the share of its lift that goes per radian of slide: `1 + gain × |yaw|`. On the RSR, the 488, the
 //! Vantage and the M6 it is −0.05 to −0.18, and none on a few parts of the floor. The AMG's and the LC-GT3's data has none,
@@ -908,6 +929,8 @@ pub struct AppliedCalibration {
     pub disc_geometry: Option<BrakeDiscGeometry>,
     /// `chassis.steerComplianceDegPerKN` ([`steer_compliance_deg_per_kn`]).
     pub steer_compliance_deg_per_kn: Option<f64>,
+    /// Each slick's `pressureData.setPsi`, front and rear ([`cold_pressure_psi`]).
+    pub cold_pressure_psi: Option<[f64; 2]>,
     /// `lutYaw_CL_mult` of every wing, as its gain per radian ([`aero_yaw_gain`]).
     pub aero_yaw_gain: Option<f64>,
     /// The static toe the config leaves out, front and rear (°, + in; [`static_toe_deg`]). The car's own data, so no
@@ -974,6 +997,7 @@ impl AppliedCalibration {
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
                 steer_compliance_deg_per_kn: steer_compliance_deg_per_kn(id),
+                cold_pressure_psi: cold_pressure_psi(id),
                 aero_yaw_gain: aero_yaw_gain(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
@@ -1012,6 +1036,7 @@ impl AppliedCalibration {
             || self.throttle_map.is_some()
             || self.disc_geometry.is_some()
             || self.steer_compliance_deg_per_kn.is_some()
+            || self.cold_pressure_psi.is_some()
             || self.aero_yaw_gain.is_some()
     }
 
@@ -1023,7 +1048,7 @@ impl AppliedCalibration {
     /// home], upshiftRampS, discGeometry: [{diameterMm, thicknessMm, vented, duct}, …],
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, rearHardpoints: [[x, y, z], …], tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN` and `aeroYawGain` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]` and `aeroYawGain` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1102,6 +1127,9 @@ impl AppliedCalibration {
         }
         if let Some(c) = self.steer_compliance_deg_per_kn {
             json["steerComplianceDegPerKN"] = lc_sim::serde_json::json!(c);
+        }
+        if let Some(p) = self.cold_pressure_psi {
+            json["coldPressurePsi"] = lc_sim::serde_json::json!(p);
         }
         if let Some(g) = self.aero_yaw_gain {
             json["aeroYawGain"] = lc_sim::serde_json::json!(g);
@@ -1230,6 +1258,32 @@ pub fn steer_compliance_deg_per_kn(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "amg-gt3" | "lc-gt3" => Some(0.22),
         _ => None,
+    }
+}
+
+/// The cold pressures (psi, at the config's 25 °C) car `car_id`'s slicks start at on V4, front and rear, in place of its
+/// config's (the module's **Cold pressures**).
+#[must_use]
+pub fn cold_pressure_psi(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "porsche-911-rsr" => Some([17.5, 19.0]),
+        "ferrari-488-gte" => Some([18.0, 18.5]),
+        "aston-vantage-gte" => Some([18.0, 19.0]),
+        "bmw-m6-gt3" => Some([18.0, 20.0]),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s cold pressures on `config`'s slicks ([`cold_pressure_psi`]), the rear's in its override.
+fn apply_cold_pressure(car_id: &str, config: &mut CarPhysicsConfig) {
+    let Some([front, rear]) = cold_pressure_psi(car_id) else { return };
+    for (compound, data) in &mut config.tyre_compounds {
+        if is_wet_weather(*compound) {
+            continue;
+        }
+        data.pressure_data.set_psi = Some(front);
+        let o = data.rear_override.get_or_insert_with(|| lc_sim::serde_json::from_str("{}").expect("an empty rear override"));
+        o.pressure_data.get_or_insert_with(|| lc_sim::serde_json::from_str("{}").expect("an empty pressure override")).set_psi = Some(rear);
     }
 }
 
@@ -2563,14 +2617,15 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// Car `car_id`'s V4 tyre load curve, grip scales, brake torque, differential, lift, drag, aero kit, power and upshift
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), each compound's friction across and
 /// along and the peak slip that goes with it (front, and the rear override's own; the rain tyres' as the starting slick's),
-/// the FFB reference with the lateral, the lift ([`lift_scale`]), its loss with yaw ([`aero_yaw_gain`]), the drag
-/// ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears ([`gear_ratios`]), the upshift
-/// ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness ([`steer_compliance_deg_per_kn`]). A
-/// car not listed is left as it is.
+/// the slicks' cold pressures ([`cold_pressure_psi`]), the FFB reference with the lateral, the lift ([`lift_scale`]), its loss
+/// with yaw ([`aero_yaw_gain`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears
+/// ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness
+/// ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
     apply_dx_curve(car_id, config);
+    apply_cold_pressure(car_id, config);
     let change = |compound: PhysicsTyreCompound, data: &TyresCompoundData| -> Option<[TyreChange; 2]> {
         let [(mu_f, peak_f), (mu_r, peak_r)] = axle_tyres(data);
         Some([TyreChange::dry(car_id, compound, 0, mu_f, peak_f)?, TyreChange::dry(car_id, compound, 1, mu_r, peak_r)?])

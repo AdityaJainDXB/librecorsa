@@ -66,6 +66,7 @@ export const CAR_CALLABLE = [
   "applyChassisSetup",
   "setLiveTuner",
   "useV4Brakes",
+  "useV4ColdPressures",
   "setOvertakingRules",
   "invalidateLap",
   "setDamageEffects",

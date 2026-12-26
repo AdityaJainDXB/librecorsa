@@ -80,7 +80,7 @@ export function fitSessionCar(car: SimulatorCar, o: SessionCarFit): FittedSessio
 
   // Capture the car's defaults first, then apply its saved tyre setup (if any)
   const tyreDefaults = car.getTyreSetup();
-  const tyreSetup = loadTyreSetup(vehicle) ?? tyreDefaults;
+  const tyreSetup = loadTyreSetup(vehicle, o.v4) ?? tyreDefaults;
   car.setTyreSetup(tyreSetup);
   // and its garage chassis setup (clamped to this car's own setup sheet)
   const chassis = clampChassisToCarSheet(vehicle, loadChassisSetup(vehicle));
