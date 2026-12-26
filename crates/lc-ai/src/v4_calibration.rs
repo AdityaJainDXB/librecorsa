@@ -61,7 +61,7 @@
 //! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
 //! | ferrari-488-gte | ×1.20 | ×0.95 | config's | 3800 |
 //! | porsche-911-rsr | ×1.062 (+20 % in all) | ×0.90 | config's | 3900 |
-//! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
+//! | aston-vantage-gte | ×1.071 (+20 % in all) | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
 //! | bmw-m6-gt3 | ×1.115 | ×1.00 | 4600 | 4046 |
 //! | oreca-07 | config's | config's | 5500 | 3900 |
@@ -72,7 +72,7 @@
 //! | copa-montana | config's | config's | 4240 | 2221 |
 //! | zonda-c12r | config's | config's | 6330 | 5000 |
 //!
-//! The scales put each car's limit lap 0.2–1.5 % under the real IMSA qualifying pole of its class, on the mean of
+//! The scales put each car's limit lap from 0.3 % over to 1.5 % under the real IMSA qualifying pole of its class, on the mean of
 //! Sebring, Watkins Glen, Road America and VIR. The Oreca's is fitted to its lap ratio to the AMG instead (below).
 //!
 //! **Tyre load curve** ([`tyre_load_curve`], applied by [`apply_grip_and_brakes`] before the grip scale): every dry
@@ -985,10 +985,13 @@ pub fn grip_scale(car_id: &str) -> Option<GripScale> {
         // figures fix the tyre and the downforce together, not how they share it: at ×1.13 and its data's downforce it did
         // the same with more grip in slow corners, where no figure of a GTE car is published
         "porsche-911-rsr" => (1.20 / 1.13, 0.90),
-        // The same poles (the GTLM field's; the Vantage never raced GTLM in IMSA), at its real weight and on its data's
-        // brakes: about 0.8 % under them on the mean, 0.6 % ahead of the 911 RSR, whose data has the same tyre and whose class
-        // was balanced to one pace
-        "aston-vantage-gte" => (1.107, 0.92),
+        // +20 % across over the car's data, 1.12 of it the class balance's, as the 911 RSR [analogue: the same class and tyre
+        // maker, and the two data sets have the same tyre]. At its real weight and on its data's brakes that is within 0.3 % of
+        // the same poles on the mean (the GTLM field's; the Vantage never raced GTLM in IMSA) and of the RSR, whose class was
+        // balanced to one pace; on its data's grip it would be 5 % over them. Its downforce stays the data's, 503 kg at 200
+        // km/h, the least of the three: this is the V8 car of 2017, which its team called a low-drag one beside its successor
+        // of 2018 (https://racer.com/2017/11/21/analysis-developing-the-2018-vantage-gte/)
+        "aston-vantage-gte" => (1.20 / 1.12, 0.92),
         // A limit lap against the real GTP qualifying poles (IMSA 2023/24, dry; Sebring, Watkins Glen, Road America: VIR
         // has none), with its V4 drag ([`drag_scale`]): 5 % less across puts it about 1.0 % under them on the mean (1.4 /
         // 1.4 / 0.3 %), from 1.8 % at ×0.97. Daytona's infield (IMSA's S1) then runs within 1.2 % of the AMG's ratio to
