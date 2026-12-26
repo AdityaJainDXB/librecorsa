@@ -101,9 +101,9 @@ In a race, touching a barrier while moving deletes that lap and is one strike (o
 
 ### Safety rating
 
-Drivers in the open races have a safety rating from 0 to 100, shown in the lobby and on their profile with a letter from A to E. It starts at 50. After each race it climbs with the distance you drive (distance close to another car counts twice), more slowly the higher it is, and falls with incidents: contact, being sent to the pits or taken out by race control, and track-limits strikes. One race moves it by 15 at most.
+Drivers in the open races have a safety rating from 0 to 100, shown in the lobby and on their profile with a letter from A to E. It starts at 50. Only races with at least one other driver on the grid are rated: if you are alone at the start, you race the AI on your own device and your rating stays as it is. After each rated race it climbs with the distance you drive (distance close to another car counts twice), more slowly the higher it is, and falls with incidents: contact, being sent to the pits or taken out by race control, and track-limits strikes. One race moves it by 15 at most.
 
-Under 20 you race as a ghost, which no car can touch, until your rating is back to **30** the first time and **40** every time after. While you are a ghost the rating climbs with your distance alone, and track-limits strikes cost nothing; what race control counts itself still does. The lobby and the notice at the start tell you your rating, the one you need and about how many clean races that is. Only you see that.
+Under 20 you race as a ghost, which no car can touch, until your rating is back to **30** the first time and **40** every time after. While you are a ghost the rating climbs with your distance alone, and track-limits strikes cost nothing; what race control counts itself still does. The lobby and the notice at the start tell you your rating, the one you need and about how many clean races with another driver that is. Only you see that.
 
 ## Lap boards
 
