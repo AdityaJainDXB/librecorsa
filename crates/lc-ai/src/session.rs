@@ -486,10 +486,13 @@ impl LiveControls {
 ///
 /// `preset` is `green`, `light`, `medium`, `natural`, `heavy` or `saturated` (the rubber the road starts with at its
 /// next restart), `timeScale` the evolution's rate (≥ 0: 1 real time, 0 a road that never changes). Both required.
+/// `even` (absent: false) is a road a V4 tyre has the whole of its grip on wherever it is, as on a time trial's, while its
+/// rubber and marbles go down as on any other: the road of a drive whose laps are ranked with a time trial's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TrackSurface {
     pub preset: SurfaceGripPreset,
     pub time_scale: f64,
+    pub even: bool,
 }
 
 impl TrackSurface {
@@ -498,7 +501,7 @@ impl TrackSurface {
     pub fn from_json_str(json: &str) -> Result<Self, String> {
         const WHAT: &str = "track surface";
         let o = object(json, WHAT)?;
-        known(&o, WHAT, &["preset", "timeScale"])?;
+        known(&o, WHAT, &["preset", "timeScale", "even"])?;
         let preset = match o.get("preset").and_then(Value::as_str) {
             Some("green") => SurfaceGripPreset::Green,
             Some("light") => SurfaceGripPreset::Light,
@@ -508,7 +511,7 @@ impl TrackSurface {
             Some("saturated") => SurfaceGripPreset::Saturated,
             _ => return Err(format!("{WHAT}: preset is not green, light, medium, natural, heavy or saturated")),
         };
-        Ok(Self { preset, time_scale: at_least(&o, WHAT, "timeScale", 0.0)? })
+        Ok(Self { preset, time_scale: at_least(&o, WHAT, "timeScale", 0.0)?, even: optional_bool(&o, WHAT, "even")?.unwrap_or(false) })
     }
 }
 

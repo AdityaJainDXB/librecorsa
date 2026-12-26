@@ -450,6 +450,17 @@ impl CarSlot {
         true
     }
 
+    /// A car with no flaps that no driver of the sim's has. The page did not always give such a car its place on the lap,
+    /// and the laps on the boards were driven that way: an even road takes it as if it had none.
+    fn unplaced_on_even_road(&self) -> bool {
+        self.driver.is_none() && !self.vehicle.drs_fitted
+    }
+
+    /// How far along the lap an even road is read and warmed by this car (its warmth is all there is to read on it).
+    fn even_road_s(&self) -> f64 {
+        if self.unplaced_on_even_road() { self.odometer_m } else { self.road.s_m }
+    }
+
     /// Phase 1: one fixed step of this car alone.
     #[allow(clippy::too_many_arguments)]
     fn step_alone(
@@ -457,18 +468,25 @@ impl CarSlot {
         input: &VehicleInputs,
         full_2khz: bool,
         env: &VehicleEnv<'_>,
-        evo: Option<(&TrackEvolution, f64, f64)>,
+        evo: Option<EvolvingRoad<'_>>,
         ai: Option<AiView<'_>>,
         pit_lane: Option<&PitLane>,
         pit_limit_ms: f64,
     ) {
         self.contact = false;
         self.vehicle.ai_lite_physics = self.ai_lite && !full_2khz;
-        if let Some((e, wetness, severity)) = evo {
+        if let Some(EvolvingRoad { e, wetness, severity, even }) = evo {
             let r = self.road;
-            e.sample_into(r.s_m, r.lateral_m, r.racing_line_lat_m, wetness, severity, &mut self.evolution);
-            // V4: each wheel on the rubber, the marbles and the water under it
-            if self.vehicle.model == PhysicsModel::V4 {
+            let s = if even { self.even_road_s() } else { r.s_m };
+            e.sample_into(s, r.lateral_m, r.racing_line_lat_m, wetness, severity, &mut self.evolution);
+            if even {
+                // All of its tyres' grip everywhere on it, and no marbles
+                (self.evolution.wheel_grip_multiplier, self.evolution.wheel_marble_level) = ([1.0; 4], [0.0; 4]);
+                if let Some(d) = self.driver.as_mut() {
+                    d.road_grip = 1.0;
+                }
+            } else if self.vehicle.model == PhysicsModel::V4 {
+                // V4: each wheel on the rubber, the marbles and the water under it
                 let on = WheelsOnRoad::of(&self.vehicle, &r, e.track_length_m());
                 let water = EVOLUTION_WHEELS.map(|i| self.vehicle.wheel_water_depth_mm(i));
                 // (a dry wheel beside a wet one is dry, as the tyre has it: `VehiclePhysics::wheel_wetness`)
@@ -543,7 +561,9 @@ impl CarSlot {
         // The 2026 energy rules this step (V4)
         self.energy.apply(&mut self.vehicle, &vin, ai_energy);
         self.vehicle.step(FIXED_DT, &vin, env);
-        if self.recover_if_lost(env, ai) {
+        // (on an even road back to where it last stood, as before; elsewhere to the middle of the road)
+        let unplaced = evo.is_some_and(|r| r.even) && self.unplaced_on_even_road();
+        if self.recover_if_lost(env, if unplaced { None } else { ai }) {
             return;
         }
         self.observe_track_limits_v4(env.ground, ai.map(|a| a.track));
@@ -679,6 +699,16 @@ const WORLD_COVERAGE: &str = r#""pitLimiter":true,"inPit":true"#;
 /// The autopilot's flap button (`F12026CarSim.autopilot`): pressed while the flaps may open and are shut, flat out.
 fn ai_flap_press(v: &VehiclePhysics, vin: &VehicleInputs) -> bool {
     v.telemetry.drs_available && !v.drs_open && vin.throttle > 0.95
+}
+
+/// The live road as a car finds it in phase 1: its evolution, how wet it is and what that costs, and whether it is even
+/// ([`SimWorld::road_is_even`]).
+#[derive(Clone, Copy)]
+struct EvolvingRoad<'a> {
+    e: &'a TrackEvolution,
+    wetness: f64,
+    severity: f64,
+    even: bool,
 }
 
 /// What a car's driver reads of the field in phase 1: the AI track, every car's place (slot order) and its own slot.
@@ -1020,7 +1050,7 @@ impl SimWorld {
     fn step_cars(&mut self, inputs: &[VehicleInputs; MAX_GRID_CARS]) {
         let ground = &self.ground;
         let walls = self.walls.as_ref();
-        let evo = self.track_evolution.as_ref().map(|e| (e, self.wetness, self.wet_severity));
+        let evo = self.track_evolution.as_ref().map(|e| EvolvingRoad { e, wetness: self.wetness, severity: self.wet_severity, even: self.road_is_even() });
         let full = self.all_full_2khz;
         let n = self.slots.len();
         let field = self.ai.as_deref().map(|f| (&f.track, &f.cars[..n + f.remote_count]));
@@ -1407,6 +1437,12 @@ impl SimWorld {
         }
     }
 
+    /// A V4 tyre has the whole of its grip everywhere on the road: a time trial's ([`Self::hold_full_grip`]), or one the
+    /// session has given as even ([`TrackSurface`]).
+    fn road_is_even(&self) -> bool {
+        self.physics_model == PhysicsModel::V4 && (self.full_grip_held || self.track_surface.is_some_and(|t| t.even))
+    }
+
     /// Starts the live track evolution (`track_length_m` a lap, the road at `base_track_temp_c`, rubber at its
     /// natural level) in place of any before: from the next step every car lays rubber and marbles where it drives
     /// and reads the road's grip there, and in a V4 world the two-layer asphalt runs. Without an AI track a car's
@@ -1430,8 +1466,8 @@ impl SimWorld {
         self.evolution_auto = false;
     }
 
-    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate at once, the preset's rubber
-    /// at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
+    /// The road's rubber at a start and how fast it evolves ([`TrackSurface`]): the rate and whether it is
+    /// even at once, the preset's rubber at the road's next restart ([`Self::reset_track_evolution`], or a new evolution).
     ///
     /// # Errors
     /// JSON that is not a surface; nothing changes.
@@ -1445,7 +1481,7 @@ impl SimWorld {
     }
 
     /// Time trials: the road held at full grip, rubber 1 everywhere and no marbles, from now and in any new evolution;
-    /// let go, it evolves again from where it is.
+    /// let go, it evolves again from where it is. A V4 tyre has all of its grip everywhere on it.
     pub fn hold_full_grip(&mut self, on: bool) {
         self.full_grip_held = on;
         if let Some(e) = self.track_evolution.as_mut() {
@@ -1500,13 +1536,16 @@ impl SimWorld {
     }
 
     /// Phase 3: each car, in slot order, lays rubber and marbles and heats the road where it is (its sliding power
-    /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls); in a V4
-    /// world the asphalt then steps one fixed step; every car's odometer moves on.
+    /// at its road frame; a V4 car's four wheels each at their own place, as each takes its grip, while it rolls, unless the
+    /// road is even); in a V4 world the asphalt then steps one fixed step; every car's odometer moves on.
     fn evolve_track(&mut self) {
+        let even = self.road_is_even();
         if let Some(e) = self.track_evolution.as_mut() {
             for slot in &self.slots {
                 let (r, v) = (slot.road, &slot.vehicle);
-                if v.model == PhysicsModel::V4 {
+                if even {
+                    e.deposit_car_pass(slot.even_road_s(), r.lateral_m, r.racing_line_lat_m, sliding_power_w(v), FIXED_DT);
+                } else if v.model == PhysicsModel::V4 {
                     let speed = v.speed_ms();
                     if speed > ROLLING_MS {
                         for (k, i) in EVOLUTION_WHEELS.into_iter().enumerate() {

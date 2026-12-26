@@ -107,6 +107,7 @@ fn each_json_is_checked_and_a_restart_needs_a_road() {
         r#"{"preset": "natural", "timeScale": -1}"#,
         r#"{"preset": "natural", "timeScale": "fast"}"#,
         r#"{"preset": "natural", "timeScale": 1, "marbles": 0}"#,
+        r#"{"preset": "natural", "timeScale": 1, "even": 1}"#,
         "null",
     ] {
         assert!(w.set_track_surface_json(bad).is_err(), "{bad}");

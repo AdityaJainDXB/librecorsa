@@ -394,6 +394,7 @@ import { ShowroomGarage } from "@/lib/render/showroom-garage";
 import { webHidFfb, wheelFfb } from "@/lib/input/wheel-ffb";
 import { simMode } from "@/lib/sim/runtime/sim-mode";
 import type { V4PlaySession } from "@/lib/v4-session-adapter";
+import { evenRoad } from "@/lib/v4-session-inputs";
 import type { TrackColliderBuffers, TrackWallBuffers } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import type { SabHudRuntime } from "@/components/hud/sab-hud-source";
 import { createSimHost } from "@/lib/sim/runtime/sim-host";
@@ -2956,6 +2957,7 @@ export class DriveSession {
                 out.airC = w.ambientC;
                 out.surfacePreset = w.conditions.surfacePreset ?? "natural";
                 out.surfaceTimeScale = w.conditions.surfaceTimeScale ?? 1;
+                out.roadEven = evenRoad(raceNow().kind === "practice" && !quali, out.surfacePreset);
                 out.fullGripHeld = env.trackEvolution.fullGrip;
                 out.roadRestarts = env.weatherRestarts;
                 return true;

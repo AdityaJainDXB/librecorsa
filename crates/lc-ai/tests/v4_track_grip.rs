@@ -1,7 +1,8 @@
 //! V4's tyres drive on the road's rubber and marbles as each finds them (`TrackEvolution::sample_wheels_into`): a wheel
 //! in the marbles has less grip than one on the line and picks them up, a wheel in the water less than one out of it, and
 //! the line the rubber lies along is the car's own, its driver's or, for a car a player drives, the one it was given.
-//! A line with all its rubber down leaves a tyre the whole of its grip, any other road less.
+//! A line with all its rubber down leaves a tyre the whole of its grip, any other road less, and an even road (a time
+//! trial's, a solo drive's) the whole of it everywhere.
 use lc_ai::SimWorld;
 use lc_ai::spline::{AiTrack, CenterlineSample};
 use lc_math::det64;
@@ -81,6 +82,83 @@ fn a_line_with_all_its_rubber_down_leaves_a_tyre_the_whole_of_its_grip() {
     assert!(full.iter().all(|&g| g <= 1.0 && g > 1.0 - 1e-9), "{full:?}");
     assert!(natural.iter().all(|g| (g - NATURAL).abs() < 1e-6) && (0.975..0.98).contains(&NATURAL), "{natural:?}");
     assert!(green.iter().all(|g| (0.94..0.945).contains(g)), "{green:?}");
+}
+
+#[test]
+fn an_even_road_leaves_a_tyre_the_whole_of_its_grip_everywhere_on_it() {
+    // A time trial's and a solo drive's, the second green and wet with marbles on it: on the line, on the rubber's edge and
+    // out among the marbles. The same road not given as even leaves less
+    let lane = |lateral_m: f64, held: bool, even: bool| {
+        let mut w = world(2000.0);
+        w.set_track_surface_json(&format!(r#"{{"preset": "green", "timeScale": 1, "even": {even}}}"#)).unwrap();
+        w.reset_track_evolution().unwrap();
+        w.hold_full_grip(held);
+        if !held {
+            w.track_evolution_mut().unwrap().lane_marbles.fill(0.5);
+            w.set_water_mm(1.0);
+        }
+        let track = w.ai_track().unwrap().clone();
+        let (x, y, z) = track.world_pos(100.0, lateral_m);
+        w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, track.heading_rad(100.0), 40.0).unwrap();
+        let mut least = [1.0_f64; 4];
+        for _ in 0..200 {
+            w.step_500hz(&[VehicleInputs { throttle: 0.5, ..VehicleInputs::default() }; lc_ai::MAX_GRID_CARS]);
+            let v = &w.cars()[0].vehicle;
+            assert_eq!(v.wheel_marble_level == [0.0; 4], held || even, "{:?}", v.wheel_marble_level);
+            for (l, g) in least.iter_mut().zip(v.wheel_evo_grip) {
+                assert!(g <= 1.0);
+                *l = l.min(g);
+            }
+        }
+        least
+    };
+    for lateral_m in [0.0, 2.5, -4.0, 5.5] {
+        for (held, even) in [(true, false), (true, true), (false, true)] {
+            assert_eq!(lane(lateral_m, held, even), [1.0; 4], "{lateral_m} m from the line, held {held}, even {even}");
+        }
+        assert!(lane(lateral_m, false, false).iter().all(|&g| g < 0.95), "{lateral_m} m from the line");
+    }
+}
+
+#[test]
+fn an_even_road_drives_the_same_with_and_without_the_cars_place_on_the_lap() {
+    // The laps on the boards were driven with no AI track (a car with no flaps) and the road's warmth read by the car's
+    // odometer: with its place on the lap and its line it goes the same way to the bit, sliding tyres warming the road,
+    // over more than a lap of a short circle
+    let run = |placed: bool, held: bool| {
+        let track = circle(60.0);
+        let len = track.length_m;
+        let (x, y, z) = track.world_pos(20.0, 0.0);
+        let yaw = track.heading_rad(20.0);
+        let mut w = SimWorld::on_flat_ground();
+        w.init_track_evolution(len, 32.0);
+        if placed {
+            w.load_ai_track(track);
+            w.load_ai_line(2, &[0.0, 3.0, len * 0.5, -2.0]).unwrap();
+            w.set_road_line(0, 2).unwrap();
+        }
+        w.set_track_surface_json(r#"{"preset": "natural", "timeScale": 1, "even": true}"#).unwrap();
+        w.hold_full_grip(held);
+        w.reset_track_evolution().unwrap();
+        w.set_sky(700.0, 0.1, 0.5, 24.0).unwrap();
+        w.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, yaw, 22.0).unwrap();
+        let mut seen = Vec::new();
+        for step in 0..15_000 {
+            let steer = -0.35 - 0.25 * det64::sin(f64::from(step) * 0.002);
+            w.step_500hz(&[VehicleInputs { throttle: 0.55, steer, ..VehicleInputs::default() }; lc_ai::MAX_GRID_CARS]);
+            let v = &w.cars()[0].vehicle;
+            let tyres = v.wheels.each_ref().map(|q| [q.fx, q.fy, q.fz, q.omega, q.surface_temp_c].map(f64::to_bits));
+            seen.push(([v.position.x, v.position.z, v.velocity.x, v.velocity.z, v.angular_velocity.y, v.track_temp_c].map(f64::to_bits), tyres));
+        }
+        assert!(w.cars()[0].odometer_m > 1.2 * len, "{} m driven", w.cars()[0].odometer_m);
+        let warmed = f64::from_bits(seen.iter().map(|s| s.0[5]).max().unwrap());
+        (seen, warmed)
+    };
+    for held in [false, true] {
+        let ((alone, warmest), (placed, _)) = (run(false, held), run(true, held));
+        println!("held {held}: the road up to {warmest:.2} °C under the car");
+        assert_eq!(alone.iter().zip(&placed).position(|(a, b)| a != b), None, "held {held}: the first step apart");
+    }
 }
 
 #[test]
