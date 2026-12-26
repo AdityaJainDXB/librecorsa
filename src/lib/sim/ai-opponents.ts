@@ -6250,6 +6250,17 @@ export class AiOpponentField implements AiRace {
     if (me) this.raceControl.penalise(this.raceTimeS, me.code, seconds, reason, detail, true);
   }
 
+  /** The player gives the race up: out of it as not finished, which ends it, as a wreck of theirs does (`applyDamage`) */
+  public retirePlayer(reason: DnfReason): void {
+    const me = this.cars.find((c) => c.isPlayer);
+    if (!me || me.retired || me.finishTimeS !== null) return;
+    me.retired = true;
+    me.retiredAtS = this.raceTimeS;
+    me.retiredReason = reason;
+    this.incidents.push({ kind: 'retired', code: me.code, isPlayer: true, s: me.sim.sMeters, reason });
+    this.phase = 'finished';
+  }
+
   /** The pit crew repaired the player's car: the field's damage model starts over, and so do its effects on the car */
   public repairPlayerDamage(): void {
     const me = this.cars.find((c) => c.isPlayer);

@@ -961,6 +961,19 @@ function raceFuel(): void {
   }
 }
 
+// 22. A dry car retires (the only way out it has): not finished, out of fuel, and the race is over
+{
+  const r = rig(3, 140);
+  const { field } = r;
+  field.startRace(true);
+  for (let i = 0; i < 8 * 60; i++) field.update(1 / 60);
+  const me = () => field.status().results?.find((e) => e.isPlayer);
+  field.retirePlayer?.("fuel");
+  field.update(1 / 60);
+  check("22. the player retired: the race is over", field.status().phase === "finished", field.status().phase);
+  check("22. ... with them not finished, out of fuel", me()?.dnf === true && me()?.dnfReason === "fuel", `dnf ${me()?.dnf}, ${me()?.dnfReason}`);
+}
+
 raceFuel();
 console.log(failures ? `\n${failures} of ${checks} checks failed.` : `\nAll ${checks} V4 AI field checks passed.`);
 process.exit(failures ? 1 : 0);

@@ -10775,20 +10775,21 @@ export class DriveSession {
           asked: recoveryAsked === "tow",
           timeS: plan.timeS,
         });
-        // Retiring: from an online race (said to the room, then watching it), or an AI race whose field can retire the
-        // player. Not for a car that merely stands off the road, and not in practice, which has nothing to retire from
+        // Retiring: from an online race (said to the room, then watching it), or a dry car in an AI race, which has no
+        // other way out. Not for a car that merely stands off the road, and not in practice, which has nothing to retire from
         const retireOffered =
           immobileNow?.actions === true &&
           immobileNow.cause !== "off_road" &&
           !tow.towing &&
-          (mpRace ? !mpRace.spectating && !mpRace.selfRetired && mpFrame?.phase === "racing" : typeof aiField?.retirePlayer === "function");
+          (mpRace ? !mpRace.spectating && !mpRace.selfRetired && mpFrame?.phase === "racing" : immobileNow.cause === "fuel" && typeof aiField?.retirePlayer === "function");
         const retireStep = retireAsk.update({ dtS: dtSeconds, offered: retireOffered, held: controlHeld && brakeHeld, asked: recoveryAsked === "retire" });
         if (padRestartHeldSinceMs !== null && retireOffered && controlHeld && brakeHeld) padRestartRetireHold = true;
         if (retireStep.retire && immobileNow) {
           console.info(`[race] retired (${immobileNow.cause})`);
           padRestartHeldSinceMs = null;
-          if (mpRace) mpRace.retire(immobileNow.reason ?? (immobileNow.cause === "fuel" ? "fuel" : "damage"));
-          else aiField?.retirePlayer?.();
+          const why = immobileNow.reason ?? (immobileNow.cause === "fuel" ? "fuel" : "damage");
+          if (mpRace) mpRace.retire(why);
+          else aiField?.retirePlayer?.(why);
         }
         // Towed to the box in a race: the old set is still on, and a stop can be asked for with the same control
         const stopOffered = immobileNow === null && driving && !physics.aiAutopilot && physics.telemetry.pit?.askStop === true;
