@@ -6010,6 +6010,9 @@ export class DriveSession {
       // The loading screen, title menu and setup own the keyboard outside the car
       if (appPhaseNow !== "driving") return;
       this.unlockAudio();
+      // A browser's or the system's shortcut (Cmd + M, Cmd + R, Ctrl + W) is not the game's: it switches nothing and
+      // drives nothing
+      if (physicalKeys.isShortcut(e, keyLookup)) return;
       // polish:B any key skips the podium shot (not a key held over the line) and does nothing else
       if (podium.playing) {
         if (!e.repeat) podium.skip();

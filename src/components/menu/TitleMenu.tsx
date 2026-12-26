@@ -1038,8 +1038,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLElement | null>(null);
   const { mode } = useInputMode();
-  // The music's footer control: once a track has played, or while the music is switched off
-  const musicShown = Boolean(props.onToggleMusicMute) && (Boolean(props.nowPlaying) || props.musicMuted === true);
+  // The music's footer control: once a track has played, or while the music is switched off or the whole game is muted
+  const musicShown = Boolean(props.onToggleMusicMute) && (Boolean(props.nowPlaying) || props.musicMuted === true || props.isMuted);
   const units = useUnits();
   const t = useTranslations("menu.title");
   const tc = useTranslations("menu.career");
@@ -1699,6 +1699,8 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
       musicMuted={props.musicMuted === true}
       onSkip={props.onSkipTrack}
       onToggleMute={props.onToggleMusicMute!}
+      muted={props.isMuted}
+      onUnmute={props.onToggleMute}
     />
   ) : null;
 
@@ -2124,7 +2126,9 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
 
         <footer className={styles.footer}>
           <ShellPrompts prompts={prompts} phonePrompts={phonePrompts} />
-          <div className={styles.footerLinks}>{links}</div>
+          {/* Muted, the music's line comes before the links: where the footer wraps, the second row may be below the
+              window's edge. By `order`, so its switch stays the same element and keeps the cursor */}
+          <div className={styles.footerLinks} style={props.isMuted ? { order: 1 } : undefined}>{links}</div>
           {music}
         </footer>
         <Modal title={moreLabel} open={moreOpen} onClose={() => setMoreOpen(false)} size="md">

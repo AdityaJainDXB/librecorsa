@@ -41,6 +41,7 @@ import { PauseMenu } from "./hud/PauseMenu";
 import { HudEditor } from "./hud/HudEditor";
 import { CameraToast } from "./hud/CameraToast";
 import { DriveModeToast } from "./hud/DriveModeToast";
+import { MuteToast } from "./hud/MuteToast";
 import { F12026ChannelsPanel } from "./hud/F12026ChannelsPanel";
 import { MultiPageMfd } from "./hud/MultiPageMfd";
 import { useLapDeltaTracker } from "./hud/useLapDelta";
@@ -1479,6 +1480,11 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
       cameraMode={cameraMode}
       active={!paused && !props.seatPanel && !podiumUp && !showUp}
       freeCameraKey={props.keyNames?.freeCamera}
+    />
+    <MuteToast
+      muted={props.isMuted}
+      active={!paused && !props.seatPanel && !podiumUp && !showUp}
+      muteKey={props.keyNames?.mute}
     />
     <DriveModeToast
       modes={telemetry.liveTuner?.driveModes}
