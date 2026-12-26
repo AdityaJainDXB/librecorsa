@@ -1734,28 +1734,32 @@ export class DriveSession {
       const lane = pitStop.lane;
       // (the driven car's: V4's while it drives, whose place the race's distance has counted)
       const fromS = playerLapS();
-      let toS: number;
-      if (!toGrid && box && lane && physics.restorePose) {
-        toS = lane.trackSAt(box.laneM);
-        boxHold.held = true;
-        physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: toS, pitLane: true });
-      } else {
-        const slot = track.spawnGrid[track.spawnGrid.length - 1];
-        if (slot && physics.restorePose) {
-          toS = slot.s;
-          physics.restorePose({ x: slot.position[0], z: slot.position[2], yawRad: slot.yawRad, speedMs: 0, s: slot.s });
+      let toS = 0;
+      const keepsFuel = placeKeepingFuel(() => {
+        if (!toGrid && box && lane && physics.restorePose) {
+          toS = lane.trackSAt(box.laneM);
+          boxHold.held = true;
+          physics.restorePose({ x: box.x, z: box.z, yawRad: box.yawRad, speedMs: 0, s: toS, pitLane: true });
         } else {
-          toS = (((L - 12) % L) + L) % L;
-          physics.teleportToDistance(toS, 0, 0, true);
+          const slot = track.spawnGrid[track.spawnGrid.length - 1];
+          if (slot && physics.restorePose) {
+            toS = slot.s;
+            physics.restorePose({ x: slot.position[0], z: slot.position[2], yawRad: slot.yawRad, speedMs: 0, s: slot.s });
+          } else {
+            toS = (((L - 12) % L) + L) % L;
+            physics.teleportToDistance(toS, 0, 0, true);
+          }
         }
-      }
+      });
       if (mpRace) {
         const back = (((fromS - toS) % L) + L) % L;
         mpRace.lapClock.rewindTo(toS, raceTimeS, mpRace.lapClock.distM - back);
         mpRace.lapClock.invalidateCurrentLap();
       }
-      // The V4 sim's car goes where the TS car was put, on its next frame (a new car there: see respawn())
-      v4Play?.respawn();
+      // The V4 sim's car goes where the TS car was put, on its next frame: with its fuel in a race that burns it
+      // (`putBack`), else a new car there (see respawn())
+      if (keepsFuel) v4Play?.putBack(physics.tireCompound);
+      else v4Play?.respawn();
       v4PitLane.respawned();
       wheelFfb.stop();
       lapRecorder.invalidateCurrentLap();
@@ -2527,8 +2531,23 @@ export class DriveSession {
     let v4RemoteFedTo: V4PlaySession | null = null;
     /** A flashback is bringing V4's whole world back (its car 0 with it): the player's car put back is not respawned */
     let v4WorldRestoring = false;
-    /** V4's car is moved as it is (`moveCar`: its tyres kept) to where the page's is being put: not respawned there */
+    /** V4's car is moved (`moveCar`) to where the page's is being put: not respawned there */
     let v4CarMoved = false;
+    /**
+     * A tow or the autopilot's rescue: `place` puts the page's car somewhere else. True in a race that burns fuel, its
+     * tank not empty: V4's car is then not spawned there as it is placed, and the caller moves it as it is (`putBack`),
+     * since a new one would be given the race's starting load again
+     */
+    const placeKeepingFuel = (place: () => void): boolean => {
+      const keeps = aiFieldOf(raceNow())?.fuelUse === true && drivenTel().fuelKg > 0;
+      v4CarMoved = keeps;
+      try {
+        place();
+      } finally {
+        v4CarMoved = false;
+      }
+      return keeps;
+    };
     /**
      * The damage level the page judges the player's car by, for V4's own damage: an AI race's, practice's (the Practice
      * Damage setting, where it is judged), else none. Set each driving frame
@@ -10369,7 +10388,11 @@ export class DriveSession {
               })
             ) {
               const s = playerLapS();
-              physics.teleportToDistance(s, 0, aiLineOffsetM(track.getSampleAtDistance(s), physics.racingLineId ?? "f1"), true);
+              if (placeKeepingFuel(() => physics.teleportToDistance(s, 0, aiLineOffsetM(track.getSampleAtDistance(s), physics.racingLineId ?? "f1"), true))) {
+                v4Play.putBack(physics.tireCompound);
+                v4PitLane.respawned();
+                v4Lap?.invalidate();
+              }
               console.info(`[sim] V4: the car stood ${PILOT_STUCK_S} s on its own driver; put back on the road at ${Math.round(s)} m`);
             }
           }
