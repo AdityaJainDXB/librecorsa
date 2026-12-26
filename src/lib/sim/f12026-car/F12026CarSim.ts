@@ -1572,7 +1572,7 @@ const BOOST_S = 8;
 /** A KERS's AI holds its push button where the next braking is farther than this (m), as the game's AI does */
 const AI_KERS_CLEAR_M = 100;
 const BOOST_COOLDOWN_S = 4;
-const AMBIENT_C = 27;
+export const AMBIENT_C = 27;
 /** Autopilot line holding: lateral acceleration (m/s²) per m off its line and per m/s drifting off it, and its cap */
 const AP_LINE_KP = 2.25;
 const AP_LINE_KD = 2.1;
@@ -2671,7 +2671,7 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   /** The vehicle model whose setup limits, wing steps and fuel this car takes */
-  private get setupCar(): VehicleModelId {
+  public get setupCar(): VehicleModelId {
     const id = this.vehicleId;
     return id === 'lc26' ||
       id === 'lc25' ||
@@ -4562,9 +4562,9 @@ export class F12026CarSim implements SimulatorCar {
     ];
   }
 
-  /** Where the own driver aims at lap distance `s` (m, + right), for the AI section learner */
-  public aiOwnTargetAt(s: number): number {
-    return this.ownTargetAt(s, this.track.getSampleAtDistance(s));
+  /** Where the own driver aims at lap distance `s` (m, + right) with traffic bias `bias`, for the AI section learner */
+  public aiOwnTargetAt(s: number, bias = this.aiLineBiasM): number {
+    return this.ownTargetAt(s, this.track.getSampleAtDistance(s), bias);
   }
 
   /**
@@ -4573,11 +4573,11 @@ export class F12026CarSim implements SimulatorCar {
    * itself goes, as a plan's target is (`planTargetAt`): clamped to the whole kerb room, a pack on lap 1 pushed its
    * cars out onto kerbs the line never takes (the Scirocco at Bridgehampton: lap-1 offs 2 → 6 in 10 races)
    */
-  private ownTargetAt(s: number, sample: TrackSamplePoint): number {
+  private ownTargetAt(s: number, sample: TrackSamplePoint, biasM = this.aiLineBiasM): number {
     const [lo, hi] = this.ownRangeAt(s, sample);
     // No kerb room (`aiOwnKerbShare` 0, or no colliders): the line and its bias kept on the asphalt, as ever
     // (the bias held to the room the barriers leave it, `wallBiasRoomOf`)
-    const bias = this.aiLineBiasM === 0 ? 0 : wallHeldBias(this.ownWallRoom(), s, this.aiLineBiasM);
+    const bias = biasM === 0 ? 0 : wallHeldBias(this.ownWallRoom(), s, biasM);
     if ((this.profile.aiOwnKerbShare ?? OWN_KERB_SHARE) <= 0 || !this.autopilotEdges()) {
       return clamp(aiLineOffsetM(sample, this.line) + bias, lo, hi);
     }
@@ -5034,8 +5034,8 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   /** The tyres' outer edges either side of the car's centre and its axles ahead and behind (`startPose`) */
-  /** This car as `startSpot` reads it */
-  private spotCar(): SpotCar {
+  /** This car as `startSpot` reads it (a follower of its circuit and colliders stands on the same) */
+  public spotCar(): SpotCar {
     return {
       track: this.track,
       profile: this.profile,
