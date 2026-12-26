@@ -131,6 +131,9 @@ pub const TC_LEVEL_PEAK_SHARE: [f64; 12] = [2.0, 1.3, 0.88, 0.81, 0.75, 0.69, 0.
 const TC_WET_RELEASE_SHARE: f64 = 1.0 / 3.0;
 const TC_BLEND_MS: f64 = 40.0 / 3.6;
 const TC_SLIDE_FULL_FROM_LEVEL: f64 = 3.0;
+/// V4's TC holds its target: a cut in proportion to the slip over it settles well above it, so more torque is taken for
+/// as long as the slip stays over, this share of it a second for each whole peak of slip over (at a TC2 of 12).
+const TC_V4_HOLD_RATE: f64 = 14.0;
 /// `ABS_LEVEL_PEAK_SHARE`, levels 1 to 12; a non-factory ABS's dry ladder is its [`NonFactoryAbsDry::peak_share`].
 pub const ABS_LEVEL_PEAK_SHARE: [f64; 12] = [1.6, 1.2, 0.98, 0.93, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
 const ENDURANCE_ABS_MAPS: [[f64; 3]; 12] = [
@@ -1461,6 +1464,8 @@ pub struct DriverAids {
     assist: SteeringAssist,
     steer_cmd: f64,
     tc_cut: f64,
+    /// V4: the share of the torque the TC has taken for the slip staying over its target.
+    tc_trim: f64,
     abs_cut: f64,
     abs_wheel_cut: [f64; 4],
     abs_wheel_out_cut: [f64; 4],
@@ -1488,6 +1493,7 @@ impl DriverAids {
             assist: SteeringAssist::default(),
             steer_cmd: 0.0,
             tc_cut: 1.0,
+            tc_trim: 0.0,
             abs_cut: 1.0,
             abs_wheel_cut: [1.0; 4],
             abs_wheel_out_cut: [1.0; 4],
@@ -1509,6 +1515,7 @@ impl DriverAids {
         self.assist.reset();
         self.steer_cmd = 0.0;
         self.tc_cut = 1.0;
+        self.tc_trim = 0.0;
         self.abs_cut = 1.0;
         self.abs_wheel_cut = [1.0; 4];
         self.abs_wheel_out_cut = [1.0; 4];
@@ -1695,12 +1702,17 @@ impl DriverAids {
         }
         let [dl, dr] = v.driven_wheels;
         let peak = 0.5 * (v.wheels[dl].nominal_peak_drive_slip + v.wheels[dr].nominal_peak_drive_slip);
-        js::round(self.tc_share(level) * peak * 1000.0) / 1000.0
+        js::round(self.tc_share(level, v.model) * peak * 1000.0) / 1000.0
     }
 
-    /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip.
-    fn tc_share(&self, level: usize) -> f64 {
-        if level == 1 { self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]) } else { TC_LEVEL_PEAK_SHARE[level - 1] }
+    /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip. V4 has one share a level for every car; V3's
+    /// TC 1 is the car's own.
+    fn tc_share(&self, level: usize, model: PhysicsModel) -> f64 {
+        if level == 1 && model != PhysicsModel::V4 {
+            self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0])
+        } else {
+            TC_LEVEL_PEAK_SHARE[level - 1]
+        }
     }
 
     /// `electronicAids` at the driver's dials: the throttle, the ignition cut and the four brake pressure shares.
@@ -1766,13 +1778,14 @@ impl DriverAids {
             let mut stage_a_slip = ctl.tc_stage_a_slip;
             let mut release_share = ctl.tc_release_share;
             let non_factory = !cfg.factory_tc && !elec.tc_style_road;
-            let nf = if non_factory && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
-            tc_eff_target *= nf;
             let v4 = v.model == PhysicsModel::V4;
+            // V4 aims every car's TC at the level's one share; V3's add-on TC aims lower
+            let nf = if non_factory && !v4 && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
+            tc_eff_target *= nf;
             let driver_wet = js::clamp(v.wetness, 0.0, 1.0);
             if v4 || driver_wet > 0.0 {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let share = self.tc_share(tc_lv as usize);
+                let share = self.tc_share(tc_lv as usize, v.model);
                 let live = peak_out.peak_drive_slip;
                 let low_grip = low_grip_slip_scale(js::min(w[dl].grip_state, w[dr].grip_state));
                 let lateral = js::min(1.0, js::max(0.0, sa_driven));
@@ -1792,7 +1805,10 @@ impl DriverAids {
             }
             if non_factory {
                 stage_a_slip *= NF_TC_STAGE_A_SLIP_SCALE;
-                release_share *= NF_TC_RELEASE_SCALE;
+                // V3's add-on TC is slow to give the torque back: on V4 that held a shift's spike for half a second
+                if !v4 {
+                    release_share *= NF_TC_RELEASE_SCALE;
+                }
             }
             // The driven axle's weighted slip (slip speed under `TC_BLEND_MS`)
             let low_speed = speed < TC_BLEND_MS;
@@ -1824,15 +1840,22 @@ impl DriverAids {
                 self.tc_cut += (want - self.tc_cut) * js::min(1.0, rate * h);
                 throttle = throttle_in * self.tc_cut;
             } else {
-                let want = if e_tc > 0.0 { js::max(min_throttle_share, 1.0 - stage_a_cut - stage_b_cut) } else { 1.0 };
+                let mut want = if e_tc > 0.0 { js::max(min_throttle_share, 1.0 - stage_a_cut - stage_b_cut) } else { 1.0 };
+                if v4 {
+                    // A shift's spike is short and tall: it counts for no more than half a peak over
+                    let over = js::clamp((k_driven - tc_eff_target) / peak, -1.0, 0.5);
+                    self.tc_trim = js::clamp(self.tc_trim + TC_V4_HOLD_RATE * (0.55 + 0.45 * tc2_norm) * over * h, 0.0, 1.0 - min_throttle_share);
+                    want = js::max(min_throttle_share, want - self.tc_trim);
+                }
                 let tc_rate = elec.tc_rate_hz;
-                let release_rate = if non_factory { js::min(NF_TC_MAX_RELEASE_HZ, tc_rate * release_share) } else { tc_rate * release_share };
+                let release_rate = if non_factory && !v4 { js::min(NF_TC_MAX_RELEASE_HZ, tc_rate * release_share) } else { tc_rate * release_share };
                 let rate = if want < self.tc_cut { tc_rate } else { release_rate };
                 self.tc_cut += (want - self.tc_cut) * js::min(1.0, rate * h);
                 ignition_cut = self.tc_cut;
             }
         } else {
             self.tc_cut = 1.0;
+            self.tc_trim = 0.0;
         }
 
         // ---- 4-channel ABS on each tyre's live peak
