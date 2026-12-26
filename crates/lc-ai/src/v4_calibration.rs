@@ -181,14 +181,17 @@
 //! |---|---|---|---|
 //! | lc-lmdh | ×0.5 | ×0.5 | both are the LMDh rules' measure, the full difference between input and output torque (Art. 9.11: 30 % on drive, 65 % on coast, 90 N·m) |
 //! | aston-vantage-gte, nissan-gtr-gt1, audi-r8-hit, bmw-m6-gt3, mtr-496r, nissan-r32-jtcc, nissan-r33-jgtc, bmw-m1-procar, porsche-934-rsr, vw-scirocco-gtx, liana, chaparral-2d, chaparral-2d-67, ferrari-488-gte, oreca-07, porsche-911-rsr, vanwall-680, legends-car | ×0.5 | the config's | the ramps' figure is labelled "1.0 = 100 % lock", and the solve locks fully at 0.5; their preload's label ("preload torque setting") doesn't say where it is measured, so it stays |
-//! | amg-gt3 (the bmw-m4-gt3 too) | ×0.5 | the data's | its data is written field for field as the cars' above, only without the label: a figure's measure is its format's, so 1.0 is a full lock in it too |
+//! | f1-2007, mclaren-mp4-13, fr35-2014, euronascar, copa-montana, ligier-jsp4, zonda-c12r, lamborghini-diablo-se30-jota, mx5-gt4, mx5-cup, cat04 | ×0.5 | the config's | their data is written field for field as the cars' above, only without the label: a figure's measure is its format's, so 1.0 is a full lock in it too |
+//! | amg-gt3 (the bmw-m4-gt3 too) | ×0.5 | the data's | the same |
 //! | lc-gt3 | ×0.5 | the AMG's | its figures were set from the AMG's [design], so they're of what the AMG's are |
+//! | f12026-car | ×0.5 | the config's | its data gives each step of its dials as a share of a full lock |
 //!
 //! The AMG's coast and preload are its data's own on V4, 0.45 and 98 N·m ([`diff_coast_preload`]). The config's 0.58
 //! and 60 N·m were tuned while the solve locked twice as hard as the data says. The lc-gt3's 0.55 and 70 N·m were set
 //! against those, so it follows the AMG; its power figure (0.32) stays its own.
 //!
-//! Every other car's data doesn't say which it is, and keeps the config's.
+//! The rest keep the config's, as each side's: the lc26's was tuned in the car, the lc25's is an estimate, and the ka100
+//! has one solid axle.
 //!
 //! **Inerters** ([`inerters_banned`], [`lc_sim::vehicle::VehiclePhysics::ban_v4_inerters`]): V4 gives an axle with a
 //! heave spring an inerter, and the garage can turn it up or down. These cars' rules ban them, so they have none and the
@@ -1494,7 +1497,9 @@ pub fn diff_share(car_id: &str) -> Option<[f64; 2]> {
         "lc-lmdh" => Some([0.5, 0.5]),
         "aston-vantage-gte" | "nissan-gtr-gt1" | "audi-r8-hit" | "bmw-m6-gt3" | "mtr-496r" | "nissan-r32-jtcc" | "nissan-r33-jgtc"
         | "bmw-m1-procar" | "porsche-934-rsr" | "vw-scirocco-gtx" | "liana" | "chaparral-2d" | "chaparral-2d-67" | "ferrari-488-gte"
-        | "oreca-07" | "porsche-911-rsr" | "vanwall-680" | "legends-car" | "amg-gt3" | "lc-gt3" => Some([0.5, 1.0]),
+        | "oreca-07" | "porsche-911-rsr" | "vanwall-680" | "legends-car" | "amg-gt3" | "lc-gt3" | "f1-2007" | "mclaren-mp4-13"
+        | "fr35-2014" | "euronascar" | "copa-montana" | "ligier-jsp4" | "zonda-c12r" | "lamborghini-diablo-se30-jota" | "mx5-gt4"
+        | "mx5-cup" | "cat04" | "f12026-car" => Some([0.5, 1.0]),
         _ => None,
     }
 }
