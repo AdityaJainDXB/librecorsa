@@ -118,7 +118,7 @@ export interface SimHost {
   dispose(): void;
 }
 
-/** An AI race's line to the simulation behind the transport, for one adopted car (`worker-ai-field.ts`) */
+/** An AI race's line to the simulation behind the transport, for one adopted car */
 export interface SimRaceLink {
   post(command: RaceCommand): void;
   /** Calls `listener` with the simulation's events about this car (states and the race's own); returns the unsubscribe */

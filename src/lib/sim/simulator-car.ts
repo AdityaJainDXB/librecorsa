@@ -254,6 +254,10 @@ export interface SimulatorCar {
 
   /** Advance by a render frame */
   step(dtSeconds: number, inputs: Partial<ControlInputs>): unknown;
+  /** The frame instead, for a car another sim drives (V4): the car is put where that sim's pose has it, nothing integrated */
+  followExternalPose?(p: import('./f12026-car/VehiclePhysics').FollowedPose, dtS: number): void;
+  /** The fields a session reads that are none of the physics, for a car that follows rather than steps */
+  updateSessionTelemetry?(): void;
   /**
    * `fieldSize`: a race's rolling start, every car of the field at one speed (`rollingStartSpeedMs`). `raceStart`: a
    * race's grid, after its formation lap (warm tyres and brakes), not a car out of the garage, and the race's own lap
@@ -367,6 +371,28 @@ export interface SimulatorCar {
     yawRateDeltaRadS: number
   ): void;
 }
+
+/**
+ * What the race's field asks of a car in it: the game's stand-ins for V4's cars (`v4-field-car.ts`), and in a private
+ * room the cars the host drives. A car the field races has no need of the rest of `SimulatorCar` (the menus' setup, the
+ * controls' assists)
+ */
+export type FieldSim = Pick<
+  SimulatorCar,
+  | 'telemetry' | 'worldPosition' | 'worldQuaternion' | 'worldVelocity' | 'renderLeadS' | 'renderYawLeadRad'
+  | 'drawnArchClamp' | 'wheels' | 'tyreVisuals' | 'groundQuery' | 'wheelbaseM' | 'contactMassKg'
+  | 'contactYawInertiaKgM2' | 'contactBox' | 'sMeters' | 'lateralOffsetM' | 'vxMs' | 'vyMs' | 'yawRateRadS'
+  | 'steerAngleNorm' | 'vehicleId' | 'racingLineId' | 'ownPhysics' | 'brakingGuide' | 'aiAutopilot' | 'aiPaceScale' | 'aiPlanGrip' | 'aiTyreGrip'
+  | 'towBrakeLossMs2' | 'tyreWearToCliff' | 'aiLineBiasM' | 'aiSpeedCapMs' | 'aiPlayerGap' | 'aiPhysicsLod'
+  | 'aiTopSpeedOpen' | 'aiTargetSpeedMs' | 'aiPlan' | 'aiSteerGain' | 'aiErsIntent' | 'aiBaseSpeedProfile'
+  | 'aeroPreset' | 'assistPreset' | 'autoGearbox' | 'tireCompound' | 'tyreCompounds' | 'qualifyingCompound'
+  | 'step' | 'resetToStartGrid' | 'teleportToDistance' | 'teleportToTurn' | 'restorePose' | 'fitNewTyres'
+  | 'rechargeInPits' | 'driveInPitLane' | 'leavePitLane' | 'endPitDrive' | 'raceControl' | 'overtakingRules'
+  | 'createAiPeerCar' | 'attachTrackRoot' | 'gridHold' | 'inRace' | 'speedLimiterMs' | 'getLiveTunerState'
+  | 'setLiveTuner' | 'setDamageEffects' | 'aiSelfRecovery' | 'aiKickdown' | 'setAeroWakeState'
+  | 'setTrackEvolutionSample' | 'setWeatherSample' | 'setSimRealism' | 'setRaceFuel' | 'raceFuelLap'
+  | 'aiAutoTyres' | 'aiSkill' | 'applyRigidBodyCollision'
+>;
 
 /** A flying lap's run-up is this long where the final straight allows it (m) */
 const FLYING_RUN_UP_M = 450;

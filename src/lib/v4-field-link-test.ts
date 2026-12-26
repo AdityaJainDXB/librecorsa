@@ -46,7 +46,7 @@ function rig(has: ReadonlySet<string>, refuses: ReadonlySet<string> = new Set(),
   /** `settle_ahead`'s places, a call each, and what V4 answers (how many are still to settle) */
   const ahead: number[][] = [];
   /** Where each spawn put its car */
-  const poses: { slot: number; x: number; z: number; yawRad: number; speedMs: number }[] = [];
+  const poses: { slot: number; x: number; y: number; z: number; yawRad: number; speedMs: number }[] = [];
   /** `ai_plan_limits` asks, kept apart (the call orders below are the field's own) */
   const limitAsks: number[] = [];
   /** `tyre_radii_m` asks, kept apart too: every sim here has the call, unless `has` names "!tyre_radii_m" */
@@ -116,10 +116,10 @@ function rig(has: ReadonlySet<string>, refuses: ReadonlySet<string> = new Set(),
       if (refuses.has(`register(${code})`)) throw new Error("bad config");
       registered.set(code, json);
     },
-    async spawnCar(slot: number, code: number, pose: { x: number; z: number; yawRad: number; speedMs: number }) {
+    async spawnCar(slot: number, code: number, pose: { x: number; y: number; z: number; yawRad: number; speedMs: number }) {
       calls.push(`spawn(${slot})`);
       spawnCodes[slot] = code;
-      poses.push({ slot, x: pose.x, z: pose.z, yawRad: pose.yawRad, speedMs: pose.speedMs });
+      poses.push({ slot, x: pose.x, y: pose.y, z: pose.z, yawRad: pose.yawRad, speedMs: pose.speedMs });
       during.asked?.(slot);
       await Promise.resolve();
       during.spawned?.(slot);
@@ -1192,26 +1192,33 @@ async function main(): Promise<void> {
     check("21. left meanwhile: not asked again, no car goes in", gone.ahead.length === 1 && !gone.calls.some((c) => c.startsWith("spawn")), gone.calls.join());
   }
 
-  // 22. A car put on the same spot again goes where it first went there: the TS car's own few µm between two starts are
-  // not V4's to settle again. Another spot, or a car that came to rest elsewhere, goes where it is
+  // 22. A car goes into V4 on the spot it was put on: V4 settles it itself, so where its TS car came to rest (the old
+  // model settles a car down a slope, up to millimetres off) is not V4's car's
   {
     const { poses, link } = rig(ALL);
-    const on = (spot: number, x: number, z: number, speedMs = 0) => ({ ...car(100), worldPosition: { x, y: 0, z }, placedOn: { x: spot, z: 50, yawRad: 0, speedMs } }) as unknown as V4FieldCar;
+    const on = (spot: number, x: number, z: number, speedMs = 0, extra: object = {}) =>
+      ({ ...car(100), worldPosition: { x, y: 0, z }, placedOn: { x: spot, z: 50, yawRad: 0, speedMs }, ...extra }) as unknown as V4FieldCar;
     const put = async (slot: number, c: V4FieldCar) => {
       link.place(slot, c);
       for (let k = 0; k < 6; k++) await settle();
       return poses.at(-1)!;
     };
     const first = await put(1, on(10, 10.000012, 50.000003));
-    check("22. first where the TS car settled", first.x === 10.000012 && first.z === 50.000003, JSON.stringify(first));
+    check("22. goes in on the spot it was put on, not where its TS car came to rest", first.x === 10 && first.z === 50 && first.yawRad === 0, JSON.stringify(first));
     const again = await put(1, on(10, 10.000004, 49.999995));
     check("22. the same spot again: the same place, bit for bit", again.x === first.x && again.z === first.z && again.yawRad === first.yawRad, JSON.stringify(again));
     const other = await put(2, on(10, 9.99999, 50.000001));
     check("22. ...for any car of the field", other.slot === 2 && other.x === first.x && other.z === first.z, JSON.stringify(other));
     const next = await put(1, on(14, 14.00001, 50.00001));
-    check("22. another spot is its own", next.x === 14.00001 && next.z === 50.00001, JSON.stringify(next));
-    const moved = await put(1, on(10, 10.004, 50));
-    check("22. a car that came to rest millimetres off is put where it is", moved.x === 10.004 && moved.z === 50, JSON.stringify(moved));
+    check("22. another spot is its own", next.x === 14 && next.z === 50, JSON.stringify(next));
+    const rolled = await put(1, on(10, 10.004, 50));
+    check("22. however far its TS car rolled, still the spot", rolled.x === 10 && rolled.z === 50, JSON.stringify(rolled));
+    // (the ground's height depends on where it is asked, so a query where the car came to rest shows)
+    const groundQuery = { query: (x: number, z: number, _y: number, hit: { height: number }) => ((hit.height = x + z / 100), true) };
+    const grounded = await put(1, on(10, 10.004, 50.002, 0, { groundQuery }));
+    check("22. its height is the ground's at the spot", grounded.y === 10.5, JSON.stringify(grounded));
+    const rolling = await put(1, on(10, 10.3, 50, 16.5, { vxMs: 16.45 }));
+    check("22. a rolling spot's speed is the one asked, not the TS car's by then", rolling.speedMs === 16.5 && rolling.x === 10, JSON.stringify(rolling));
     const plain = await put(3, car(100));
     check("22. a car that says no spot is put where it is", plain.x === track.getSampleAtDistance(100).position.x, JSON.stringify(plain));
     link.dispose();

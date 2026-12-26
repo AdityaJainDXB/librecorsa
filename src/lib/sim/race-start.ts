@@ -193,8 +193,7 @@ export class JumpStartWatch {
       const L = lapLengthM && lapLengthM > 0 ? lapLengthM : Infinity;
       if (this.spotM !== null && this.lastDistM !== null && Number.isFinite(speedMs)) {
         // Put there, not driven there: a frame's move no car at this speed makes is a placement (the grid slot the
-        // race gives the car arriving after the hold armed: a race in the worker shows the page's own stand-in on a
-        // slot it can only guess for a frame or two, worker-ai-field.ts). The spot goes with it
+        // race gives the car arriving after the hold armed). The spot goes with it
         const raw = distM - this.lastDistM;
         const step = Number.isFinite(L) ? ((((raw + L / 2) % L) + L) % L) - L / 2 : raw;
         if (Math.abs(step) > PLACED_SLACK_M + 2 * Math.abs(speedMs) * Math.max(0, dtS)) {

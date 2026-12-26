@@ -28,6 +28,7 @@ import { v4LineMoveAt } from "./sim/v4-line-moves";
 import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from "./sim/v4-plan-grip";
 import { isRainCompound } from "./sim/wet-tyres";
 import type { V4FieldCar, V4FieldPort, V4FieldPose } from "./sim/v4-field-car";
+import { createGroundHit } from "./sim/f12026-car/TrackColliderQuery";
 import {
   CarStatusEntry,
   CarStatusEntryView,
@@ -92,6 +93,9 @@ const BATTERY_FRAMES = 30;
 /** What an AI car is told of the session. Its tyres are its place's and its stops', its road and sky the world's */
 const FIELD_SESSION: ReadonlySet<V4SessionInput["type"]> = new Set(["setOvertakingRules", "setFuelUse", "setRaceSession", "setRaceControl", "setDamageLevel", "setWeather"]);
 
+/** Where the ground under a spot is asked from (m): above any road */
+const GROUND_PROBE_M = 1e4;
+
 /** A place waiting to go to V4 */
 interface PendingPlace {
   car: V4FieldCar;
@@ -104,12 +108,6 @@ interface PendingPlace {
   yawRad: number;
   speedMs: number;
 }
-
-/** A place this near the one first sent for its spot (m, rad, m/s) is that one again ({@link V4FieldLink.asBefore}) */
-const SAME_SPOT = 1e-3;
-const SAME_SPOT_KEYS = ["x", "z", "yawRad", "speedMs"] as const;
-/** Spots remembered: a grid's, standing and rolling, and the race's recoveries */
-const KEPT_SPOTS = 64;
 
 /** `CarStatusEntry.tyre_compound`'s slots, in its order (255: none told, the car's own start) */
 const COMPOUND_SLOTS: readonly TireCompound[] = ["supersoft", "soft", "medium", "hard", "intermediate", "wet"];
@@ -163,8 +161,7 @@ export class V4FieldLink implements V4FieldPort {
 
   /** Each grid place's next place for V4 (the newest wins; null: none waiting) */
   private readonly pending: (PendingPlace | null)[] = new Array(MAX_GRID_CARS).fill(null);
-  /** The place first sent for each spot a car was put on ({@link asBefore}) */
-  private readonly firstAt = new Map<string, PendingPlace>();
+  private readonly groundHit = createGroundHit();
   /** The places `settle_ahead` was asked for ({@link settleWaiting}) */
   private readonly settledAhead = new WeakSet<PendingPlace>();
   /** The pose sequence after which a grid place's pose is the spawned car's (-1: not followed) */
@@ -318,12 +315,8 @@ export class V4FieldLink implements V4FieldPort {
     const vehicle = car.vehicleId;
     if (!vehicle) return;
     this.lineId ??= car.racingLineId;
-    const q = car.worldQuaternion;
-    // Heading about world up from the quaternion: the model's nose is +Z
-    const yawRad = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
-    const p = car.worldPosition;
     this.refused[slot] = 0;
-    this.pending[slot] = this.asBefore({ car, vehicle, own: car.ownPhysics ?? null, x: p.x, y: p.y, z: p.z, yawRad, speedMs: Math.max(0, car.vxMs) });
+    this.pending[slot] = this.spotOf(car, vehicle);
     // Not followed until V4 has it there, and driven only once its driver is on again
     this.followFrom[slot] = -1;
     this.driven[slot] = 0;
@@ -333,19 +326,22 @@ export class V4FieldLink implements V4FieldPort {
   }
 
   /**
-   * `p` as it was sent the first time a car of its kind was put on that spot. The TS car comes to rest some 10 µm off it, a
-   * little differently after each drive; sent alike, a race started again starts as it did, and V4 takes the cars it
-   * settled there before instead of settling the grid again
+   * Where V4 is to put `car`: the spot it was put on (its grid slot, a recovery's place), which V4 seats it on and
+   * settles it at itself; not where the TS car came to rest after, which had crept up to 5 cm down a slope. The height is
+   * that of the ground there (V4 takes the ground's whatever it is told). A car that says no spot goes where it is
    */
-  private asBefore(p: PendingPlace): PendingPlace {
-    const on = p.car.placedOn;
-    if (!on) return p;
-    const spot = `${p.own?.id ?? p.vehicle} ${on.x} ${on.z} ${on.yawRad} ${on.speedMs}`;
-    const first = this.firstAt.get(spot);
-    if (first && first.own === p.own && SAME_SPOT_KEYS.every((k) => Math.abs(first[k] - p[k]) < SAME_SPOT)) return { ...first, car: p.car };
-    if (this.firstAt.size >= KEPT_SPOTS) this.firstAt.clear();
-    this.firstAt.set(spot, p);
-    return p;
+  private spotOf(car: V4FieldCar, vehicle: VehicleModelId): PendingPlace {
+    const on = car.placedOn;
+    const p = car.worldPosition;
+    const own = car.ownPhysics ?? null;
+    if (on) {
+      const y = car.groundQuery?.query(on.x, on.z, GROUND_PROBE_M, this.groundHit) ? this.groundHit.height : p.y;
+      return { car, vehicle, own, x: on.x, y, z: on.z, yawRad: on.yawRad, speedMs: on.speedMs };
+    }
+    const q = car.worldQuaternion;
+    // Heading about world up from the quaternion: the model's nose is +Z
+    const yawRad = Math.atan2(2 * (q.w * q.y + q.x * q.z), 1 - 2 * (q.y * q.y + q.x * q.x));
+    return { car, vehicle, own, x: p.x, y: p.y, z: p.z, yawRad, speedMs: Math.max(0, car.vxMs) };
   }
 
   /** Cars are still on their way into V4: a place waiting, or one V4 has not finished with */

@@ -1,7 +1,6 @@
 /**
- * An AI race as the game sees it, wherever it runs: on the page (`AiOpponentField` itself) or in the simulation worker
- * (`runtime/worker-ai-field.ts`, a stand-in fed by the worker's field). The game starts, steers and draws a race only
- * through this.
+ * An AI race as the game sees it: V4's field (v4-ai-field.ts, an `AiOpponentField`). The game starts, steers and draws a
+ * race only through this. `worker` is what a race the sim worker ran told the page: it goes with that worker.
  */
 import type * as THREE from 'three';
 import type { DnfReason, RaceStatus } from '@/types/f1';
@@ -10,7 +9,7 @@ import type { DamageLevel } from './car-damage';
 import type { InterpolatedPeerState } from './multiplayer-sync';
 import type { AiGridOrder, PlayerGridSlot } from './race-setup';
 import type { PenaltyReason } from './penalty-ledger';
-import type { SimulatorCar } from './simulator-car';
+import type { FieldSim } from './simulator-car';
 
 /** The player in a race against the AI: their three-letter code and colour (Settings > Display > Driver) */
 export interface RaceDriverLabel {
@@ -93,17 +92,17 @@ export interface AiRace {
   /** Open-wheel mandatory two-dry-compound rule (race-rules.ts) */
   twoDryCompounds?: boolean;
   /** A car on this page has its overtaking aids closed by a yellow flag (a field in the worker answers there) */
-  aidsLockedFor?(sim: SimulatorCar): boolean;
+  aidsLockedFor?(sim: FieldSim): boolean;
   /** The race rules for the player's overtaking aids apply */
   readonly raceRulesActive: boolean;
-  detectionEarnedFor(sim: SimulatorCar): boolean;
+  detectionEarnedFor(sim: FieldSim): boolean;
   /** Once per frame, after the player's step */
   update(dt: number): void;
   status(): RaceStatus;
   /** Render / HUD states of the AI cars (the player is drawn by the caller) */
   peers(): InterpolatedPeerState[];
   /** The cars this page simulates for the race, the player's included (for the shared track environment) */
-  sims(): readonly SimulatorCar[];
+  sims(): readonly FieldSim[];
   /**
    * Set when the race runs in the simulation worker: the page steps the player's car (its stand-in) through the start
    * lights too, as the worker holds it there itself, and draws the road from what the worker's cars do to it

@@ -28,7 +28,7 @@ import type { InterpolatedPeerState } from "../multiplayer-sync";
 
 const here = path.dirname(new URL(import.meta.url).pathname);
 const ROOT = path.resolve(here, "../../../..");
-const EXPECTED_ABI = "34ca9719a6198fe7dde2fd7bdbbafc40e6a5a0d76599fb842ecd7722be070966";
+const EXPECTED_ABI = "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695";
 
 const GLUE: Record<SimWasmMode, { js: string; wasm: string }> = {
   st: { js: "public/wasm/st/lc-sim-st.js", wasm: "public/wasm/st/lc-sim-st_bg.wasm" },

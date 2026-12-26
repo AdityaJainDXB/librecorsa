@@ -84,6 +84,10 @@ export interface V4VisualBase {
   maxSteerAngleRad: number;
   /** The wheels the engine drives (sim order: 0/1 the front pair, 2/3 the rear); the rear pair when not given */
   drivenWheels?: readonly [number, number];
+  /** The car's mass without fuel as V4 runs it (kg): with V4's fuel, the mass the g's and the braking guide allow for */
+  dryMassKg?: number;
+  /** Whether the car's power unit runs the 2026 rules (the Boost and Overtake are two controls), from its config */
+  rules2026?: boolean;
 }
 
 /**
@@ -104,6 +108,8 @@ export type V4HudReadings = Pick<CarTelemetry, "mgukPowerKw" | "ersBatteryPercen
       | "engineStalled"
       | "clutch"
       | "lapInvalid"
+      | "tireGrainLevel"
+      | "tireBlisterLevel"
       | "trackDistanceM"
       | "trackProgress"
       | "lateralOffsetM"
@@ -156,6 +162,8 @@ export interface V4HudRaw {
   readonly bestSectorTimesMs?: ArrayLike<number>;
   /** V4's Overtake for car 0 (`HUD_OVERTAKE_STATE`; NONE outside the 2026 straight-mode rules) */
   readonly overtakeState?: number;
+  /** The grip the braking guide allows for on V4's tyres; 0 or NaN: not sent */
+  readonly guideGrip?: number;
 }
 
 /** lc-track `SurfaceKind` codes (`SURFACE_CODES`) as the TS car names its wheels' surfaces (F12026CarSim's `surfaceType`) */
@@ -617,19 +625,36 @@ export class V4VisualBridge {
     this.wallTime(t, raw ?? null);
     if (raw) this.simTimeMs = raw.simTimeS * 1000;
     this.overtakeLamp(t, base.telemetry, raw ?? null);
+    if (raw) this.energy(t, base, raw);
     this.neutral(t, base, pose, raw ?? null);
     return tyres;
   }
 
   /**
    * The Overtake lamp as V4 grants it (`overtake_state`), never the TS car's: that car judges its own copy of the drive,
-   * somewhere else on the lap. Off in Low Grip, where V4 gives none. No state (not the 2026 rules): the TS car's
+   * somewhere else on the lap. Off in Low Grip, where V4 gives none. In use by the driver's press or while the Automatic
+   * Overtake fires. No state (not the 2026 rules): the TS car's
    */
   private overtakeLamp(t: CarTelemetry, baseTel: CarTelemetry, raw: V4HudRaw | null): void {
     const state = raw?.overtakeState ?? HUD_OVERTAKE_STATE.NONE;
     const v4 = state !== HUD_OVERTAKE_STATE.NONE;
     t.overtakeAvailable = v4 ? state !== HUD_OVERTAKE_STATE.UNAVAILABLE && baseTel.lowGrip !== true : baseTel.overtakeAvailable;
-    t.overtakeInUse = v4 ? state === HUD_OVERTAKE_STATE.IN_USE : baseTel.overtakeInUse;
+    const auto = raw !== null && (raw.flagBits & HUD_FLAG.OVERTAKE_AUTO) !== 0;
+    t.overtakeInUse = v4 ? state === HUD_OVERTAKE_STATE.IN_USE || auto : baseTel.overtakeInUse;
+  }
+
+  /**
+   * What V4's motor is doing (`HudFrame.flag_bits`): the push, the Boost and the Automatic Overtake, never the TS car's
+   * own. And what the braking guide allows for on V4's tyres (`guide_grip`; not sent: the TS car's)
+   */
+  private energy(t: CarTelemetry, base: V4VisualBase, raw: V4HudRaw): void {
+    const bits = raw.flagBits;
+    t.manualOverrideActive = (bits & HUD_FLAG.MOTOR_PUSH) !== 0;
+    // (undefined on a car off the 2026 rules: the lamps tell the two kinds apart by it)
+    if (base.rules2026 !== undefined) t.ersBoostActive = base.rules2026 ? (bits & HUD_FLAG.ERS_BOOST) !== 0 : undefined;
+    t.overtakeAuto = (bits & HUD_FLAG.OVERTAKE_AUTO) !== 0;
+    const grip = raw.guideGrip;
+    t.guideGrip = grip !== undefined && grip > 0 && grip < Infinity ? grip : base.telemetry.guideGrip;
   }
 
   /** The driveline's inputs, its electric running and its tyres' dirt, ahead of the turbo's step */
@@ -758,6 +783,8 @@ export class V4VisualBridge {
   /** What the HUD frame carries: g, the tyres' slip and load, suspension travel and rate, the lap, the driven wheels */
   private hudFields(t: CarTelemetry, base: V4VisualBase, hud: V4HudReadings | null, raw: V4HudRaw | null): void {
     if (hud) {
+      const mass = base.dryMassKg !== undefined && hud.fuelKg !== undefined ? base.dryMassKg + hud.fuelKg : NaN;
+      if (Number.isFinite(mass)) t.guideMassKg = mass;
       // (+ turning right, as the TS car's: the HUD runtime turns the sim's, + toward the car's left)
       if (hud.lateralG !== undefined && Number.isFinite(hud.lateralG)) t.lateralG = hud.lateralG;
       if (hud.longitudinalG !== undefined && Number.isFinite(hud.longitudinalG)) t.longitudinalG = hud.longitudinalG;
@@ -765,7 +792,7 @@ export class V4VisualBridge {
       if (hud.wheelSlipAnglesDeg) t.wheelSlipAnglesDeg = hud.wheelSlipAnglesDeg;
       if (hud.wheelLoadsN) {
         t.wheelLoadsN = hud.wheelLoadsN;
-        this.loadG(hud.wheelLoadsN, base.telemetry, raw);
+        this.loadG(hud.wheelLoadsN, t, raw);
       }
       if (hud.engineStalled !== undefined) t.engineStalled = hud.engineStalled;
       // (V4's clutch pedal as the HUD runtime turns it into engagement, for the telemetry feed: not the TS car's)
@@ -814,6 +841,9 @@ export class V4VisualBridge {
     if (hud.tireBandTempsC) t.tireBandTempsC = hud.tireBandTempsC;
     if (hud.tireWearPct) t.tireWearPct = hud.tireWearPct;
     if (hud.tirePressuresPsi) t.tirePressuresPsi = hud.tirePressuresPsi;
+    // (the drawn tyres' look reads these)
+    if (hud.tireGrainLevel) t.tireGrainLevel = hud.tireGrainLevel;
+    if (hud.tireBlisterLevel) t.tireBlisterLevel = hud.tireBlisterLevel;
     if (hud.lapCount !== undefined) t.lapCount = hud.lapCount;
     if (hud.currentLapTimeMs !== undefined && Number.isFinite(hud.currentLapTimeMs)) t.currentLapTimeMs = hud.currentLapTimeMs;
     // (number | null: stored only when it changes, about once a lap, as the HUD runtime does: a store boxes a number)
@@ -848,14 +878,14 @@ export class V4VisualBridge {
   }
 
   /**
-   * The vertical g's from V4's wheel loads over the car's weight (the TS car's mass, `guideMassKg`), by the sim's clock:
+   * The vertical g's from V4's wheel loads over the car's weight (`tel.guideMassKg`: its dry mass and V4's fuel), by the sim's clock:
    * `verticalG` as the TS car's (1 + downforce / weight, no bumps in it) is the ratio slowly followed; `chassisVerticalG`
    * (the tub's accelerometer: 1 g at a steady speed however hard downforce presses it, more over a bump, less over a
    * crest) is 1 plus what the ratio is above that, low-passed at 20 Hz as the TS car's (chassis-g.ts)
    */
-  private loadG(loads: ArrayLike<number>, baseTel: CarTelemetry, raw: V4HudRaw | null): void {
+  private loadG(loads: ArrayLike<number>, tel: CarTelemetry, raw: V4HudRaw | null): void {
     // (the clock read only once `raw` is known: `raw ? raw.simTimeS : NaN` boxed a double each frame)
-    const massKg = baseTel.guideMassKg;
+    const massKg = tel.guideMassKg;
     if (raw === null || !(massKg !== undefined && massKg > 0)) return;
     const now = raw.simTimeS;
     const c = this.clock;

@@ -159,6 +159,8 @@ export interface SabHudSnapshot {
   wallContactS: number;
   /** Times car 0 was put back after its state blew up or it fell through the world */
   lostRecoveries: number;
+  /** The grip the braking guide allows for on V4's tyres (HudFrame `guide_grip`; 0: not sent) */
+  guideGrip: number;
   /** `HUD_TRACK_LIMIT_FLAG` bits: latched wheel-off flags for car 0 */
   trackLimitFlags: number;
   /** Max signed metres each wheel's inboard edge exceeded track limits [FL, FR, RL, RR] */
@@ -235,6 +237,7 @@ export function createSabHudSnapshot(traces: HudTraces = createHudTraces()): Sab
     brakeBiasFront: 0,
     wallContactS: 0,
     lostRecoveries: 0,
+    guideGrip: 0,
     trackLimitFlags: 0,
     wheelOffEdgeM: new Float32Array(4),
     sectorTimesMsValid: 0,
@@ -1024,6 +1027,7 @@ export class SabHudRuntime implements HotTelemetrySource {
     r.powerDerate = dv.getFloat32(fb + F.power_derate.offset, true);
     r.brakeBiasFront = dv.getFloat32(fb + F.brake_bias_front.offset, true);
     r.wallContactS = dv.getFloat32(fb + F.wall_contact_s.offset, true);
+    r.guideGrip = dv.getFloat32(fb + F.guide_grip.offset, true);
     r.lostRecoveries = dv.getUint32(fb + F.lost_recoveries.offset, true);
     r.trackLimitFlags = dv.getUint32(fb + F.track_limit_flags.offset, true);
     for (let c = 0; c < 4; c++) {

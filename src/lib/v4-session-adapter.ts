@@ -165,6 +165,15 @@ export function v4CarConfig(vehicle: VehicleModelId): CarPhysicsConfig | undefin
   return CAR_CONFIGS[vehicle];
 }
 
+/**
+ * The mass V4 laid over a car's config (kg without fuel; `v4_coverage_json`'s `calibration.massKg`), null where it laid
+ * none (the car runs its config's) or the readout does not say
+ */
+export function v4AppliedMassKg(coverage: Record<string, unknown> | null): number | null {
+  const kg = (coverage?.calibration as { massKg?: unknown } | undefined)?.massKg;
+  return typeof kg === "number" && Number.isFinite(kg) && kg > 0 ? kg : null;
+}
+
 /** The config JSON `registerCarConfigJson` takes for a car (carConfigToJson of the config the TS sim runs) */
 export function serializeCarConfigJson(vehicle: VehicleModelId): string {
   const config = CAR_CONFIGS[vehicle];
@@ -460,14 +469,18 @@ export class V4PlaySession {
   private readonly camProxy: V4CameraCar;
   /** The drawn car's tyres and telemetry from V4's pose */
   private readonly visual = new V4VisualBridge();
-  /** Car 0's spawns, so a tyre size read for an earlier one is not taken (`tyre_radii_m`) */
-  private tyreSpawn = 0;
+  /** Car 0's spawns, so a tyre size or a mass read for an earlier one is not taken */
+  private carSpawn = 0;
+  /** The mass V4 laid over car 0's config (`v4AppliedMassKg`), null where it runs the config's or has not said yet */
+  private spawnedMassKg: number | null = null;
+  /** The spawn whose mass has been asked for */
+  private massAsked = 0;
   /** The car the effects read (`fxCar()`), and whether this frame's `drawnVisuals()` gave it wheels */
   private readonly fxProxy = new V4FxCar();
   private fxReady = false;
   private drawnTel: V4VisualBase["telemetry"] | null = null;
   /** What `drawnVisuals` hands the bridge: the TS car's corners and telemetry, the driven wheels of the car V4 runs */
-  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; pageLapClock?: boolean } = {
+  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; dryMassKg?: number; pageLapClock?: boolean; rules2026?: boolean } = {
     telemetry: null as unknown as V4VisualBase["telemetry"],
     tyreVisuals: undefined,
     maxSteerAngleRad: 0,
@@ -1103,6 +1116,12 @@ export class V4PlaySession {
     return this.ready && !this.poseHidden && this.poseBarrier === null;
   }
 
+  /** The pose the page's own car follows (v4-session-car.ts): car 0's as last placed, null until that is in the frames */
+  get followPose(): CarPoseSlot | null {
+    const p = this.carPoseLive ? this.drive.coordinator?.bridge.poses[0] : undefined;
+    return p?.valid ? p : null;
+  }
+
   /**
    * Car 0's world velocity (m/s) as the sim last published it, into `vel`: false (nothing written) while V4 does not
    * drive the drawn car or the pose carries no finite velocity. For the camera, alongside `drawnPose()`
@@ -1208,6 +1227,22 @@ export class V4PlaySession {
   }
 
   /**
+   * The mass V4 runs car 0 at, asked once a spawn when the car is first drawn (a measured car's own over its config's,
+   * for the vertical g and the braking guide); not waited for, and a sim that doesn't say keeps the config's
+   */
+  private askMass(): void {
+    const spawn = this.carSpawn;
+    if (this.massAsked === spawn) return;
+    this.massAsked = spawn;
+    void Promise.resolve()
+      .then(() => this.drive.v4Coverage(0))
+      .then((c) => {
+        if (spawn === this.carSpawn) this.spawnedMassKg = v4AppliedMassKg(c);
+      })
+      .catch(() => {});
+  }
+
+  /**
    * What the rig draws of car 0 at the pose `drawnPose()` gave this frame (`pos` / `quat`): its tyres on V4's hubs and
    * its telemetry (v4-visual-bridge.ts), or null when the TS car gives no corner mounting points (the rig then seats
    * the wheels on the road as before). Call only after `drawnPose()` gave true
@@ -1221,9 +1256,13 @@ export class V4PlaySession {
     vb.telemetry = base.telemetry;
     vb.tyreVisuals = base.tyreVisuals;
     vb.maxSteerAngleRad = base.maxSteerAngleRad;
-    vb.drivenWheels = this.spawnedConfig?.drivenAxle === "front" ? DRIVEN_FRONT : DRIVEN_REAR;
+    const config = this.spawnedConfig;
+    vb.drivenWheels = config?.drivenAxle === "front" ? DRIVEN_FRONT : DRIVEN_REAR;
+    this.askMass();
+    vb.dryMassKg = this.spawnedMassKg ?? config?.chassis.totalMassKg;
     // With the page's lap clock, the sectors are that clock's too (never the sim's beside the page's lap time)
     vb.pageLapClock = this.drive.sabHud?.hasLapClock === true;
+    vb.rules2026 = config ? config.ers.regulations === "f1-2026" : undefined;
     const tyres = this.visual.update(p, pos, quat, vb, ground, dtS, this.hudReadings(), this.drive.sabHud?.raw ?? null);
     this.drawnTel = this.visual.telemetry;
     if (this.drawnTel) this.hudTold?.setBrakeSlip(worstBrakingSlip(this.drawnTel, V4_BRAKE_PEAKS));
@@ -1447,16 +1486,17 @@ export class V4PlaySession {
       const now = this.opts.car();
       this.respawnWanted = false;
       this.visual.tyreR0 = null;
+      if (newCar) this.spawnedMassKg = null;
       await drive.spawnCar(0, code, { x: now.position.x, y: now.position.y, z: now.position.z, yawRad: yawOfQuaternion(now.quaternion), speedMs: Number.isFinite(now.speedMs) ? now.speedMs : 0 });
       this.stats.spawns++;
       // Its tyres' size as V4 runs them, for the drawn wheels (not waited for; a sim without the call keeps the TS car's,
       // and a transport without field calls throws as it is asked, so the ask goes in the promise chain too)
-      const tyreSpawn = ++this.tyreSpawn;
+      const carSpawn = ++this.carSpawn;
       void Promise.resolve()
         .then(() => drive.fieldCall("tyre_radii_m", [0]))
         .then((r) => {
           const rr = r.applied ? r.result : null;
-          if (tyreSpawn === this.tyreSpawn && rr instanceof Float64Array && rr.length >= 2 && rr[0] > 0.05 && rr[1] > 0.05) this.visual.tyreR0 = [rr[0], rr[1]];
+          if (carSpawn === this.carSpawn && rr instanceof Float64Array && rr.length >= 2 && rr[0] > 0.05 && rr[1] > 0.05) this.visual.tyreR0 = [rr[0], rr[1]];
         })
         .catch(() => {});
       this.sessionSync.spawned();
