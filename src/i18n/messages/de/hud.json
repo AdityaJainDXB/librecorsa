@@ -2083,7 +2083,8 @@
       "fuel": "Kein Kraftstoff",
       "stalled": "Motor abgewürgt",
       "stuck": "Auto steckt fest",
-      "offRoad": "Neben der Strecke"
+      "offRoad": "Neben der Strecke",
+      "box": "Deine Box"
     },
     "detail": {
       "collision": "Nach der Kollision nicht mehr fahrbereit",
@@ -2092,7 +2093,8 @@
       "damage": "Zu stark beschädigt zum Fahren",
       "fuel": "Der Tank ist leer",
       "stuck": "Das Auto bewegt sich nicht",
-      "offRoad": "Abseits der Strecke angehalten"
+      "offRoad": "Abseits der Strecke angehalten",
+      "box": "Noch auf den alten Reifen"
     },
     "hold": "Halten",
     "tow": "In die Boxengasse abschleppen · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Abschleppen",
     "towing": "In der Boxengasse, Crew arbeitet · {seconds} s",
     "recovering": "Streckenposten bergen das Auto · {seconds} s",
-    "road": "Zurück auf die Straße"
+    "road": "Zurück auf die Straße",
+    "newTyres": "Neue Reifen"
   },
   "stallPrompt": {
     "text": "Motor abgewürgt? <b>Auto-Kupplung</b> kuppelt für dich, so geht der Motor nie aus.",

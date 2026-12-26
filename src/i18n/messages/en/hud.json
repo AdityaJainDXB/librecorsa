@@ -2083,7 +2083,8 @@
       "fuel": "Out of fuel",
       "stalled": "Engine stalled",
       "stuck": "Car stuck",
-      "offRoad": "Off the road"
+      "offRoad": "Off the road",
+      "box": "Pit box"
     },
     "detail": {
       "collision": "Too damaged to drive after the collision",
@@ -2092,7 +2093,8 @@
       "damage": "Too damaged to drive",
       "fuel": "The tank is empty",
       "stuck": "The car is not moving",
-      "offRoad": "Stopped off the road"
+      "offRoad": "Stopped off the road",
+      "box": "Still on the old tyres"
     },
     "hold": "Hold",
     "tow": "Tow to pit · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Tow",
     "towing": "In the pits, crew at work · {seconds} s",
     "recovering": "Marshals recovering the car · {seconds} s",
-    "road": "Back on the road"
+    "road": "Back on the road",
+    "newTyres": "New tyres"
   },
   "stallPrompt": {
     "text": "Stalling? <b>Auto clutch</b> handles the clutch for you so the engine won't stall.",

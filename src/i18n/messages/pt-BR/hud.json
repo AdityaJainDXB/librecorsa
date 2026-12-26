@@ -2083,7 +2083,8 @@
       "fuel": "Sem combustível",
       "stalled": "Motor apagou",
       "stuck": "Carro preso",
-      "offRoad": "Fora da pista"
+      "offRoad": "Fora da pista",
+      "box": "Seu box"
     },
     "detail": {
       "collision": "Danificado demais para dirigir após a colisão",
@@ -2092,7 +2093,8 @@
       "damage": "Danificado demais para dirigir",
       "fuel": "O tanque está vazio",
       "stuck": "O carro não se move",
-      "offRoad": "Parado fora da pista"
+      "offRoad": "Parado fora da pista",
+      "box": "Ainda com os pneus usados"
     },
     "hold": "Segure",
     "tow": "Rebocar para o box · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Reboque",
     "towing": "No box, equipe trabalhando · {seconds} s",
     "recovering": "Fiscais resgatando o carro · {seconds} s",
-    "road": "Voltar para a rua"
+    "road": "Voltar para a rua",
+    "newTyres": "Pneus novos"
   },
   "stallPrompt": {
     "text": "O motor está apagando? <b>Embreagem automática</b> cuida da embreagem para você, e o motor nunca apaga.",

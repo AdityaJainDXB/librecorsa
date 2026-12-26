@@ -2083,7 +2083,8 @@
       "fuel": "Hết nhiên liệu",
       "stalled": "Chết máy",
       "stuck": "Xe bị kẹt",
-      "offRoad": "Ngoài đường đua"
+      "offRoad": "Ngoài đường đua",
+      "box": "Ô pit"
     },
     "detail": {
       "collision": "Hư hỏng quá nặng sau va chạm, không thể chạy tiếp",
@@ -2092,7 +2093,8 @@
       "damage": "Hư hỏng quá nặng, không thể chạy tiếp",
       "fuel": "Bình nhiên liệu đã cạn",
       "stuck": "Xe không di chuyển",
-      "offRoad": "Đã dừng ngoài đường đua"
+      "offRoad": "Đã dừng ngoài đường đua",
+      "box": "Vẫn đang dùng lốp cũ"
     },
     "hold": "Giữ",
     "tow": "Kéo về pit · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Kéo xe",
     "towing": "Trong pit, đội kỹ thuật đang sửa · {seconds} s",
     "recovering": "Nhân viên đường đua đang cứu hộ xe · {seconds} s",
-    "road": "Trở lại đường"
+    "road": "Trở lại đường",
+    "newTyres": "Lốp mới"
   },
   "stallPrompt": {
     "text": "Hay chết máy? <b>Côn tự động</b> xử lý côn thay bạn, nên xe không bao giờ chết máy.",

@@ -1,12 +1,11 @@
 /**
- * A tow or a rescue in a race that burns fuel keeps the car's fuel on V4 (`V4PlaySession.putBack`), headlessly: the
- * page's own V4 session on the real st build (public/wasm/st, `bash scripts/build-wasm.sh`), its transport stood in
+ * A tow or a rescue in a race moves the V4 car as it is (`V4PlaySession.putBack`), headlessly: the page's own V4 session on the real st build (public/wasm/st, `bash scripts/build-wasm.sh`), its transport stood in
  * for by calls straight into the world.
  *
  *  1. The race's load goes to the car at its spawn, and driving burns it.
- *  2. Put back somewhere else (a tow, the autopilot's rescue): the car is there at a standstill with the fuel it had,
- *     not a new car given the starting load again; a fresh set of its tyres and its damage repaired, as before.
- *  3. A respawn (a restart) still gives the starting load.
+ *  2. Put back somewhere else (a tow, the autopilot's rescue): the car is there at a standstill with the fuel it had
+ *     and the wear on its tyres, not a new car given the starting load and a new set; its damage repaired.
+ *  3. A respawn (a restart, practice's tow) still gives the starting load on a new set.
  *
  * Run: npx tsx src/lib/v4-put-back-test.ts
  */
@@ -68,6 +67,8 @@ async function main(): Promise<void> {
     }
   };
   const fuelKg = (): number => dv.getFloat32(SAB_HUD_OFFSET + HudFrame.f.fuel_kg.offset, true);
+  /** The four tyres' tread gone, added up */
+  const wear = (): number => [0, 1, 2, 3].reduce((sum, i) => sum + dv.getFloat32(SAB_HUD_OFFSET + HudFrame.f.tyre_wear.offset + 4 * i, true), 0);
   const at = (): [number, number] => [
     dv.getFloat64(SAB_POSES_OFFSET + CarPoseFrame.f.pos.offset, true),
     dv.getFloat64(SAB_POSES_OFFSET + CarPoseFrame.f.pos.offset + 16, true),
@@ -141,18 +142,21 @@ async function main(): Promise<void> {
   drive(900, 1);
   const burnt = fuelKg();
   check("1. driving burns it", burnt < NEED_KG - 0.05, `${burnt}`);
+  const worn = wear();
+  check("1. ... and wears the tyres", worn > 0, `${worn}`);
 
   // A tow: the page's car is put somewhere else, and V4's is told to follow
   car.position = { x: 40, y: 0, z: -25 };
   calls.length = 0;
-  v4.putBack("medium");
+  v4.putBack();
   await frames();
   drive(1, 0, 1);
   const [x, z] = at();
   check("2. put back: the car is at the new place", Math.hypot(x - 40, z + 25) < 1, `${x.toFixed(1)} ${z.toFixed(1)}`);
   check("2. ... with the fuel it had, not the starting load", Math.abs(fuelKg() - burnt) < 0.01, `had ${burnt.toFixed(3)} kg, has ${fuelKg().toFixed(3)} kg`);
   check("2. ... the same car, moved: no new spawn, no race load sent again", calls.join() === "place_car", calls.join());
-  check("2. ... with a fresh set of its tyres and repaired, as before", service.join() === JSON.stringify({ newSet: true, compound: "medium", repair: true }), service.join());
+  check("2. ... on the tyres it had, their wear with them", Math.abs(wear() - worn) < worn * 0.02, `had ${worn}, has ${wear()}`);
+  check("2. ... repaired, and no new set asked for", service.join() === JSON.stringify({ newSet: false, repair: true }), service.join());
 
   // A restart: a new car, on the starting load
   calls.length = 0;
@@ -160,6 +164,7 @@ async function main(): Promise<void> {
   await frames();
   drive(1, 0, 1);
   check("3. a respawn (a restart) still gives the starting load", Math.abs(fuelKg() - NEED_KG) < 0.01 && calls.join() === `spawn,raceFuel:${NEED_KG}`, `${fuelKg()} ${calls.join()}`);
+  check("3. ... on a new set", wear() < worn * 0.5, `${wear()}`);
 
   await v4.dispose();
   console.log(failures ? `\n${failures} of ${checks} checks failed.` : `\nAll ${checks} put-back checks passed.`);

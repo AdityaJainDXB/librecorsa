@@ -156,7 +156,7 @@ import { MultiplayerRace, placePeersWhereDrawn, type MultiplayerRaceFrame } from
 import { CarDamage, type DamageLevel } from "@/lib/sim/car-damage";
 import { FrameGapGuard } from "@/lib/sim/frame-gap";
 import { ImmobileCarDetector, RECOVERY_EVENT, type ImmobileState, type RecoveryAction } from "@/lib/sim/immobile-car";
-import { RetireConfirm, TowToPit, towPlan } from "@/lib/sim/car-recovery";
+import { HoldToConfirm, RetireConfirm, TowToPit, towPlan } from "@/lib/sim/car-recovery";
 import { followedCarOvertakingRules } from "@/lib/sim/replay-focus-rules";
 import { damageStatusOf, PlayerDamageFeed, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M, repairPlayerDamage } from "@/lib/sim/player-damage";
 import { COOL_DOWN_CAP_MS, CoolDown } from "@/lib/sim/cool-down";
@@ -1708,6 +1708,8 @@ export class DriveSession {
     const tow = new TowToPit();
     /** Retiring from the race, asked twice (car-recovery.ts): the tow's control with the brake held */
     const retireAsk = new RetireConfirm();
+    /** A stop asked for from the box after a tow (`PitTelemetry.askStop`): the tow's control held */
+    const stopAsk = new HoldToConfirm();
     const towKeysDown = new Set<string>();
     let recoveryAsked: RecoveryAction | null = null;
     let towOfferedLast = false;
@@ -1719,7 +1721,7 @@ export class DriveSession {
     let recoveryNow: CarTelemetry["recovery"] = undefined;
     const onRecoveryAsk = (e: Event) => {
       const asked = (e as CustomEvent<unknown>).detail;
-      if (asked === "tow" || asked === "retire") recoveryAsked = asked;
+      if (asked === "tow" || asked === "retire" || asked === "stop") recoveryAsked = asked;
       else if (asked === "road") moveToRoad("asked");
     };
     window.addEventListener(RECOVERY_EVENT, onRecoveryAsk);
@@ -1735,7 +1737,7 @@ export class DriveSession {
       // (the driven car's: V4's while it drives, whose place the race's distance has counted)
       const fromS = playerLapS();
       let toS = 0;
-      const keepsFuel = placeKeepingFuel(() => {
+      const asItIs = placeInRace(() => {
         if (!toGrid && box && lane && physics.restorePose) {
           toS = lane.trackSAt(box.laneM);
           boxHold.held = true;
@@ -1756,9 +1758,9 @@ export class DriveSession {
         mpRace.lapClock.rewindTo(toS, raceTimeS, mpRace.lapClock.distM - back);
         mpRace.lapClock.invalidateCurrentLap();
       }
-      // The V4 sim's car goes where the TS car was put, on its next frame: with its fuel in a race that burns it
-      // (`putBack`), else a new car there (see respawn())
-      if (keepsFuel) v4Play?.putBack(physics.tireCompound);
+      // The V4 sim's car goes where the TS car was put, on its next frame: as it is in a race (`putBack`), else a new car
+      // there (see respawn())
+      if (asItIs) v4Play?.putBack();
       else v4Play?.respawn();
       v4PitLane.respawned();
       wheelFfb.stop();
@@ -2534,19 +2536,19 @@ export class DriveSession {
     /** V4's car is moved (`moveCar`) to where the page's is being put: not respawned there */
     let v4CarMoved = false;
     /**
-     * A tow or the autopilot's rescue: `place` puts the page's car somewhere else. True in a race that burns fuel, its
-     * tank not empty: V4's car is then not spawned there as it is placed, and the caller moves it as it is (`putBack`),
-     * since a new one would be given the race's starting load again
+     * A tow or the autopilot's rescue: `place` puts the page's car somewhere else. True in a race: V4's car is then not
+     * spawned there as it is placed, and the caller moves it as it is (`putBack`), since a new one would be on a new set
+     * of tyres, no stop counted, and on the race's starting fuel again
      */
-    const placeKeepingFuel = (place: () => void): boolean => {
-      const keeps = aiFieldOf(raceNow())?.fuelUse === true && drivenTel().fuelKg > 0;
-      v4CarMoved = keeps;
+    const placeInRace = (place: () => void): boolean => {
+      const inRace = raceNow().kind !== "practice";
+      v4CarMoved = inRace;
       try {
         place();
       } finally {
         v4CarMoved = false;
       }
-      return keeps;
+      return inRace;
     };
     /**
      * The damage level the page judges the player's car by, for V4's own damage: an AI race's, practice's (the Practice
@@ -10248,6 +10250,7 @@ export class DriveSession {
         // The manual pit speed limiter works on track everywhere (including rolling-start formation and pitless tracks).
         if (pitStop.lane) {
           pitStop.enabled = true;
+          pitStop.stopAfterTow = raceNow().kind !== "practice";
           pitStop.stopsRequired = mpRace ? mpRace.pitStopsRequired : (aiField?.pitStopsRequired ?? 0);
           pitStop.twoDryCompoundsRequired = aiField && !mpRace ? requiresTwoDryCompounds(twoDryCompoundsRule, aiField.pitStopsRequired) : false;
           if (physics.telemetry.race?.phase === "racing") pitStop.noteCompound(physics.tireCompound);
@@ -10390,8 +10393,8 @@ export class DriveSession {
               })
             ) {
               const s = playerLapS();
-              if (placeKeepingFuel(() => physics.teleportToDistance(s, 0, aiLineOffsetM(track.getSampleAtDistance(s), physics.racingLineId ?? "f1"), true))) {
-                v4Play.putBack(physics.tireCompound);
+              if (placeInRace(() => physics.teleportToDistance(s, 0, aiLineOffsetM(track.getSampleAtDistance(s), physics.racingLineId ?? "f1"), true))) {
+                v4Play.putBack();
                 v4PitLane.respawned();
                 v4Lap?.invalidate();
               }
@@ -10787,6 +10790,11 @@ export class DriveSession {
           if (mpRace) mpRace.retire(immobileNow.reason ?? (immobileNow.cause === "fuel" ? "fuel" : "damage"));
           else aiField?.retirePlayer?.();
         }
+        // Towed to the box in a race: the old set is still on, and a stop can be asked for with the same control
+        const stopOffered = immobileNow === null && driving && !physics.aiAutopilot && physics.telemetry.pit?.askStop === true;
+        if (stopAsk.update(dtSeconds, stopOffered, controlHeld && !brakeHeld) || (stopOffered && recoveryAsked === "stop")) {
+          pitStop.setStrategy({ boxRequested: true });
+        }
         recoveryAsked = null;
         if (towStep.started && immobileNow) {
           console.info(`[race] tow to the pits: ${plan.timeS} s (${immobileNow.cause})`);
@@ -10805,12 +10813,12 @@ export class DriveSession {
           towUnder = null;
         }
         // (a car out of fuel is offered no tow, only to retire: the Restart button is still the prompt's control then)
-        towOfferedLast = (towOffered || retireOffered) && !tow.towing;
+        towOfferedLast = (towOffered || retireOffered || stopOffered) && !tow.towing;
         if (towUnder && towStep.towing) {
           recoveryNow = { cause: towUnder.cause, reason: towUnder.reason, towing: { leftS: towStep.towing.leftS, totalS: towStep.towing.totalS, pit: towUnder.pit } };
-        } else if (immobileNow) {
+        } else if (immobileNow || stopOffered) {
           let control: StartClutchControl | undefined;
-          if ((towOffered || retireOffered) && activeClutchDevice !== "touch") {
+          if ((towOffered || retireOffered || stopOffered) && activeClutchDevice !== "touch") {
             const towKey = settingsNow.keys.towToPit?.[0];
             const padButton = settingsNow.padButtons.towToPit ?? settingsNow.padButtons.restart;
             const wheelButton = settingsNow.wheel.buttons.towToPit ?? settingsNow.wheel.buttons.restart;
@@ -10835,13 +10843,15 @@ export class DriveSession {
                   ? { key: keyLabel(brakeKey) }
                   : { name: PAD_PEDAL_LABELS.brake };
           }
-          recoveryNow = {
-            cause: immobileNow.cause,
-            reason: immobileNow.reason,
-            tow: towOffered ? { control, hold: towStep.hold, timeS: plan.timeS } : undefined,
-            retire: retireOffered && !retireStep.retire ? { control, plus, hold: retireStep.hold, confirm: retireStep.confirm } : undefined,
-            road: freeRoam && immobileNow.actions ? roadWay(activeClutchDevice, nowMs) : undefined,
-          };
+          recoveryNow = immobileNow
+            ? {
+                cause: immobileNow.cause,
+                reason: immobileNow.reason,
+                tow: towOffered ? { control, hold: towStep.hold, timeS: plan.timeS } : undefined,
+                retire: retireOffered && !retireStep.retire ? { control, plus, hold: retireStep.hold, confirm: retireStep.confirm } : undefined,
+                road: freeRoam && immobileNow.actions ? roadWay(activeClutchDevice, nowMs) : undefined,
+              }
+            : { cause: "box", stop: { control, hold: stopAsk.progress } };
         } else recoveryNow = undefined;
       }
       physics.telemetry.recovery = recoveryNow;

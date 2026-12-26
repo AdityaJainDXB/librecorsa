@@ -767,12 +767,11 @@ export class V4PlaySession {
   }
 
   /**
-   * The page's car was put somewhere else in a race that burns fuel (a tow to the pits, the autopilot's rescue): car 0
-   * goes there at a standstill with the fuel it had (`place_car`). A `respawn()` puts a new car down, which is then
-   * given the race's starting load again. As that new car had, it gets a fresh set of its tyres and its damage
-   * repaired. Not drawn until it is there
+   * The page's car was put somewhere else in a race (a tow to the pits, the autopilot's rescue): car 0 goes there at a
+   * standstill as it is (`place_car`), with its fuel, its tyres and their wear, and its damage repaired (a flat with it).
+   * A `respawn()` puts a new car down, on a new set and with the race's starting load again. Not drawn until it is there
    */
-  putBack(compound: TireCompound): void {
+  putBack(): void {
     const { position, quaternion } = this.opts.car();
     this.poseHidden = true;
     this.moveCar({ x: position.x, y: position.y, z: position.z, yawRad: yawOfQuaternion(quaternion), speedMs: 0 }, () => {
@@ -780,7 +779,7 @@ export class V4PlaySession {
       this.poseBarrier = view ? view.load("pose_seq") : null;
       if (!this.respawnWanted) this.poseHidden = false;
     });
-    this.servicePit({ newSet: true, compound, repair: true });
+    this.servicePit({ newSet: false, repair: true });
   }
 
   /** V4's count of the times it put car 0 back after a fall through the ground (`lost_recoveries`); NaN without a sim */

@@ -2083,7 +2083,8 @@
       "fuel": "Yakıt bitti",
       "stalled": "Motor stop etti",
       "stuck": "Araç sıkıştı",
-      "offRoad": "Pist dışı"
+      "offRoad": "Pist dışı",
+      "box": "Pit alanı"
     },
     "detail": {
       "collision": "Çarpışma sonrası sürülemeyecek kadar hasarlı",
@@ -2092,7 +2093,8 @@
       "damage": "Sürülemeyecek kadar hasarlı",
       "fuel": "Depo boş",
       "stuck": "Araç hareket etmiyor",
-      "offRoad": "Pist dışında durdu"
+      "offRoad": "Pist dışında durdu",
+      "box": "Lastikler hâlâ eski"
     },
     "hold": "Basılı tut",
     "tow": "Pite çek · {seconds} s",
@@ -2102,7 +2104,8 @@
     "towTitle": "Çekici",
     "towing": "Pitte, ekip çalışıyor · {seconds} s",
     "recovering": "Pist görevlileri aracı kurtarıyor · {seconds} s",
-    "road": "Yola dön"
+    "road": "Yola dön",
+    "newTyres": "Yeni lastik"
   },
   "stallPrompt": {
     "text": "Motor stop mu ediyor? <b>Otomatik debriyaj</b> debriyajı senin yerine kullanır, böylece motor asla stop etmez.",
