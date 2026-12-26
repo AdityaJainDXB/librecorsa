@@ -1,8 +1,9 @@
 /**
  * Where a circuit's own racing line asks more of a car than it can do on V4, how far V4's driver moves off it (m,
- * + right), every `LINE_MOVE_STEP_M` of the stretch; 0 at both ends. V3's driver and the drawn line keep the line as it is.
+ * + right), every `LINE_MOVE_STEP_M` of the stretch; 0 at both ends. The line the player is shown moves with it
+ * (shown-line.ts). V3's driver keeps the line as it is.
  */
-import type { RacingLineId } from "@/types/f1";
+import type { RacingLineId, TrackSamplePoint } from "@/types/f1";
 
 export interface V4LineMove {
   line: RacingLineId;
@@ -10,6 +11,8 @@ export interface V4LineMove {
   from: number;
   /** The moves (m, + right) from `from` on */
   moves: readonly number[];
+  /** It makes up for how V4's driver follows a line, and is no better a line: the one the player is shown keeps the circuit's */
+  driverOnly?: true;
 }
 
 export const LINE_MOVE_STEP_M = 10;
@@ -33,9 +36,10 @@ export const V4_LINE_MOVES: Readonly<Record<string, readonly V4LineMove[]>> = {
   ],
   monaco: [
     // The exit at 2615-2621 m, before the line. The car runs up to 1.5 m outside its own line here and brushed the left
-    // barrier: the LC26 lost 9 km/h and a GT3 4 km/h. Held further from that side over the exit
-    { line: "f1", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0] },
-    { line: "gt3", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0] },
+    // barrier: the LC26 lost 9 km/h and a GT3 4 km/h. Held further from that side over the exit. The driver's own: told
+    // this line, it drives 0.3 m from the circuit's, which is the one to show
+    { line: "f1", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0], driverOnly: true },
+    { line: "gt3", from: 2560, moves: [0, 0.1, 0.35, 0.6, 0.8, 0.9, 0.9, 0.8, 0.6, 0.35, 0.1, 0, 0], driverOnly: true },
   ],
   norisring: [
     // The left-hander at 960 m. The GT3s' line swings from the right side to hard left within 40 m, where the AMG still had to
@@ -78,12 +82,26 @@ export const V4_LINE_MOVES: Readonly<Record<string, readonly V4LineMove[]>> = {
   ],
 };
 
-/** V4's move off `line` at lap distance `s` (m, + right), smooth between the stretch's moves; 0 off every stretch */
-export function v4LineMoveAt(trackId: string | undefined, line: RacingLineId, s: number): number {
-  const stretches = trackId !== undefined && Object.hasOwn(V4_LINE_MOVES, trackId) ? V4_LINE_MOVES[trackId] : [];
-  for (const { line: of, from, moves } of stretches) {
+const NONE: readonly V4LineMove[] = [];
+
+/** A circuit's stretches */
+export function v4LineMovesOf(trackId: string | undefined): readonly V4LineMove[] {
+  return trackId !== undefined && Object.hasOwn(V4_LINE_MOVES, trackId) ? V4_LINE_MOVES[trackId] : NONE;
+}
+
+/** The line whose moves a car on `line` takes: the road cars drive the GT3s' line where a circuit has none of theirs */
+export function v4MovedLine(sample: Pick<TrackSamplePoint, "racingLineOffsetRoad">, line: RacingLineId): RacingLineId {
+  return line === "road" && sample.racingLineOffsetRoad === undefined ? "gt3" : line;
+}
+
+/**
+ * V4's move off `line` at lap distance `s` (m, + right), smooth between the stretch's moves; 0 off every stretch.
+ * `shown`: the move of the line the player is shown, without the stretches for V4's driver alone
+ */
+export function v4LineMoveAt(trackId: string | undefined, line: RacingLineId, s: number, shown = false): number {
+  for (const { line: of, from, moves, driverOnly } of v4LineMovesOf(trackId)) {
     const u = (s - from) / LINE_MOVE_STEP_M;
-    if (of !== line || u < 0 || u >= moves.length - 1) continue;
+    if (of !== line || u < 0 || u >= moves.length - 1 || (shown && driverOnly)) continue;
     const i = Math.floor(u);
     const t = u - i;
     // (Catmull-Rom: the line's curvature is what this is for, so no corners at the moves)

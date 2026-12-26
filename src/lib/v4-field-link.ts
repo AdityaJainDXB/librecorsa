@@ -25,7 +25,7 @@ import type { AiErsIntent } from "./sim/ai-racecraft";
 import { CONE_LANE_EDGES, coneLaneRangeAt } from "./sim/cone-lanes";
 import { DRAWN_ROAD_EDGES, drawnRoadRangeAt } from "./sim/drawn-road-edges";
 import { aiLineOffsetM } from "./sim/speed-profile";
-import { v4LineMoveAt } from "./sim/v4-line-moves";
+import { v4LineMoveAt, v4MovedLine } from "./sim/v4-line-moves";
 import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from "./sim/v4-plan-grip";
 import { isRainCompound } from "./sim/wet-tyres";
 import type { V4FieldCar, V4FieldPort, V4FieldPose } from "./sim/v4-field-car";
@@ -1238,9 +1238,7 @@ export function fieldLine(track: BuiltTrackData, line: RacingLineId): Float64Arr
   for (let i = 0; i < n; i++) {
     const s = (i * L) / n;
     const sample = track.getSampleAtDistance(s);
-    // (the road cars drive the GT3s' line where a circuit has none of theirs)
-    const own = line === "road" && sample.racingLineOffsetRoad === undefined ? "gt3" : line;
-    const offset = aiLineOffsetM(sample, line) + v4LineMoveAt(track.id, own, s);
+    const offset = aiLineOffsetM(sample, line) + v4LineMoveAt(track.id, v4MovedLine(sample, line), s);
     out[i * 2] = s;
     out[i * 2 + 1] = offset;
     if (!cuts) continue;
