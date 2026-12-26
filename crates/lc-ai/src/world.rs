@@ -41,7 +41,7 @@ use lc_sim::vehicle::contact::WallQuery;
 use lc_sim::vehicle::step::VehicleEnv;
 use lc_sim::vehicle::{CoolingSteps, PerAxle, Vec3, VehicleEvent, VehicleInputs, VehiclePhysics, WheelState};
 use lc_track::asphalt_thermal::{AsphaltEnv, AsphaltParams, AsphaltThermalGrid};
-use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, project_wheels_to_track_s_lat, wetness_from_water};
+use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, RUBBERED_GRIP, project_wheels_to_track_s_lat, wetness_from_water};
 use lc_track::{FlatGroundQuery, GroundQuery, SectorFlux64, SurfaceKind, TrackCodecError, TrackColliderQuery, TrackEvolution, TrackEvolutionSample, TrackWallQuery};
 use sha2::{Digest, Sha256};
 
@@ -158,6 +158,13 @@ impl WheelsOnRoad {
         );
         out
     }
+}
+
+/// The share of its grip a V4 tyre has where the track evolution samples `grip`. The cars' grip is fitted to real
+/// qualifying laps, driven on a line with its rubber down: that line is the whole of it, and less rubber, marbles and a
+/// wet groove each take from it.
+pub(crate) fn share_of_rubbered(grip: f64) -> f64 {
+    crate::js::min(1.0, grip / RUBBERED_GRIP)
 }
 
 /// Steps two cars must be apart before their next touch is a new contact episode (1 s): one incident is logged per
@@ -467,6 +474,7 @@ impl CarSlot {
                 // (a dry wheel beside a wet one is dry, as the tyre has it: `VehiclePhysics::wheel_wetness`)
                 let no_film = if water.iter().any(|&mm| mm > 0.0) { 0.0 } else { self.vehicle.wetness };
                 e.sample_wheels_into(&on.s, &on.lat, r.racing_line_lat_m, &water, no_film, severity, &mut self.evolution);
+                self.evolution.wheel_grip_multiplier = self.evolution.wheel_grip_multiplier.map(share_of_rubbered);
                 self.wheels_at = on;
                 if let (Some(d), Some(a)) = (self.driver.as_mut(), ai) {
                     d.read_road(a.track, e, &self.vehicle, r.s_m, severity);

@@ -24,6 +24,8 @@ const CELLS: usize = TRACK_EVOLUTION_SECTORS * TRACK_EVOLUTION_LANES;
 const CENTER_LANE: usize = 2;
 /// Rubber on a track at its natural level.
 pub const BASELINE_RUBBER: f64 = 0.65;
+/// [`TrackEvolution::sample_into`]'s dry grip where the road has all the rubber it can take (rubber 1): its highest.
+pub const RUBBERED_GRIP: f64 = 1.0 + (0.072 * (1.0 - BASELINE_RUBBER) - 0.015 * (1.0 - BASELINE_RUBBER) * (1.0 - BASELINE_RUBBER));
 /// Damping of groove accumulation in areas with loose dust / marbles.
 pub const GROOVE_DUST_DAMPING: f64 = 0.25;
 /// Base track surface temperature (°C).

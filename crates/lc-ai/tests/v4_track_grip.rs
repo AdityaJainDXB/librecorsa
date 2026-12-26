@@ -1,16 +1,20 @@
 //! V4's tyres drive on the road's rubber and marbles as each finds them (`TrackEvolution::sample_wheels_into`): a wheel
 //! in the marbles has less grip than one on the line and picks them up, a wheel in the water less than one out of it, and
 //! the line the rubber lies along is the car's own, its driver's or, for a car a player drives, the one it was given.
+//! A line with all its rubber down leaves a tyre the whole of its grip, any other road less.
 use lc_ai::SimWorld;
 use lc_ai::spline::{AiTrack, CenterlineSample};
 use lc_math::det64;
 use lc_sim::config::builtin::VEHICLE_CODE_AMG_GT3;
 use lc_sim::vehicle::VehicleInputs;
-use lc_track::evolution::{TRACK_EVOLUTION_LANES, TRACK_EVOLUTION_SECTORS};
+use lc_track::evolution::{RUBBERED_GRIP, TRACK_EVOLUTION_LANES, TRACK_EVOLUTION_SECTORS};
 
 /// The right-hand wheels among LF, RF, LR, RR.
 const RIGHT: [usize; 2] = [1, 3];
 const LEFT: [usize; 2] = [0, 2];
+
+/// What a road at its natural rubber leaves a tyre of its grip, on its line and with no marbles.
+const NATURAL: f64 = 1.0 / RUBBERED_GRIP;
 
 /// A flat circle 14 m wide, turning left.
 fn circle(radius_m: f64) -> AiTrack {
@@ -52,20 +56,31 @@ fn two_wheels_in_the_marbles_have_less_grip_than_two_on_the_line() {
     let mut w = world(2000.0);
     beside_marbles(&mut w, 4.0, 100);
     let v = &w.cars()[0].vehicle;
-    let (r, l) = (RIGHT.map(|i| v.wheel_evo_grip[i]), LEFT.map(|i| v.wheel_evo_grip[i]));
-    println!("4 m right of the line: left wheels {l:.3?}, right {r:.3?}, marbles {:.2?}, dirt {:.3?}", v.wheel_marble_level, v.wheels.each_ref().map(|w| w.dirty_level));
+    let (r, l) = (RIGHT.map(|i| v.wheel_evo_grip[i] / NATURAL), LEFT.map(|i| v.wheel_evo_grip[i] / NATURAL));
+    println!("4 m right of the line, against on it: left wheels {l:.3?}, right {r:.3?}, marbles {:.2?}, dirt {:.3?}", v.wheel_marble_level, v.wheels.each_ref().map(|w| w.dirty_level));
     // Marbles 1.0 five metres out, none 2.5 m out: the right-hand wheels are in most of them, the left-hand in some
     assert!(r.iter().all(|&g| g < 0.95) && l.iter().all(|&g| g > 0.955 && g < 0.99), "left {l:?}, right {r:?}");
     assert!(RIGHT.iter().zip(LEFT).all(|(&i, j)| v.wheels[i].dirty_level > 1.5 * v.wheels[j].dirty_level && v.wheels[i].dirty_level > 0.0), "the tyres pick them up");
 }
 
 #[test]
-fn a_car_on_the_line_of_an_even_road_has_the_grip_it_was_measured_with() {
-    let mut w = world(2000.0);
-    beside_marbles(&mut w, 0.0, 100);
-    let v = &w.cars()[0].vehicle;
-    assert!(v.wheel_evo_grip.iter().all(|g| (g - 1.0).abs() < 1e-6), "natural rubber, no marbles under it: {:?}", v.wheel_evo_grip);
-    assert_eq!(v.wheel_marble_level, [0.0; 4]);
+fn a_line_with_all_its_rubber_down_leaves_a_tyre_the_whole_of_its_grip() {
+    // The cars' grip is fitted on such a line: less rubber leaves less, and no road more
+    let grip = |rubber: Option<f32>| {
+        let mut w = world(2000.0);
+        if let Some(r) = rubber {
+            w.track_evolution_mut().unwrap().lane_rubber.fill(r);
+        }
+        beside_marbles(&mut w, 0.0, 100);
+        let v = &w.cars()[0].vehicle;
+        assert_eq!(v.wheel_marble_level, [0.0; 4]);
+        v.wheel_evo_grip
+    };
+    let (natural, green, full) = (grip(None), grip(Some(0.08)), grip(Some(1.0)));
+    println!("natural rubber {natural:.4?}, green {green:.4?}, all of it down {full:.4?}");
+    assert!(full.iter().all(|&g| g <= 1.0 && g > 1.0 - 1e-9), "{full:?}");
+    assert!(natural.iter().all(|g| (g - NATURAL).abs() < 1e-6) && (0.975..0.98).contains(&NATURAL), "{natural:?}");
+    assert!(green.iter().all(|g| (0.94..0.945).contains(g)), "{green:?}");
 }
 
 #[test]
@@ -78,17 +93,17 @@ fn a_players_car_has_the_rubber_where_its_line_is() {
     w.set_road_line(0, 2).unwrap();
     beside_marbles(&mut w, 4.0, 100);
     let on = w.cars()[0].vehicle.wheel_evo_grip;
-    assert!(on.iter().all(|g| (g - 1.0).abs() < 1e-6), "on its line: {on:?}");
+    assert!(on.iter().all(|g| (g - NATURAL).abs() < 1e-6), "on its line: {on:?}");
     w.set_road_line(0, 0).unwrap();
     w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
     let off = w.cars()[0].vehicle.wheel_evo_grip;
-    assert!(off.iter().all(|&g| g < 0.99), "4 m off the middle of the road: {off:?}");
+    assert!(off.iter().all(|&g| g < 0.99 * NATURAL), "4 m off the middle of the road: {off:?}");
 }
 
 #[test]
 fn a_wheel_in_a_puddle_loses_the_rubber_the_dry_ones_have() {
     let mut w = world(2000.0);
-    w.track_evolution_mut().unwrap().hold_full_grip(true);
+    w.track_evolution_mut().unwrap().lane_rubber.fill(1.0);
     beside_marbles(&mut w, 0.0, 20);
     let dry = w.cars()[0].vehicle.wheel_evo_grip;
     // Sent FR, FL, RR, RL: 1 mm under the right-hand wheels
@@ -96,8 +111,8 @@ fn a_wheel_in_a_puddle_loses_the_rubber_the_dry_ones_have() {
     w.step_500hz(&[VehicleInputs::default(); lc_ai::MAX_GRID_CARS]);
     let wet = w.cars()[0].vehicle.wheel_evo_grip;
     println!("rubbered line dry {dry:.4?}, 1 mm under the right-hand wheels {wet:.4?}");
-    assert!(dry.iter().all(|&g| g > 1.01), "{dry:?}");
-    assert!(RIGHT.iter().all(|&i| wet[i] < 0.95), "polished rubber under water is slippery: {wet:?}");
+    assert!(dry.iter().all(|&g| g > 0.999), "{dry:?}");
+    assert!(RIGHT.iter().all(|&i| wet[i] < 0.93), "polished rubber under water is slippery: {wet:?}");
     assert!(LEFT.iter().all(|&i| (wet[i] - dry[i]).abs() < 1e-3), "{wet:?}");
 }
 
@@ -136,8 +151,8 @@ fn driven(w: &mut SimWorld, speed_ms: f64) {
 
 #[test]
 fn a_driver_takes_a_corner_at_the_speed_its_road_allows() {
-    // Round and round a 90 m corner, on a road of the rubber its plan was measured on, a green one and one held at full
-    // grip: the speed goes with the square root of the grip, near enough (its downforce adds a little)
+    // Round and round a 90 m corner, on a road at its natural rubber, a green one and a time trial's: the speed goes with
+    // the square root of the grip, near enough (its downforce adds a little)
     let speed = |preset: &str, held: bool| {
         let mut w = world(90.0);
         w.set_track_surface_json(&format!(r#"{{"preset":"{preset}","timeScale":0}}"#)).unwrap();
@@ -157,7 +172,7 @@ fn a_driver_takes_a_corner_at_the_speed_its_road_allows() {
     };
     let (natural, green, full) = (speed("natural", false), speed("green", false), speed("natural", true));
     println!("90 m corner, m/s and road grip: natural {natural:.3?}, green {green:.3?}, full grip {full:.3?}");
-    assert!((natural.1 - 1.0).abs() < 1e-3 && green.1 < 0.97 && full.1 > 1.01);
+    assert!((natural.1 - NATURAL).abs() < 1e-3 && green.1 < 0.95 && full.1 == 1.0);
     assert!(green.0 < 0.985 * natural.0 && green.0 > 0.95 * natural.0, "a green road is slower");
     assert!(full.0 > 1.003 * natural.0 && full.0 < 1.03 * natural.0, "a rubbered one faster");
 }
@@ -181,6 +196,6 @@ fn a_driver_reads_the_marbles_before_it_is_on_them() {
     let car = &w.cars()[0];
     let ahead = car.driver.as_ref().unwrap().road_grip;
     println!("marbles 60 m ahead: the road's grip {ahead:.3}, under the wheels {:.3?}", car.vehicle.wheel_evo_grip);
-    assert!(car.vehicle.wheel_evo_grip.iter().all(|g| (g - 1.0).abs() < 1e-6), "none under it yet");
-    assert!(ahead < 0.97, "{ahead}");
+    assert!(car.vehicle.wheel_evo_grip.iter().all(|g| (g - NATURAL).abs() < 1e-6), "none under it yet");
+    assert!(ahead < 0.97 * NATURAL, "{ahead}");
 }

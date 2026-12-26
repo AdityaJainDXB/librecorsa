@@ -27,6 +27,7 @@ use crate::js;
 use crate::planner::{DrivePlan, G};
 use crate::spline::{AiTrack, sample_grid};
 use crate::wet_plan::{WaterWatch, rubber_grip};
+use crate::world::share_of_rubbered;
 
 /// A car's place on the lap for the others to read (`(s, lateral, speed)`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -204,8 +205,8 @@ pub(crate) fn tyre_condition_grip(w: &[WheelState; 4]) -> Option<f64> {
     weaker_axle(w, w.each_ref().map(|q| q.condition_grip))
 }
 
-/// The grip of the rubber and the marbles under a V4 car now (its weaker axle's), against the even road its plan was
-/// measured on.
+/// The share of its grip the rubber and the marbles under a V4 car leave it now (its weaker axle's); its plan was measured
+/// with all of it.
 fn road_grip_here(v: &VehiclePhysics) -> f64 {
     weaker_axle(&v.wheels, v.wheel_evo_grip).unwrap_or(1.0)
 }
@@ -309,8 +310,8 @@ pub struct AiDriverState {
     pub abs_when_held: bool,
     /// Its tyres' grip as it first drove ([`tyre_condition_grip`]; 0 until then), kept through a reset.
     pub tyre_grip_ref: f64,
-    /// V4: the grip the road's rubber, marbles and wet groove leave it on its way to the next corner, against the even
-    /// road its plan was measured on ([`Self::read_road`]; 1 with no track evolution).
+    /// V4: the share of its grip the road's rubber, marbles and wet groove leave it on its way to the next corner; its
+    /// plan was measured with all of it ([`Self::read_road`]; 1 with no track evolution).
     pub road_grip: f64,
     /// The water it plans on, and the plan it was given to go back to ([`crate::wet_plan`]); its `plan` is that one's
     /// line at the speeds the water leaves it.
@@ -380,11 +381,11 @@ impl AiDriverState {
             let mut sum = 0.0;
             for side in [-half, half] {
                 e.sample_into(there, n + side, line, v.wetness, severity, &mut at);
-                sum += at.grip_multiplier;
+                sum += share_of_rubbered(at.grip_multiplier);
             }
             least = js::min(least, 0.5 * sum);
         }
-        self.road_grip = if least.is_finite() { js::clamp(least, 0.5, 1.1) } else { 1.0 };
+        self.road_grip = if least.is_finite() { js::clamp(least, 0.5, 1.0) } else { 1.0 };
     }
 
     /// Its line at `s` (m, + right): the plan's, its standing offset, and its owner's bias held to the road (or to
@@ -888,8 +889,8 @@ impl AiDriverState {
         let skill = if plan.limits.wet.is_some() { js::min(1.0, self.cfg.skill) } else { self.cfg.skill };
         // A flat tyre or a bent corner: at the grip its worse axle has left with that wheel on the outside of the turn
         let tyre_grip = if v.model == PhysicsModel::V4 { tyre_grip * damaged_axle_grip(&v.damage_grip) } else { tyre_grip };
-        // V4: the road's own grip, more than its plan counts on where the line is rubbered in and less on marbles or a
-        // green road: ahead of it in its pace, under it in its guard
+        // V4: the road's own grip, less than its plan counts on wherever its rubber is not all down, on marbles and on a
+        // wet groove: ahead of it in its pace, under it in its guard
         let (tyre_grip_now, tyre_grip) = if v.model == PhysicsModel::V4 {
             (tyre_grip_now * road_grip_here(v), tyre_grip * self.road_grip)
         } else {
