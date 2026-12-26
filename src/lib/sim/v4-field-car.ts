@@ -249,9 +249,12 @@ export class V4FieldPlayerCar extends V4FieldCar {
 
   /**
    * On the autopilot when the session's car is: the field then races it by its own rules (following, room), and hands
-   * its cap and line to V4's driver as it does for its own cars. Off it, neither is left over from the last time
+   * its cap and line to V4's driver as it does for its own cars. Off it, neither is left over from the last time.
+   * On the session's car's tyres: the garage and the crew change that car's, and what the field says of the player (the
+   * standings, the results) is read from this one
    */
   override step(dtSeconds: number, raw: Partial<ControlInputs>): CarTelemetry {
+    if (this.tireCompound !== this.player.tireCompound) this.tireCompound = this.player.tireCompound;
     this.aiAutopilot = this.player.aiAutopilot === true;
     if (!this.aiAutopilot) {
       this.aiSpeedCapMs = Infinity;

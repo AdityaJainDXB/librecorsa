@@ -945,6 +945,22 @@ function raceFuel(): void {
   check("20. past the flag the result stands", !me().retired && me().damage.pristine, `${me().retired}`);
 }
 
+// 21. The player's tyre after a stop: the crew fits it on the session's car, and the field's row for the player (what
+// the tower and the broadcast graphics read) says it too
+{
+  const r = rig(3, 140);
+  const { field, base } = r;
+  field.startRace(true);
+  for (let i = 0; i < 8 * 60; i++) field.update(1 / 60);
+  const row = () => field.status().standings?.find((e) => e.isPlayer);
+  for (const fitted of ["hard", "medium"] as const) {
+    const before = row()?.compound;
+    base.tireCompound = fitted;
+    field.update(1 / 60);
+    check(`21. the player's row has the tyre the crew fitted (${fitted})`, row()?.compound === fitted, `${before} → row ${row()?.compound}`);
+  }
+}
+
 raceFuel();
 console.log(failures ? `\n${failures} of ${checks} checks failed.` : `\nAll ${checks} V4 AI field checks passed.`);
 process.exit(failures ? 1 : 0);
