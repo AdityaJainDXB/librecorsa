@@ -1873,6 +1873,8 @@ export class DriveSession {
 
     /** The car sounds: created by the first unlockAudio, then paused and resumed by the frame loop alone */
     let audio: F1AudioEngine2026 | null = null;
+    /** A pad's trigger or a pedal was down last frame (its next press starts sound that stopped from outside) */
+    let pedalWasDown = false;
     /** The HUD's tones (audio/hud-cues.ts) are heard only while the player drives: not in a replay, the menus or a pause */
     let hudCuesHeard = false;
     const stopHudCues = setHudCueSink((cue) => {
@@ -9656,6 +9658,11 @@ export class DriveSession {
         ? v4PadBrake.of(ownNow ? "" : vehicleNow, v4EffectiveChassis().brakePowerPct, physics.telemetry.liveTuner?.brakeBiasPct)
         : null;
       const gamepadBrake = driving && !freeCamControl ? (isPad ? padBrakePedal(device.brake, padTuning, v4BrakeCurve) : device.brake) : 0;
+      // Sound that stopped from outside (its output device went): a button, trigger or pedal starts it again, as every
+      // key does (onKeyDown). Nothing to do while it runs
+      const pedalDown = Math.max(gamepadThrottle, gamepadBrake) > 0.5;
+      if (driving && audio?.isInitialized && (device.pressed.size > 0 || (pedalDown && !pedalWasDown))) audio.resume();
+      pedalWasDown = pedalDown;
       // Phone tilt takes its straight ahead from how the phone is held as the car is handed back, as gyro steering does.
       // While it steers a controller (device.analogSteer, straight to the rack like touch tilt), the touch overlay's own
       // tilt reads the same sensor from another zero and must not take turns with it
