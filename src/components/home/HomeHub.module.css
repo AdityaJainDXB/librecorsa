@@ -434,12 +434,12 @@
   .header > :first-child {
     /* The room before the dock, which starts 27.5 % across (45 % wide, centred) */
     width: calc(27.5vw - max(var(--gutter), env(safe-area-inset-left), env(safe-area-inset-right)));
-    max-width: 11.75rem;
+    max-width: 12.25rem;
     container-type: inline-size;
   }
-  /* Less room than the logo needs, so the dock would cover the wordmark's end: the LC mark stands alone, and the name
+  /* Less room than the logo and 8 px of air beside the dock need: the LC mark stands alone, and the name
      is still read out */
-  @container (width < 11.75rem) {
+  @container (width < 12.25rem) {
     .header > :first-child > :last-child {
       position: absolute;
       width: 1px;
