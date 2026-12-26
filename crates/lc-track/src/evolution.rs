@@ -26,6 +26,11 @@ const CENTER_LANE: usize = 2;
 pub const BASELINE_RUBBER: f64 = 0.65;
 /// [`TrackEvolution::sample_into`]'s dry grip where the road has all the rubber it can take (rubber 1): its highest.
 pub const RUBBERED_GRIP: f64 = 1.0 + (0.072 * (1.0 - BASELINE_RUBBER) - 0.015 * (1.0 - BASELINE_RUBBER) * (1.0 - BASELINE_RUBBER));
+/// Steps of wetness in [`BEST_GRIP`], and of rubber tried for each.
+const BEST_WET_STEPS: usize = 128;
+const BEST_RUBBER_STEPS: usize = 200;
+/// [`best_grip`] at each step of wetness, dry to wet.
+static BEST_GRIP: [f64; BEST_WET_STEPS + 1] = best_grips();
 /// Damping of groove accumulation in areas with loose dust / marbles.
 pub const GROOVE_DUST_DAMPING: f64 = 0.25;
 /// Base track surface temperature (°C).
@@ -160,6 +165,44 @@ pub fn wet_groove_grip_effect(rubber_level: f64, wetness: f64, on_line_weight: f
     let linear_loss = -0.055 * r;
     let sqrd_loss = -0.03 * r * r;
     (linear_loss + sqrd_loss) * transition * min_max(on_line_weight, 0.0, 1.0) * min(1.0, severity)
+}
+
+/// The most grip [`TrackEvolution::sample_into`] gives a road this wet, whatever its rubber: [`RUBBERED_GRIP`] on a dry
+/// one, and on a wet one, where polished rubber is slippery, that of a road with about half of it.
+#[must_use]
+pub fn best_grip(wetness: f64) -> f64 {
+    let x = if wetness > 0.0 { min(1.0, wetness) * BEST_WET_STEPS as f64 } else { return RUBBERED_GRIP };
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let i = (floor(x) as usize).min(BEST_WET_STEPS - 1);
+    BEST_GRIP[i] + (BEST_GRIP[i + 1] - BEST_GRIP[i]) * (x - i as f64)
+}
+
+/// [`BEST_GRIP`]: the same curves as `sample_into`'s, tried at every step of rubber.
+const fn best_grips() -> [f64; BEST_WET_STEPS + 1] {
+    let mut out = [RUBBERED_GRIP; BEST_WET_STEPS + 1];
+    let mut i = 1;
+    while i <= BEST_WET_STEPS {
+        let wet = i as f64 / BEST_WET_STEPS as f64;
+        let t = (wet - GROOVE_WET_TRANSITION_FACTOR) / (0.65 - GROOVE_WET_TRANSITION_FACTOR);
+        let t = if t < 0.0 { 0.0 } else if t > 1.0 { 1.0 } else { t };
+        let slippery = t * t * (3.0 - 2.0 * t);
+        let (mut best, mut j) = (0.0, 0);
+        while j <= BEST_RUBBER_STEPS {
+            let r = j as f64 / BEST_RUBBER_STEPS as f64;
+            let dr = r - BASELINE_RUBBER;
+            let polish = (r - 0.5) / 0.45;
+            let polish = if polish < 0.0 { 0.0 } else if polish > 1.0 { 1.0 } else { polish };
+            let dry = 0.072 * dr - 0.015 * dr * if dr < 0.0 { -dr } else { dr };
+            let g = 1.0 + dry * (1.0 - 0.75 * wet) - (0.055 * r + 0.03 * r * r) * slippery * polish;
+            if g > best {
+                best = g;
+            }
+            j += 1;
+        }
+        out[i] = best;
+        i += 1;
+    }
+    out
 }
 
 /// Lane coordinate (0..4) of a lateral offset from the racing line, and its two lanes and weight.

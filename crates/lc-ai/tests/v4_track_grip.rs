@@ -1,8 +1,8 @@
 //! V4's tyres drive on the road's rubber and marbles as each finds them (`TrackEvolution::sample_wheels_into`): a wheel
 //! in the marbles has less grip than one on the line and picks them up, a wheel in the water less than one out of it, and
 //! the line the rubber lies along is the car's own, its driver's or, for a car a player drives, the one it was given.
-//! A line with all its rubber down leaves a tyre the whole of its grip, any other road less, and an even road (a time
-//! trial's, a solo drive's) the whole of it everywhere.
+//! A dry line with all its rubber down leaves a tyre the whole of its grip and a wet one with half of it, any other road
+//! less, and an even road (a time trial's, a solo drive's) the whole of it everywhere.
 use lc_ai::SimWorld;
 use lc_ai::spline::{AiTrack, CenterlineSample};
 use lc_ai::world::SnapshotRing;
@@ -86,6 +86,25 @@ fn a_line_with_all_its_rubber_down_leaves_a_tyre_the_whole_of_its_grip() {
 }
 
 #[test]
+#[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss, clippy::cast_sign_loss)]
+fn the_whole_of_a_wet_tyres_grip_is_on_the_road_that_is_best_in_the_wet() {
+    let grip = |water_mm: f64, rubber: f32| {
+        let mut w = world(2000.0);
+        w.track_evolution_mut().unwrap().lane_rubber.fill(rubber);
+        w.set_water_mm(water_mm);
+        beside_marbles(&mut w, 0.0, 100);
+        w.cars()[0].vehicle.wheel_evo_grip.iter().sum::<f64>() / 4.0
+    };
+    for (water_mm, best) in [(0.0, 1.0), (0.3, 0.5), (1.0, 0.5), (3.0, 0.5)] {
+        let at: Vec<f64> = (0..=20).map(|i| grip(water_mm, i as f32 / 20.0)).collect();
+        let most = at.iter().copied().fold(0.0, f64::max);
+        println!("{water_mm} mm: green {:.4}, half {:.4}, natural {:.4}, full {:.4}, most {most:.4}", at[2], at[10], at[13], at[20]);
+        assert!(at[(best * 20.0) as usize] == most && most <= 1.0 && most > 0.9995, "{water_mm} mm: {at:.4?}");
+    }
+    assert!(grip(1.0, 0.65) > 0.985 && grip(1.0, 1.0) < 0.93, "rubber is slippery under water");
+}
+
+#[test]
 fn an_even_road_leaves_a_tyre_the_whole_of_its_grip_everywhere_on_it() {
     // A time trial's and a solo drive's, the second green and wet with marbles on it: on the line, on the rubber's edge and
     // out among the marbles. The same road not given as even leaves less
@@ -117,7 +136,7 @@ fn an_even_road_leaves_a_tyre_the_whole_of_its_grip_everywhere_on_it() {
         for (held, even) in [(true, false), (true, true), (false, true)] {
             assert_eq!(lane(lateral_m, held, even), [1.0; 4], "{lateral_m} m from the line, held {held}, even {even}");
         }
-        assert!(lane(lateral_m, false, false).iter().all(|&g| g < 0.95), "{lateral_m} m from the line");
+        assert!(lane(lateral_m, false, false).iter().all(|&g| g < 0.96), "{lateral_m} m from the line");
     }
 }
 

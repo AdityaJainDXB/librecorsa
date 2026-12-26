@@ -27,7 +27,7 @@ use crate::js;
 use crate::planner::{DrivePlan, G};
 use crate::spline::{AiTrack, sample_grid};
 use crate::wet_plan::{WaterWatch, rubber_grip};
-use crate::world::share_of_rubbered;
+use crate::world::share_of_best;
 
 /// A car's place on the lap for the others to read (`(s, lateral, speed)`).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -385,7 +385,7 @@ impl AiDriverState {
             let mut sum = 0.0;
             for side in [-half, half] {
                 e.sample_into(there, n + side, line, wetness, severity, &mut at);
-                sum += share_of_rubbered(at.grip_multiplier);
+                sum += share_of_best(at.grip_multiplier, wetness);
             }
             least = js::min(least, 0.5 * sum);
         }
