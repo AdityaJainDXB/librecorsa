@@ -678,6 +678,7 @@
     "pitStopsHint": "Semua mobil berhenti untuk ganti ban baru. Ban aus dan kerusakan tetap bisa memaksa mobil masuk pit",
     "pickToSetUp": "Pilih jumlah lawan untuk menyiapkan Balapan AI. Balapan dimulai saat kamu menekan Mulai balapan",
     "startWhenReady": "Siapkan balapan, lalu tekan Mulai balapan. Sesi latihan berakhir saat itu",
+    "startQualifyingWhenReady": "Siapkan balapan, lalu tekan Mulai kualifikasi {minutes} mnt. Sesi latihan berakhir saat itu",
     "readyToRace": "Balapan AI",
     "startRace": "Mulai balapan"
   },

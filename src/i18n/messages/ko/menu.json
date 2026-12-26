@@ -678,6 +678,7 @@
     "pitStopsHint": "모든 차량이 새 타이어로 교체하기 위해 피트 스톱합니다. 타이어 마모나 손상으로 인해 추가로 피트 인할 수도 있습니다",
     "pickToSetUp": "AI 레이스를 준비하려면 출전 차량 수를 고르십시오. 레이스 시작을 누르면 시작됩니다",
     "startWhenReady": "레이스를 설정한 뒤 레이스 시작을 누르십시오. 그때 연습 주행이 끝납니다",
+    "startQualifyingWhenReady": "레이스를 설정한 뒤 {minutes}분 예선 시작을 누르십시오. 그때 연습 주행이 끝납니다",
     "readyToRace": "AI 레이스",
     "startRace": "레이스 시작"
   },

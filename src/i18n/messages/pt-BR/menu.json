@@ -678,6 +678,7 @@
     "pitStopsHint": "Todos os carros param para trocar pneus. Pneus gastos e danos podem forçar uma parada mesmo assim",
     "pickToSetUp": "Escolha um grid para montar uma corrida contra a IA. Ela começa quando você aperta Iniciar corrida",
     "startWhenReady": "Monte a corrida e aperte Iniciar corrida. O treino termina aí",
+    "startQualifyingWhenReady": "Monte a corrida e aperte Iniciar classificação de {minutes} min. O treino termina aí",
     "readyToRace": "Corrida contra a IA",
     "startRace": "Iniciar corrida"
   },

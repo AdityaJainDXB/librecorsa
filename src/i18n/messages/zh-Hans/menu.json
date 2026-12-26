@@ -678,6 +678,7 @@
     "pitStopsHint": "每辆车都须进站换上新胎。轮胎磨损或车损仍可能让车辆额外进站",
     "pickToSetUp": "选择参赛车数以设置 AI 赛事。按下“开始赛事”后才会开始",
     "startWhenReady": "设置好赛事后按“开始赛事”。练习将在此时结束",
+    "startQualifyingWhenReady": "设置好赛事后按“开始 {minutes} 分钟排位赛”。练习将在此时结束",
     "readyToRace": "AI 赛事",
     "startRace": "开始赛事"
   },

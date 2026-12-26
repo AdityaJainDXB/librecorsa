@@ -199,7 +199,7 @@ import {
   settleLoss,
   takeWebGPUFailureNotice,
 } from "@/lib/render/gpu-health";
-import { raceStartKindOf, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
+import { qualifyingFirstMin, raceStartKindOf, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
 import type { PodiumUi } from "@/lib/render/podium-shot";
 import { idleShowUi } from "@/lib/render/pre-race-show";
 import { useRaceHistory } from "@/components/hud/useRaceHistory";
@@ -1312,6 +1312,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session]
   );
 
+  /** Start race in the pause menu drives this much qualifying first (min; 0: none) */
+  const qualifyingFirst = qualifyingFirstMin(settings.race, { inRoom: lobby !== null, underWay: qualifying });
   const handleToggleAiOpponents = useCallback(() => {
     session?.unlockAudio();
     // Not in a multiplayer race: the AI field would run alongside it. Not on a hill climb (one car at a time) or in free roam
@@ -1323,9 +1325,15 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       return;
     }
     const field = session.takeAiField();
+    if (qualifyingFirst) {
+      // As from the title menu: a new session on a fresh track, the car in its own ERS mode
+      session.resetRun("session");
+      getTrackEnv().reset();
+      return session.startQualifying(field, qualifyingFirst);
+    }
     session.setRace({ kind: "ai", field });
     startAiRace(field, settingsRef.current.race, settingsRef.current.profile, undefined, settingsRef.current.autoGearbox);
-  }, [session]);
+  }, [session, qualifyingFirst, getTrackEnv]);
 
   const handleSelectTurn = useCallback(
     (turnNumber: number) => {
@@ -4135,6 +4143,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     aiSkill: settings.aiSkill,
     onChangeAiSkill: career.driving ? undefined : handleChangeAiSkill,
     raceSetup: settings.race,
+    qualifyingFirst,
     // Only for the player's own race: a career round runs on its own setup, the weekly race on the week's (its rules)
     appliedRaceSetup: career.driving || (session?.race.kind === "ai" && session.race.rules) ? null : appliedRaceSetup,
     // The weekly race restarts on the week's start, not the session tab's

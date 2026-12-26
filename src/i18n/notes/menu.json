@@ -735,6 +735,7 @@
   "wizard.fromWebsite.load": "Button: pick the Save all file saved on the website.",
   "raceRules.pickToSetUp": "Pause menu, practice: hint under the AI opponents list. Picking a number of AI cars no longer starts the race at once; a Start race button does.",
   "raceRules.startWhenReady": "Pause menu, practice, after picking a field: the AI race starts only when the player presses Start race, which ends the practice session.",
+  "raceRules.startQualifyingWhenReady": "Same place as raceRules.startWhenReady, with qualifying set: the button starts qualifying first. Name the button exactly as hud.multiplayerPanel.drivers.startQualifying does. {minutes}: how long qualifying lasts.",
   "raceRules.readyToRace": "Pause menu, practice: label beside the Start race button in the bar pinned to the bottom of the screen, once a field of AI cars is picked. The number of AI cars is shown under it.",
   "raceRules.startRace": "Pause menu, practice: the main button, pinned to the bottom of the screen, that starts the AI race set up above. Same words as the title menu's Start race.",
   "carBrowser.includedWithPermission": "Under a car's credit in the car browser, only for cars whose modder gave permission for the game to include them. {author} is the modder's name as credited; players had assumed the cars were ripped, so keep it plain and factual.",

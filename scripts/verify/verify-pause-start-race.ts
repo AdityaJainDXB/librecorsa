@@ -8,10 +8,16 @@
  *   - the pause menu draws RaceRules in its pause context
  * This checks the markup, not where the browser lays it out: that was not looked at in a browser here.
  *
+ * With qualifying set, Start race drives it first, as a race started from the title menu does: the button is drawn (its
+ * markup rendered) saying so, the shell's handler starts qualifying, and it stays a plain race start in an online room
+ * or over a qualifying under way. Career rounds, online races, free roam and hill climbs offer no such button at all.
+ *
  *   npx tsx scripts/verify/verify-pause-start-race.ts
  */
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { join } from "node:path";
+import { DEFAULT_RACE_SETUP, qualifyingFirstMin } from "../../src/lib/sim/race-setup";
 
 let failed = 0;
 function check(name: string, ok: boolean, detail = ""): void {
@@ -33,8 +39,71 @@ check("the bar shows only while a race waits to be started (pause, practice, a f
 const pause = readFileSync(join(root, "src/components/hud/PauseMenu.tsx"), "utf8");
 check("the pause menu draws the rules in its pause context", /<RaceRules\s+context="pause"/.test(pause));
 
-if (failed) {
-  console.log(`\n${failed} check(s) failed`);
-  process.exit(1);
+// ---- Qualifying first
+
+const five = { qualifying: 5 as const };
+check("Start race drives the qualifying set up first", qualifyingFirstMin(five, { inRoom: false, underWay: false }) === 5 && qualifyingFirstMin({ qualifying: 0 }, { inRoom: false, underWay: false }) === 0);
+check("not in an online room, nor over a qualifying under way", qualifyingFirstMin(five, { inRoom: true, underWay: false }) === 0 && qualifyingFirstMin(five, { inRoom: false, underWay: true }) === 0);
+
+const shell = readFileSync(join(root, "src/components/LibreCorsaSimulator.tsx"), "utf8");
+const from = shell.indexOf("const handleToggleAiOpponents = useCallback(");
+const handler = shell.slice(from, shell.indexOf("}, [", from));
+check("the shell asks with the room and the qualifying under way", shell.includes("qualifyingFirstMin(settings.race, { inRoom: lobby !== null, underWay: qualifying })"));
+check(
+  "the handler starts qualifying, in a fresh session, instead of the race",
+  /if \(qualifyingFirst\) \{[^}]*session\.resetRun\("session"\);[^}]*return session\.startQualifying\(field, qualifyingFirst\);\s*\}\s*session\.setRace\(\{ kind: "ai", field \}\);/.test(handler),
+);
+check(
+  "online races, free roam and hill climbs leave the handler first",
+  handler.indexOf('session.race.kind === "mp" || noRacesHere()) return;') >= 0 && handler.indexOf("noRacesHere()) return;") < handler.indexOf("startQualifying"),
+);
+check("a career round gets no switch to press", /onToggleAiOpponents: career\.driving \? undefined : handleToggleAiOpponents,/.test(shell));
+check("the pause menu hands the minutes to the rules", /qualifyingFirst=\{props\.qualifyingFirst\}/.test(pause) && /\n\s*qualifyingFirst,\n/.test(shell));
+
+const messages = join(root, "src/i18n/messages");
+const unnamed = readdirSync(messages, { withFileTypes: true })
+  .filter((d) => d.isDirectory())
+  .filter((d) => {
+    const read = (f: string) => JSON.parse(readFileSync(join(messages, d.name, f), "utf8"));
+    const hint: string | undefined = read("menu.json").raceRules.startQualifyingWhenReady;
+    return !hint?.includes(read("hud.json").multiplayerPanel.drivers.startQualifying);
+  })
+  .map((d) => d.name);
+check("in every language the hint names the button as the button does", unnamed.length === 0, unnamed.join(" "));
+
+async function drawn(): Promise<void> {
+  // The panel's controls reach a CSS module that only a bundler loads; under tsx it only has to resolve to something
+  const req = createRequire(join(__dirname, "verify-pause-start-race.ts"));
+  (req as unknown as { extensions: Record<string, (m: { exports: unknown }) => void> }).extensions[".css"] = (m) => {
+    m.exports = { default: {} };
+  };
+  const React = await import("react");
+  const { renderToStaticMarkup } = await import("react-dom/server");
+  const { I18nProvider } = await import("../../src/i18n/I18nProvider");
+  const { RaceRules } = await import("../../src/components/menu/RaceRules");
+  /** The words of the pinned bar's button, a race set up from practice and waiting */
+  const button = (qualifyingFirst: number) => {
+    const html = renderToStaticMarkup(
+      React.createElement(
+        I18nProvider,
+        null,
+        React.createElement(RaceRules, { context: "pause", setup: { ...DEFAULT_RACE_SETUP, qualifying: 5 }, onChange: () => {}, aiOpponents: false, onToggleAiOpponents: () => {}, setUp: true, qualifyingFirst }),
+      ),
+    );
+    const bar = html.slice(html.indexOf("data-nav-pinned"));
+    return { words: /<button[^>]*>([\s\S]*?)<\/button>/.exec(bar)?.[1].replace(/<[^>]*>/g, "").trim() ?? "", html };
+  };
+  const quali = button(5);
+  check("with qualifying first the button says so", quali.words === "Start 5 min qualifying", quali.words);
+  check("… and so does the hint beside the field", quali.html.includes("press Start 5 min qualifying"));
+  const plain = button(0);
+  check("without it (off, or a room) the button says Start race", plain.words === "Start race", plain.words);
 }
-console.log("\nall pause start race checks passed");
+
+void drawn().then(() => {
+  if (failed) {
+    console.log(`\n${failed} check(s) failed`);
+    process.exit(1);
+  }
+  console.log("\nall pause start race checks passed");
+});

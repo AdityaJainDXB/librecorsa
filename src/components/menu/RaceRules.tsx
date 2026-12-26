@@ -69,6 +69,8 @@ export interface RaceRulesProps {
   onToggleAiOpponents?: () => void;
   /** Pause only: Start race, where it does more than switch the AI opponents on (the pause menu closes after it) */
   onStartRace?: () => void;
+  /** Pause: the qualifying (min) Start race drives before the race; 0 or absent: the race starts at once */
+  qualifyingFirst?: number;
   /** Circuit length in metres, for the race distance under Laps */
   trackLengthM?: number;
   /** The player's car, the whole field's in a V4 race: its vehicle model and name, for whether Fuel use fits its tank. `own`: on physics of its own */
@@ -105,6 +107,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   aiOpponents,
   onToggleAiOpponents,
   onStartRace,
+  qualifyingFirst = 0,
   trackLengthM,
   car,
   autoGearbox = false,
@@ -115,6 +118,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   const distance = useRaceDistance(setup.laps, trackLengthM);
   const tx = useTranslations("menu.raceRules");
   const stx = useTranslations("settings.rows");
+  const mtx = useTranslations("hud.multiplayerPanel");
   const pause = context === "pause";
   const aggressionHint: Record<RaceAggression, string> = {
     clean: tx("aggressionClean"),
@@ -149,7 +153,9 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
         ? tx("restartRaceHeavy")
         : tx("restartRace")
       : waiting
-        ? tx("startWhenReady")
+        ? qualifyingFirst
+          ? tx("startQualifyingWhenReady", { minutes: String(qualifyingFirst) })
+          : tx("startWhenReady")
         : tx("pickToSetUp")
     : heavy
       ? tx("heavyField")
@@ -415,7 +421,7 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
               <span className="lc-hint truncate phone:hidden">{tx("opponents", { count: effectiveOpponents })}</span>
             </span>
             <Button variant="primary" size="lg" onClick={startRace} data-sound="start">
-              {tx("startRace")}
+              {qualifyingFirst ? mtx("drivers.startQualifying", { minutes: qualifyingFirst }) : tx("startRace")}
             </Button>
           </div>
         </div>

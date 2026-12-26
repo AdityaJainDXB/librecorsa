@@ -678,6 +678,7 @@
     "pitStopsHint": "Every car must stop for new tyres. Worn tyres or damage can still force extra stops.",
     "pickToSetUp": "Choose a field to set up an AI race, then press Start race.",
     "startWhenReady": "Configure the race, then press Start race to end practice and begin.",
+    "startQualifyingWhenReady": "Configure the race, then press Start {minutes} min qualifying to end practice and begin.",
     "readyToRace": "AI race",
     "startRace": "Start race"
   },
