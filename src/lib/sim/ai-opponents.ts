@@ -10,7 +10,6 @@ import { steerAngleOf, wheelRpmOf } from './car-pose';
 import { AI_DRIVERS, aiRaceCodes, type AiDriverDef } from './ai-drivers';
 import { asFieldCar, RoomRemoteSim } from './room-remote-car';
 import * as THREE from 'three';
-import { F1Physics2026 } from '@/lib/f1-physics-2026';
 import { LC25_CAR_CONFIG } from '@/lib/sim/f12025-car/Lc25Config';
 import { createTrackSampleBuffer, DEFAULT_TRACK_ID, getActiveTrackMetadata, planCheckFor, type BuiltTrackData } from '@/lib/track-data';
 import { resolveCarToCarObbCollision, type RigidBodyCollisionCar } from '@/lib/sim/track-evolution';
@@ -143,7 +142,7 @@ import { DIABLO_SE30_JOTA_CONFIG } from '@/lib/sim/road/DiabloSe30JotaConfig';
 import { LC26_TUNED_CONFIG } from '@/lib/sim/f12026-car/Lc26Tune';
 import type { CarPhysicsConfig } from '@/lib/sim/f12026-car/F12026CarConfig';
 import { contactBoxOfConfig } from '@/lib/sim/f12026-car/body-outline';
-import { AI_LITE_LEVERS } from '@/lib/sim/f12026-car/VehiclePhysics';
+import { AI_LITE_LEVERS } from '@/lib/sim/ai/lite-levers';
 import { DEFAULT_CONTACT_BOX, type ContactBox } from '@/lib/sim/contact-box';
 import {
   classificationClosed,
@@ -1554,7 +1553,8 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     const library = options.library ?? AI_TUNING_LIBRARY;
     let tuning: AiTrackTuning | null = null;
     for (const [i, d] of drivers.entries()) {
-      const sim = options.peers?.[i] ?? (player.createAiPeerCar ? player.createAiPeerCar() : new F1Physics2026(track));
+      const sim = options.peers?.[i] ?? player.createAiPeerCar?.();
+      if (!sim) throw new Error(`AI field: no car for ${d.code} (no peer given, and the player's car makes none)`);
       sim.assistPreset = 'pro';
       // Pro starts a car on its own ABS and TC, a player's dials: the field drives its rejoins (`out.inputs`) without
       // them, as ever
