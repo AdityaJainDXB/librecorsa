@@ -18,6 +18,7 @@ import {
   HELD_KEYS,
   heldActionsOf,
   isMetaKeyCode,
+  isShortcutPress,
   isTextInputTarget,
   keyUpRelease,
   META_CODES,
@@ -495,14 +496,15 @@ check('#561 an MFD key rebinds as any other: a key in use swaps, Esc and / stay 
   // ORIGINAL_MFD_DIALS names the keys a save from before #561 gives the dials
   for (const d of MFD_DIAL_KEYS) assert.deepEqual(OLD_KEYS[d], [ORIGINAL_MFD_DIALS[d].code]);
 });
+const press = (code: string, mods: { repeat?: boolean; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean } = {}) => ({
+  code,
+  repeat: mods.repeat ?? false,
+  altKey: mods.altKey ?? false,
+  ctrlKey: mods.ctrlKey ?? false,
+  metaKey: mods.metaKey ?? false,
+});
 check('#171 keys held as the pause menu closes: held controls hold again, menu presses and one-shots do not', () => {
   const lookup = buildKeyLookup(DEFAULT_KEY_BINDINGS);
-  const press = (code: string, mods: { repeat?: boolean; altKey?: boolean; metaKey?: boolean } = {}) => ({
-    code,
-    repeat: mods.repeat ?? false,
-    altKey: mods.altKey ?? false,
-    metaKey: mods.metaKey ?? false,
-  });
   const resume = (keys: PhysicalKeys, l = lookup) => heldActionsOf(keys.restorable(l), l);
 
   // Throttle and steering pressed in the pause menu, before Flying lap was clicked: they drive at once
@@ -572,6 +574,72 @@ check('#171 keys held as the pause menu closes: held controls hold again, menu p
   assert.deepEqual(resume(alt, buildKeyLookup({ ...DEFAULT_KEY_BINDINGS, clutch: ['AltLeft'] })).actions, ['clutch', 'throttle']);
   // Every held control is one HELD_KEYS knows, and every one of them is a key action
   for (const action of Object.keys(HELD_KEYS)) assert.ok(KEY_ACTIONS.some(({ id }) => id === action), action);
+});
+check('Cmd and Ctrl shortcuts are never the game\'s: Cmd + M minimised the window on a Mac and muted the game for good', () => {
+  const lookup = buildKeyLookup(DEFAULT_KEY_BINDINGS);
+  /** The drive's own order: the key is noted, then asked about */
+  const shortcut = (keys: PhysicalKeys, e: ReturnType<typeof press>, l = lookup) => {
+    keys.keyDown(e, 'drive');
+    return keys.isShortcut(e, l);
+  };
+  // Every key of every control, in both layouts, with Cmd, with Ctrl, and alone
+  for (const bindings of Object.values(KEY_LAYOUTS)) {
+    const l = buildKeyLookup(bindings);
+    for (const code of [...l.keys(), 'Escape', 'BracketLeft', 'Slash']) {
+      if (/^(Control|Meta)/.test(code)) continue;
+      assert.equal(shortcut(new PhysicalKeys(), press(code, { metaKey: true }), l), true, `Cmd + ${code}`);
+      assert.equal(shortcut(new PhysicalKeys(), press(code, { ctrlKey: true }), l), true, `Ctrl + ${code}`);
+      assert.equal(shortcut(new PhysicalKeys(), press(code), l), false, code);
+    }
+  }
+  // Alt is not one (it nudges the view), and neither is Cmd or Ctrl on its own
+  assert.equal(shortcut(new PhysicalKeys(), press('ArrowUp', { altKey: true })), false);
+  assert.equal(shortcut(new PhysicalKeys(), press('MetaLeft', { metaKey: true })), false);
+  assert.equal(shortcut(new PhysicalKeys(), press('ControlLeft', { ctrlKey: true })), false);
+
+  // A Ctrl key bound to a control: held, the keys pressed with it drive as bound. The other Ctrl key is still a shortcut's
+  const clutchCtrl = buildKeyLookup({ ...DEFAULT_KEY_BINDINGS, clutch: ['ControlLeft'] });
+  const bound = new PhysicalKeys();
+  assert.equal(shortcut(bound, press('ControlLeft', { ctrlKey: true }), clutchCtrl), false);
+  assert.equal(shortcut(bound, press('KeyW', { ctrlKey: true }), clutchCtrl), false);
+  assert.equal(shortcut(bound, press('KeyM', { ctrlKey: true }), clutchCtrl), false);
+  assert.equal(shortcut(bound, press('KeyM', { ctrlKey: true, metaKey: true }), clutchCtrl), true);
+  bound.keyUp('ControlLeft');
+  assert.equal(shortcut(bound, press('ControlRight', { ctrlKey: true }), clutchCtrl), false);
+  assert.equal(shortcut(bound, press('KeyT', { ctrlKey: true }), clutchCtrl), true);
+  // Windows sends AltGr as Ctrl + Alt: bound to a control, it is that control
+  const clutchAltGr = buildKeyLookup({ ...DEFAULT_KEY_BINDINGS, clutch: ['AltRight'] });
+  const altGr = new PhysicalKeys();
+  assert.equal(shortcut(altGr, press('ControlLeft', { ctrlKey: true }), clutchAltGr), false);
+  assert.equal(shortcut(altGr, press('AltRight', { ctrlKey: true, altKey: true }), clutchAltGr), false);
+  assert.equal(shortcut(altGr, press('KeyW', { ctrlKey: true, altKey: true }), clutchAltGr), false);
+  assert.equal(shortcut(new PhysicalKeys(), press('KeyW', { ctrlKey: true, altKey: true }), clutchAltGr), true);
+
+  // No driving key stays held because of one. Pressed with Ctrl in the pause menu, a key does not drive as it closes,
+  // until Ctrl is let go with it still down; a Ctrl key bound to a control is that control
+  const resume = (keys: PhysicalKeys, l = lookup) => heldActionsOf(keys.restorable(l), l).actions;
+  const ctrlW = new PhysicalKeys();
+  ctrlW.keyDown(press('ControlLeft', { ctrlKey: true }), 'menu');
+  ctrlW.keyDown(press('KeyW', { ctrlKey: true }), 'menu');
+  assert.deepEqual(resume(ctrlW), []);
+  assert.deepEqual(resume(ctrlW, clutchCtrl), ['clutch', 'throttle']);
+  ctrlW.keyUp('ControlLeft');
+  ctrlW.keyDown(press('KeyW', { repeat: true }), 'menu');
+  assert.deepEqual(resume(ctrlW), ['throttle']);
+  // macOS sends no keyup for a key let go while Cmd is down: letting go of Cmd lets go of them all
+  const cmd = new PhysicalKeys();
+  cmd.keyDown(press('KeyW'), 'drive');
+  cmd.keyDown(press('MetaLeft', { metaKey: true }), 'drive');
+  cmd.keyUp('MetaLeft');
+  assert.deepEqual(resume(cmd), []);
+  assert.equal(keyUpRelease('MetaLeft', null, lookup).releaseAll, true);
+
+  // What doesn't follow the keys (the MFD, the seat panel) goes by the bindings
+  assert.equal(isShortcutPress({ metaKey: true, ctrlKey: false }, DEFAULT_KEY_BINDINGS), true);
+  assert.equal(isShortcutPress({ metaKey: false, ctrlKey: true }, DEFAULT_KEY_BINDINGS), true);
+  assert.equal(isShortcutPress({ metaKey: false, ctrlKey: false }, DEFAULT_KEY_BINDINGS), false);
+  assert.equal(isShortcutPress({ metaKey: false, ctrlKey: true }, { ...DEFAULT_KEY_BINDINGS, clutch: ['ControlRight'] }), false);
+  assert.equal(isShortcutPress({ metaKey: true, ctrlKey: false }, { ...DEFAULT_KEY_BINDINGS, clutch: ['ControlRight'] }), true);
 });
 check('Meta keyup release helpers and symmetric keyup cleanup for range sliders and focused inputs', () => {
   const lookup = buildKeyLookup(DEFAULT_KEY_BINDINGS);
