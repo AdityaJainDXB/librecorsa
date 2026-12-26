@@ -792,14 +792,19 @@ impl VehiclePhysics {
                 let g1 = tyre.thermal.evaluate(w.band_carcass_temps_c[1] + k * (w.band_temps_c[1] - w.band_carcass_temps_c[1]));
                 let g2 = tyre.thermal.evaluate(w.band_carcass_temps_c[2] + k * (w.band_temps_c[2] - w.band_carcass_temps_c[2]));
                 let thermal_raw = sh[0] * g0 + sh[1] * g1 + sh[2] * g2;
-                let dry_overheat_raw = evaluate_dry_overheat_grip(
-                    &w.band_temps_c,
-                    &w.band_flash_c,
-                    &w.band_carcass_temps_c,
-                    &sh,
-                    tyre.peak_window_c[1],
-                    tyre.dry_overheat_sensitivity,
-                );
+                // The compound's own curve is V4's one law of grip against temperature; V3 adds a sliding-overheat law
+                let dry_overheat_raw = if self.model == PhysicsModel::V4 {
+                    1.0
+                } else {
+                    evaluate_dry_overheat_grip(
+                        &w.band_temps_c,
+                        &w.band_flash_c,
+                        &w.band_carcass_temps_c,
+                        &sh,
+                        tyre.peak_window_c[1],
+                        tyre.dry_overheat_sensitivity,
+                    )
+                };
                 let thermal = realism_thermal_grip(thermal_raw * dry_overheat_raw, &self.realism);
                 let pressure_grip = tyre_pressure_grip(&td.pressure_data, w.pressure_psi);
                 w.thermal_grip = thermal;

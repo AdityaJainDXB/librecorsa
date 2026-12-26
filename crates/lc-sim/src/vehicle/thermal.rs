@@ -183,7 +183,10 @@ impl VehiclePhysics {
                 bands[2] += d12;
             }
             w.surface_temp_c = shares[0] * w.band_temps_c[0] + shares[1] * w.band_temps_c[1] + shares[2] * w.band_temps_c[2];
-            w.flash_temp_c = step_band_flash_temps(&mut w.band_flash_c, &shares, fric_in, w.combined_slip, v, w_wetness, size, dt);
+            // The second skin node is V3's: V4's tread takes each joule once
+            if self.model != PhysicsModel::V4 {
+                w.flash_temp_c = step_band_flash_temps(&mut w.band_flash_c, &shares, fric_in, w.combined_slip, v, w_wetness, size, dt);
+            }
             let liner_mean_c = (w.band_core_temps_c[0] + w.band_core_temps_c[1] + w.band_core_temps_c[2]) / 3.0;
             w.core_temp_c = (sub_cap * (w.band_carcass_temps_c[0] + w.band_carcass_temps_c[1] + w.band_carcass_temps_c[2]) / 3.0
                 + core_cap * liner_mean_c)
@@ -444,8 +447,6 @@ impl VehiclePhysics {
         // The pad's friction is the disc step's, by the disc's surface temperature, as in V3: the pad curves are
         // written against that temperature, so the V4 pad node (its own heat) does not set it
 
-        let fric_in = th.slip_heat_share * (strip_power_w[0] + strip_power_w[1] + strip_power_w[2]) * heat_scale;
-        w.flash_temp_c = step_band_flash_temps(&mut w.band_flash_c, &shares, fric_in, w.combined_slip, v, w_wetness, size, dt);
         let slip_power = ((w.fx * w.slip_vel_x).abs() + (w.fy * w.vy).abs()) * heat_scale;
         let _ = advance_wear(w, rt, slip_power, self.realism.tyre_wear_scale, wet_wear_scale(traits, w_wetness), self.in_race, dt);
 
