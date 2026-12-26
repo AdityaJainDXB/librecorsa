@@ -16,6 +16,7 @@ import {
   WING_CLICK_DEG,
 } from "@/lib/sim/car-setup";
 import { AERO_PACKAGE_QUOTE_KMH, aeroPackageEffect, hasOneAeroPackage } from "@/lib/sim/aero-package";
+import { raceHoldsTyres } from "@/lib/sim/race-tyre-lock";
 import { clampSetupToSheet, savedTuner, setupSheet, type SetupGroup, type SetupParam, type SetupState } from "@/lib/sim/setup-sheet";
 import {
   buildSharedSetup,
@@ -196,6 +197,10 @@ export const EngineersGarage: React.FC<
    */
   const lock = p.trialLock ?? null;
   const tyreHeld = lock !== null && !lock.race;
+  /** A race under way holds the tyres: they change at a stop (race-tyre-lock.ts; the game refuses the change too) */
+  const raceTyres = raceHoldsTyres(p.telemetry.race);
+  // (a circuit with a pit lane has the pit's telemetry)
+  const inPits = raceTyres ? tx(p.telemetry.pit ? "tyresInPits" : "tyresNoPitLane") : undefined;
   const setupHeld = Boolean(lock?.setup);
   const canTune = Boolean(p.onChangeLiveTuner);
   const canChassis = Boolean(p.onChangeChassisSetup) && !setupHeld;
@@ -247,7 +252,9 @@ export const EngineersGarage: React.FC<
     p.onChangeAeroPreset(s.aero);
     p.onChangeLiveTuner?.(s.tuner);
   };
-  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : !setupHeld);
+  const canWrite = (q: SetupParam) => (q.writes === "chassis" ? canChassis : q.writes === "tuner" ? canTune : !setupHeld && !raceTyres);
+  /** What an action that writes a whole setup says, with the tyres it could not change */
+  const withTyresKept = (text: string) => (raceTyres ? `${text} · ${tx("tyresKept")}` : text);
   const apply = (q: SetupParam, v: number) => {
     const next = q.set(st, v);
     if (q.writes === "chassis") p.onChangeChassisSetup?.(next.chassis);
@@ -261,7 +268,7 @@ export const EngineersGarage: React.FC<
     for (const q of g.params) if (q.writes !== "tuner") next = q.set(next, q.base);
     if (g.params.some((q) => q.writes === "chassis")) p.onChangeChassisSetup?.(next.chassis);
     if (g.params.some((q) => q.writes === "tyre")) p.onChangeTyreSetup(next.tyre);
-    setNote(tx("pageReset", { page: g.label }), () => restore(before));
+    setNote(withTyresKept(tx("pageReset", { page: g.label })), () => restore(before));
   };
 
   const savePreset = () => {
@@ -318,7 +325,7 @@ export const EngineersGarage: React.FC<
     if (carTyreCompounds(p.vehicleModel).includes(x.compound)) p.onChangeTireCompound(x.compound);
     if (AERO_PRESETS.includes(x.aero)) p.onChangeAeroPreset(x.aero);
     p.onChangeLiveTuner?.(loaded.tuner);
-    setNote(tx("loaded", { name: x.name }), () => restore(before));
+    setNote(withTyresKept(tx("loaded", { name: x.name })), () => restore(before));
   };
   /** A factory setup: the car's baseline with the preset's changes, loaded as a saved one is */
   const loadFactoryPreset = (f: FactoryPreset) =>
@@ -416,12 +423,12 @@ export const EngineersGarage: React.FC<
     loadPreset(asPreset);
     if (save) {
       if (presets.length >= GARAGE_PRESETS_MAX) {
-        setNote(tx("appliedListFull", { name: finalName, max: String(GARAGE_PRESETS_MAX) }), () => restore(before));
+        setNote(withTyresKept(tx("appliedListFull", { name: finalName, max: String(GARAGE_PRESETS_MAX) })), () => restore(before));
       } else {
         const next = [asPreset, ...presets].slice(0, GARAGE_PRESETS_MAX);
         setPresets(next);
         if (!saveGaragePresets(p.vehicleModel, next)) {
-          setNote(tx("appliedSaveBlocked", { name: finalName }), () => restore(before));
+          setNote(withTyresKept(tx("appliedSaveBlocked", { name: finalName })), () => restore(before));
         }
       }
     }
@@ -463,7 +470,7 @@ export const EngineersGarage: React.FC<
     p.onChangeChassisSetup?.({ ...DEFAULT_CHASSIS_SETUP });
     p.onChangeTyreSetup(p.defaultTyreSetup);
     p.onChangeAeroPreset("balanced");
-    setNote(tx("allReset"), () => restore(before));
+    setNote(withTyresKept(tx("allReset")), () => restore(before));
   };
 
   // The car browser takes the garage's place while it is open; Ⓑ / Esc (or Garage) comes back to the Change car button
@@ -529,7 +536,7 @@ export const EngineersGarage: React.FC<
       return <SettingRow key={x} label={tx("tyreCompound")} hint={tx("specCompound", { tyre: onlyTyre })}>{null}</SettingRow>;
     if (x === "compound")
       return (
-        <SettingRow key={x} label={tx("tyreCompound")} hint={tyreHeld ? lock?.hint : undefined} disabled={tyreHeld} stacked>
+        <SettingRow key={x} label={tx("tyreCompound")} hint={tyreHeld ? lock?.hint : inPits} disabled={tyreHeld || raceTyres} stacked>
           <Segmented<TireCompound>
             fill
             byContent
@@ -692,7 +699,9 @@ export const EngineersGarage: React.FC<
               <CarClassTag car={car} />
               <CarQualityBadge car={car} size="sm" />
             </span>
-            {carTakesPhysicsSwitch(p.carId) ? <CarPhysicsSwitch /> : null}
+            {carTakesPhysicsSwitch(p.carId) ? (
+              <CarPhysicsSwitch lockedReason={careerCar ? tx("carSeasonReason") : carLocked ? tx("carFixedReason") : undefined} />
+            ) : null}
             {/* Shorter on a landscape phone, so a setting shows on the first screen under it */}
             <span className="relative my-1 block aspect-video max-h-44 w-full overflow-hidden rounded-lc-tile bg-lc-well short:max-h-28 [&>img]:size-full">
               <CarThumb car={car} liveryId={previewLiveryId} skinId={previewSkinId} className="p-2" />
@@ -987,6 +996,10 @@ export const EngineersGarage: React.FC<
           }
         >
           {group.extras?.map(extra)}
+          {/* Camber sits on pages without the compound row (and a one-tyre car has no row to say it) */}
+          {inPits && group.params.some((q) => q.writes === "tyre") && (!group.extras?.includes("compound") || vehicleModelSpec(car.physics).onlyTyre) ? (
+            <p role="note" className="lc-hint m-0 text-lc-fog">{inPits}</p>
+          ) : null}
           {group.params.map((q) => (
             <SetupRow key={q.id} q={q} value={q.get(st)} disabled={!canWrite(q)} format={formatOf(q)} onChange={(v) => apply(q, v)} />
           ))}

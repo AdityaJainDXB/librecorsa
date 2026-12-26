@@ -1081,7 +1081,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handlePitStrategy = useCallback((patch: Partial<PitStrategyState>) => session?.setPitStrategy(patch), [session]);
 
   const handleChangeTyreSetup = useCallback((next: TyreSetup) => {
-    if (setupLockRef.current?.setup) return;
+    // (a race under way takes no pressures or camber, so none are saved as if it had)
+    if (setupLockRef.current?.setup || session?.tyresHeld()) return;
     session?.setTyreSetup(next);
     saveTyreSetup(vehicleModelRef.current, next);
   }, [session]);
@@ -1174,7 +1175,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     setLaunchHint,
     // The round's weather and time of day over the player's own, for the drive only (gone on leaving: leaveSession)
     applyConditions: (c) => {
-      setRulesOverlay(careerOverlay(c));
+      const next = setRulesOverlay(careerOverlay(c));
+      // The round's road and its tyre now, before the car is placed: React's render would bring them after the start,
+      // when a race holds the tyres
+      getTrackEnv().setConditions(resolveTimeOfDay(next.conditions, next.timeOfDayChosen, trackTimeOfDay));
+      session?.fitRecommendedTyre(true);
     },
   });
   /**
@@ -1215,6 +1220,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   useEffect(
     () =>
       subscribeF1ModPhysics(() => {
+        // The car is fixed in an online race: the swap would put it back on the start as new
+        if (session?.race.kind === "mp") return;
         const car = carIdRef.current;
         if (!carTakesPhysicsSwitch(car)) return;
         const vehicle = carPhysics(car);
@@ -2184,8 +2191,10 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       if (!keepChallengeCompound) handleTireCompoundChange(resolved.compound);
       handleAeroPresetChange(resolved.aero);
       handleChangeLiveTuner(resolved.tuner);
+      const applied = tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) });
       setSetupBoardNotice({
-        text: tx("setupApplied", { driver: entry.name, summary: summarizeSharedSetup(setup, v4Physics) }),
+        // (in a race the rest of it goes on, its tyres do not)
+        text: sessionRef.current?.tyresHeld() ? `${applied} · ${tr("menu.garage.tyresKept")}` : applied,
         vehicle: targetVehicle,
         undo: () => {
           if (vehicleModelRef.current !== targetVehicle || sessionRef.current !== startSession) return;
