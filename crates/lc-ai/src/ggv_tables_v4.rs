@@ -62,7 +62,7 @@ pub const GGV4_AMG_GT3: GgvTable = GgvTable {
 pub const GGV4_ASTON_VANTAGE_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.592, 1.688, 1.806, 1.93, 2.077, 2.264, 2.448, 2.55],
-    brake_g: &[1.88, 1.96, 2.03, 2.114, 2.169, 2.222, 2.275, 2.349],
+    brake_g: &[1.88, 1.96, 2.031, 2.11, 2.174, 2.23, 2.281, 2.349],
     accel_g: &[0.716, 0.56, 0.439, 0.382, 0.264, 0.163, 0.051, -0.024],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 15.5,
@@ -95,7 +95,7 @@ pub const GGV4_BMW_M1_PROCAR: GgvTable = GgvTable {
 pub const GGV4_BMW_M6_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.542, 1.622, 1.709, 1.805, 1.91, 2.036, 2.15, 2.25],
-    brake_g: &[1.628, 1.732, 1.802, 1.905, 1.949, 2.01, 2.075, 2.166],
+    brake_g: &[1.628, 1.732, 1.818, 1.906, 1.96, 2.018, 2.083, 2.166],
     accel_g: &[0.758, 0.699, 0.521, 0.38, 0.253, 0.136, 0.025, -0.073],
     compression_gain: 1.0,
     lock_road_deg: 283.0 / 15.0,
@@ -183,7 +183,7 @@ pub const GGV4_F12026_CAR: GgvTable = GgvTable {
 pub const GGV4_FERRARI_488_GTE: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.557, 1.649, 1.738, 1.856, 2.007, 2.193, 2.365, 2.469],
-    brake_g: &[1.812, 1.906, 1.997, 2.107, 2.157, 2.209, 2.275, 2.351],
+    brake_g: &[1.837, 1.979, 2.103, 2.205, 2.258, 2.315, 2.376, 2.436],
     accel_g: &[0.906, 0.635, 0.544, 0.395, 0.27, 0.159, 0.052, -0.067],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.9,
@@ -392,7 +392,7 @@ pub const GGV4_ORECA_07: GgvTable = GgvTable {
 pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.546, 1.638, 1.738, 1.895, 2.107, 2.353, 2.596, 2.66],
-    brake_g: &[1.857, 1.948, 2.037, 2.12, 2.168, 2.217, 2.268, 2.321],
+    brake_g: &[1.805, 1.954, 2.056, 2.116, 2.16, 2.209, 2.26, 2.313],
     accel_g: &[0.87, 0.616, 0.419, 0.349, 0.24, 0.102, 0.056, -0.29],
     compression_gain: 1.0,
     lock_road_deg: 240.0 / 11.5,
@@ -463,7 +463,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("euronascar", "17484ce4c2a90cfe"),
     ("f1-2007", "4be55ebf612e86d6"),
     ("f12026-car", "21d98af34f851141"),
-    ("ferrari-488-gte", "fabece9e4cedf7b3"),
+    ("ferrari-488-gte", "4e9714fe314fa5e1"),
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
@@ -482,7 +482,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
-    ("porsche-911-rsr", "cfdba7817f791b18"),
+    ("porsche-911-rsr", "26f2b21975a481f5"),
     ("porsche-934-rsr", "7e859fe841dba18e"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),

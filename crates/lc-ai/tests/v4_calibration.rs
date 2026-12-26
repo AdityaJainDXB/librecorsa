@@ -410,8 +410,8 @@ fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
     // Brake torque (none: the config's, its data's)
     assert_eq!(base.brakes.max_torque_nm, 4850.0);
     for (id, nm) in [
-        ("ferrari-488-gte", Some(4800.0)),
-        ("porsche-911-rsr", Some(4660.0)),
+        ("ferrari-488-gte", Some(5000.0)),
+        ("porsche-911-rsr", Some(4630.0)),
         ("aston-vantage-gte", Some(4740.0)),
         ("bmw-m6-gt3", Some(4830.0)),
         ("amg-gt3", None),
@@ -426,9 +426,6 @@ fn the_gt_cars_get_their_v4_brakes_power_and_weight_on_v4_only() {
     let (unlisted, ffb) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
     assert_eq!((unlisted.brakes.max_torque_nm, unlisted.tyre_compounds.clone(), ffb), (base.brakes.max_torque_nm, base.tyre_compounds, FFB_REFERENCE_NM));
     assert_eq!((grip_scale("ferrari-488"), brake_torque_nm("ferrari-488"), chassis_mass_kg("ferrari-488")), (None, None, None));
-    // The RSR brakes on its data's front share too, not its config's
-    assert_eq!(brake_front_share("porsche-911-rsr"), Some(0.66));
-    assert_eq!(spawned_config(SimWorld::on_flat_ground(), "porsche-911-rsr").0.brakes.front_bias, 0.66);
     assert_eq!(spawned_config(SimWorld::on_flat_ground(), "ferrari-488"), (unlisted.clone(), ffb));
     // The Oreca keeps its mass; its tyres, brakes and kit are its own tests
     assert_eq!(chassis_mass_kg("oreca-07"), None);
@@ -928,8 +925,8 @@ fn fleet_config(id: &str) -> Option<String> {
     json
 }
 
-/// When each axle first locks (slip past −0.3; s) as the pedal goes down over a second from `kmh` with no aid, on `config`.
-fn locks_at(id: &str, config: &str, kmh: f64) -> [Option<f64>; 2] {
+/// When each axle first locks (slip past −0.3; s) as the pedal goes down over `ramp` seconds from `kmh` with no aid, on `config`.
+fn locks_at(id: &str, config: &str, kmh: f64, ramp: f64) -> [Option<f64>; 2] {
     let mut w = SimWorld::on_flat_ground();
     w.register_car_config_json(70, &format!(r#"{{"config": {config}, "carId": "{id}"}}"#)).unwrap();
     w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, kmh / 3.6).unwrap();
@@ -939,7 +936,7 @@ fn locks_at(id: &str, config: &str, kmh: f64) -> [Option<f64>; 2] {
     }
     let mut at = [None; 2];
     for k in 0..1500 {
-        inputs[0].brake = (f64::from(k) / 500.0).min(1.0);
+        inputs[0].brake = (f64::from(k) / (500.0 * ramp)).min(1.0);
         w.step_500hz(&inputs);
         let v = &w.cars()[0].vehicle;
         for (axle, first) in at.iter_mut().enumerate() {
@@ -980,7 +977,7 @@ fn first_lock(id: &str, config: &str) -> Option<(f64, &'static str)> {
 /// there. On their data's 3900, 3800, 3750 and 4046 Nm no stop locked anything.
 #[test]
 fn the_gtes_and_the_m6_can_lock_a_wheel_at_the_end_of_a_stop() {
-    for (id, axle) in [("porsche-911-rsr", "rear"), ("ferrari-488-gte", "rear"), ("aston-vantage-gte", "front"), ("bmw-m6-gt3", "front")] {
+    for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3"] {
         let Some(config) = fleet_config(id) else {
             println!("SKIP  {id}'s own config: the fleet is not exported here");
             continue;
@@ -988,7 +985,31 @@ fn the_gtes_and_the_m6_can_lock_a_wheel_at_the_end_of_a_stop() {
         let got = first_lock(id, &config);
         println!("{id}: first lock {got:?}");
         let (kmh, first) = got.unwrap_or_else(|| panic!("{id} never locks a wheel"));
-        assert!((95.0..=110.0).contains(&kmh) && first == axle, "{id}: its {first}s at {kmh:.0} km/h");
+        assert!((95.0..=110.0).contains(&kmh) && first == "front", "{id}: its {first}s at {kmh:.0} km/h");
+    }
+}
+
+/// A GTE has no ABS: its fronts lock first in a straight stop, however fast the pedal goes down. The Vantage does on its
+/// config's own 66 %.
+#[test]
+fn the_gtes_lock_their_fronts_first_on_v4_only() {
+    let v3 = spawned_config(SimWorld::on_flat_ground_v3(), "unlisted");
+    for (id, own) in [("porsche-911-rsr", Some(0.69)), ("ferrari-488-gte", Some(0.65)), ("aston-vantage-gte", None)] {
+        assert_eq!(brake_front_share(id), own, "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground(), id).0.brakes.front_bias, own.unwrap_or(v3.0.brakes.front_bias), "{id}");
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), v3, "{id} on V3");
+        let Some(config) = fleet_config(id) else {
+            println!("SKIP  {id}'s own config: the fleet is not exported here");
+            continue;
+        };
+        for kmh in (100..=280).step_by(30).map(f64::from) {
+            for ramp in [0.1, 0.2, 1.0] {
+                let [front, rear] = locks_at(id, &config, kmh, ramp);
+                println!("{id} from {kmh} km/h, pedal down in {ramp} s: fronts {front:?} s, rears {rear:?} s");
+                let front = front.unwrap_or_else(|| panic!("{id} never locks its fronts from {kmh} km/h, pedal down in {ramp} s"));
+                assert!(rear.is_none_or(|r| r >= front), "{id} locks its rears first from {kmh} km/h, pedal down in {ramp} s: {front} and {rear:?} s");
+            }
+        }
     }
 }
 
@@ -1008,7 +1029,7 @@ fn the_december_cars_brake_to_their_tyre_limit_fronts_first_on_v4_only() {
             continue;
         };
         for kmh in (100..=top).step_by(30).map(f64::from) {
-            let [front, rear] = locks_at(id, &config, kmh);
+            let [front, rear] = locks_at(id, &config, kmh, 1.0);
             println!("{id} from {kmh} km/h: fronts {front:?} s, rears {rear:?} s");
             let front = front.unwrap_or_else(|| panic!("{id} never locks its fronts from {kmh} km/h"));
             assert!(rear.is_none_or(|r| r >= front), "{id} locks its rears first from {kmh} km/h: {front} and {rear:?} s");
