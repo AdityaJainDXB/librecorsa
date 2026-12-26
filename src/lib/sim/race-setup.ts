@@ -193,8 +193,9 @@ export function pendingRaceSetupKeys(applied: RaceSetup | null | undefined, curr
 }
 
 /**
- * The qualifying (min) the pause menu's Start race drives first, as a race started from the title menu does; 0: the
- * race at once. Not in an online room, which runs its own, nor over one already under way (Start race leaves that one)
+ * The qualifying (min) a Start race button drives first; 0: the race at once. The pause menu's runs none in an online
+ * room, which runs its own, nor over one already under way (there it starts the race); the title menu's always runs
+ * the one set up (`startDriving`), so it asks with neither
  */
 export const qualifyingFirstMin = (setup: Pick<RaceSetup, 'qualifying'>, now: { inRoom: boolean; underWay: boolean }): QualifyingMinutes =>
   now.inRoom || now.underWay ? 0 : setup.qualifying;

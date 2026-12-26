@@ -11,6 +11,7 @@
  * With qualifying set, Start race drives it first, as a race started from the title menu does: the button is drawn (its
  * markup rendered) saying so, the shell's handler starts qualifying, and it stays a plain race start in an online room
  * or over a qualifying under way. Career rounds, online races, free roam and hill climbs offer no such button at all.
+ * The title menu's Start race says the same where qualifying runs first: its button (rendered) and the pad's prompt.
  *
  *   npx tsx scripts/verify/verify-pause-start-race.ts
  */
@@ -90,14 +91,44 @@ async function drawn(): Promise<void> {
         React.createElement(RaceRules, { context: "pause", setup: { ...DEFAULT_RACE_SETUP, qualifying: 5 }, onChange: () => {}, aiOpponents: false, onToggleAiOpponents: () => {}, setUp: true, qualifyingFirst }),
       ),
     );
-    const bar = html.slice(html.indexOf("data-nav-pinned"));
-    return { words: /<button[^>]*>([\s\S]*?)<\/button>/.exec(bar)?.[1].replace(/<[^>]*>/g, "").trim() ?? "", html };
+    return { words: words(html), html };
   };
+  /** The text of the first button in the pinned start bar */
+  const words = (html: string) => /<button[^>]*>([\s\S]*?)<\/button>/.exec(html.slice(html.indexOf("data-nav-pinned")))?.[1].replace(/<[^>]*>/g, "").trim() ?? "";
   const quali = button(5);
   check("with qualifying first the button says so", quali.words === "Start 5 min qualifying", quali.words);
   check("… and so does the hint beside the field", quali.html.includes("press Start 5 min qualifying"));
   const plain = button(0);
   check("without it (off, or a room) the button says Start race", plain.words === "Start race", plain.words);
+
+  // ---- The title menu's
+  const { RaceSetupPanel } = await import("../../src/components/menu/RaceSetupPanel");
+  const { getTrackInfo } = await import("../../src/lib/track-registry");
+  const { CARS } = await import("../../src/lib/cars/car-registry");
+  const car = CARS[0];
+  const title = (qualifying: 0 | 10) =>
+    words(
+      renderToStaticMarkup(
+        React.createElement(
+          I18nProvider,
+          null,
+          React.createElement(RaceSetupPanel, {
+            setup: { ...DEFAULT_RACE_SETUP, qualifying },
+            onChange: () => {},
+            track: getTrackInfo("monza"),
+            car: { id: car.id, quality: car.quality, title: car.title, badge: car.badge, physics: car.physics, color: "#ffffff" },
+            onOpenCircuit: () => {},
+            onOpenGarage: () => {},
+            onStart: () => {},
+          }),
+        ),
+      ),
+    );
+  check("the title's button says the qualifying it drives first", title(10) === "Start 10 min qualifying", title(10));
+  check("… and Start race with none", title(0) === "Start race", title(0));
+  check("the title's start still drives the qualifying set up", /if \(field && qualifyingMin\) session\?\.startQualifying\(field, qualifyingMin\);/.test(shell) && /const qualifyingMin = settingsRef\.current\.race\.qualifying;/.test(shell));
+  const menu = readFileSync(join(root, "src/components/menu/TitleMenu.tsx"), "utf8");
+  check("the pad's Start prompt on the race setup says what the button says", /label: raceOpen \? raceStartWords : tp\("drive"\)/.test(menu) && /const raceStartWords = titleQualifying \? mtx\("drivers\.startQualifying"/.test(menu));
 }
 
 void drawn().then(() => {

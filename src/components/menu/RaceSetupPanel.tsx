@@ -12,7 +12,7 @@ import { carById, type CarDefinition } from "@/lib/cars/car-registry";
 import type { TrackInfo } from "@/lib/track-registry";
 import { aiRaceCodes, raceDriversFor } from "@/lib/sim/ai-opponents";
 import { AI_SKILL_DEFAULT, aiSkillLabel } from "@/lib/sim/ai-tuning";
-import { raceStartSuffix, type RaceSetup } from "@/lib/sim/race-setup";
+import { qualifyingFirstMin, raceStartSuffix, type RaceSetup } from "@/lib/sim/race-setup";
 import { RaceRules, useRaceDistance } from "./RaceRules";
 
 export interface RaceSetupPanelProps {
@@ -135,6 +135,9 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
 }) => {
   const { mode, family } = useInputMode();
   const tx = useTranslations("menu.raceSetup");
+  const mtx = useTranslations("hud.multiplayerPanel");
+  // What Start runs first, so the button says it: from the title menu the qualifying set up, in a room or not
+  const qualifyingFirst = qualifyingFirstMin(setup, { inRoom: false, underWay: false });
   const circuitValue = track.layout ? `${track.name} · ${track.layout}` : track.name;
   const conditionsValue = conditionsLabel ?? tx("conditionsAsSet");
   const carValue = tx("carForField", { car: car.title });
@@ -205,7 +208,7 @@ export const RaceSetupPanel: React.FC<RaceSetupPanelProps> = ({
             </span>
           </span>
           <Button ref={startRef} variant="primary" size="lg" onClick={onStart} data-sound="start" prompt={mode === "pad" ? <PadGlyph button="menu" family={family} /> : undefined}>
-            {tx("startRace")}
+            {qualifyingFirst ? mtx("drivers.startQualifying", { minutes: qualifyingFirst }) : tx("startRace")}
           </Button>
         </div>
       </div>
