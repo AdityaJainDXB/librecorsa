@@ -156,6 +156,9 @@ const ENDURANCE_ABS_MAPS: [[f64; 3]; 12] = [
     [1.05, 0.84, 0.9],
 ];
 const ABS_MIN_SPEED_MS: f64 = 1.5;
+/// V4's rear in a corner aims at this much of its straight-line share of the brakes and the slip angle together: the
+/// valve cuts in proportion to the slip over its target, so where the corner leaves little it settles well above it
+const ABS_V4_CORNER_SHARE: f64 = 0.8;
 /// `ROAD_TC`: full close at `fullCloseSlip` past the target, to `floor`, closing at `applyHz`, opening at `releaseHz`.
 const ROAD_TC_FULL_CLOSE_SLIP: f64 = 0.12;
 const ROAD_TC_FLOOR: f64 = 0.1;
@@ -1925,7 +1928,7 @@ impl DriverAids {
                 // most of the fleet's tyres have nothing left, and a car braked into a corner lost its rear
                 if v4 && i >= 2 && wi.peak_slip_angle_rad > 0.0 {
                     let lateral = js::min(1.0, wi.slip_angle_rad.abs() / wi.peak_slip_angle_rad);
-                    rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share, lateral));
+                    rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share * ABS_V4_CORNER_SHARE, lateral));
                 }
                 let eff_target = compute_abs_wheel_target(&AbsTargetInput {
                     peak_brake_slip: wi.peak_brake_slip_ratio,
