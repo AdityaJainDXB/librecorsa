@@ -7,12 +7,15 @@
  *
  * The page's own session adapter (`V4PlaySession`) and field link (`V4FieldLink`) run, on a V4 that only writes down
  * what it is asked; the car is made and placed by the calls drive-session.ts makes. No sim runs, so what V4 would
- * answer (its poses, its mass) is not here. The output holds the circuits' data: keep it out of the repository.
+ * answer (its poses, its mass) is not here, and nothing sent from the middle of a lap is: each car is only put down.
+ * The output holds the circuits' data: keep it out of the repository.
  *
  * Needs each circuit's `public/tracks/<id>` (data and model); a circuit without them is named and left out. To record a
  * revision that does not have this script, run a copy of it in that revision's checkout.
+ *
+ * Neither passes on nothing: a recording with a failed case or no case at all, and a comparison with a difference, a
+ * failed case or nothing to compare, exit 1.
  */
-import "../lib/needs-rise";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -84,6 +87,7 @@ function compare(refDir: string, newDir: string): void {
   };
   const ref = read(refDir);
   const now = read(newDir);
+  const failed = [...ref.values(), ...now.values()].filter((v) => typeof v === "string").length;
   const groups = new Map<string, { count: number; examples: string[] }>();
   const perKind = new Map<string, [number, number]>();
   let same = 0;
@@ -112,12 +116,13 @@ function compare(refDir: string, newDir: string): void {
     }
   }
   console.log(`${ref.size} records in the reference, ${now.size} in the other; ${same} the same`);
+  if (failed) console.log(`${failed} record(s) are failed cases`);
   console.log("by kind (differing of all):", [...perKind].map(([k, [d, n]]) => `${k} ${d}/${n}`).join(", "));
   for (const [signature, g] of [...groups].sort((x, y) => y[1].count - x[1].count)) {
     console.log(`\n${g.count} × ${signature}`);
     for (const e of g.examples) console.log(`    ${e}`);
   }
-  process.exit(same === ref.size && same === now.size ? 0 : 1);
+  process.exit(ref.size > 0 && same === ref.size && same === now.size && !failed ? 0 : 1);
 }
 
 // ---- Record
@@ -418,6 +423,8 @@ async function record(outDir: string): Promise<void> {
   const trackIds = option("tracks")?.split(",") ?? (JSON.parse(readFileSync("public/tracks/index.json", "utf8")) as { id: string }[]).map((t) => t.id);
   const carIds = (option("cars")?.split(",") as typeof CARS[number]["id"][] | undefined) ?? CARS.filter((c) => !c.mod && carPhysics(c.id) in VEHICLE_CODES).map((c) => c.id);
   const skipped: string[] = [];
+  let records = 0;
+  let failed = 0;
   const t0 = Date.now();
   for (const trackId of trackIds) {
     const file = path.join("public/tracks", trackId, "track_data.json");
@@ -455,6 +462,8 @@ async function record(outDir: string): Promise<void> {
         }
       }
     }
+    records += lines.length;
+    failed += errors;
     writeFileSync(path.join(outDir, `${trackId}.jsonl.gz`), gzipSync(lines.join("\n") + "\n"));
     for (const [h, text] of blobs) {
       const at = path.join(outDir, "blobs", h);
@@ -464,6 +473,7 @@ async function record(outDir: string): Promise<void> {
     console.log(`${trackId}: ${lines.length} records, ${errors} errors, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
   if (skipped.length) console.log(`left out: ${skipped.join(", ")}`);
+  if (failed || !records) throw new Error(`${records} records, ${failed} of them failed`);
 }
 
 if (mode === "compare" && args.length === 2) compare(args[0], args[1]);
