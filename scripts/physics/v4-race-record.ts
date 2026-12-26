@@ -1,7 +1,8 @@
 /**
  * A fixed-seed AI race on the real V4 build, headless, written down: every message the page sends the sim worker frame
- * by frame (the field's caps and line biases among them), the standings every ten seconds, the pit stops, the results
- * and V4's state at the end. A change to the AI cars' stand-ins must leave all of it as it was.
+ * by frame (the field's caps and line biases among them), the standings every ten seconds, each car's place at each
+ * new lap, the pit stops, the contacts, the results and V4's state at the end. A change to the AI cars' stand-ins must
+ * leave all of it as it was.
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts record <dir> [--races=a,b] [--ai=9] [--seed=7]
  *   node --import tsx scripts/physics/v4-race-record.ts compare <reference dir> <dir>
@@ -305,6 +306,7 @@ async function record(outDir: string): Promise<void> {
     car.aiAutopilot = true;
 
     const stops = new Map<string, string>();
+    const laps = new Map<string, number>();
     let status = field.status();
     let raced = 0;
     while (!status.resultsFinal && raced < MAX_FRAMES) {
@@ -324,7 +326,10 @@ async function record(outDir: string): Promise<void> {
         race_.update(simDtS);
         status = race_.status();
       });
-      for (const row of status.standings) {
+      for (const [i, row] of status.standings.entries()) {
+        // Its place as it began a new lap (the order at the end of the one before)
+        if (laps.has(row.driverCode) && row.lap > laps.get(row.driverCode)!) note("lap", [row.driverCode, row.lap, i + 1]);
+        laps.set(row.driverCode, row.lap);
         const now = `${row.pitStops ?? 0} ${row.compound} ${row.inPit ? "in the lane" : "out"}`;
         if (stops.get(row.driverCode) !== now) {
           if (stops.has(row.driverCode)) note("pit", [row.driverCode, row.lap, now]);
@@ -333,6 +338,7 @@ async function record(outDir: string): Promise<void> {
       }
       if (raced % STANDINGS_FRAMES === 0) note("standings", plain(status.standings));
     }
+    note("contacts", { ...(field as unknown as { contactCheck: object }).contactCheck });
     note("results", plain({ results: status.results ?? null, standings: status.standings, final: status.resultsFinal }));
     barrier = true;
     const state = await transport.stateHash();
