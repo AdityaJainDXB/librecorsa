@@ -27,8 +27,10 @@
  * - `f`: in a slide the stick is a hand on a real wheel (`pad_free_wheel` 1, off when absent). Let go, the front wheels
  *   turn to where their axle travels, as caster turns a wheel nobody holds: today's self-steer turns them only part of
  *   the way, where the front tyres grip best and push the nose further round, and a slide a free wheel straightens
- *   grows into a spin. Held full into the turn, they reach full lock, where today's grip limit closes to straight ahead
- *   (a donut). In a turn the car still holds it is today's steering. In the cars of `V4_PAD_REAR_LIMIT_CARS` alone, the
+ *   grows into a spin. The two self-steer sliders count there too: how far (whole from 50 % up) and at most how many
+ *   degrees. Held full into the turn below some 60 km/h, they reach full lock, where today's grip limit closes to
+ *   straight ahead (a donut); any faster the limit stays, or the wheels would jump to full lock as the rears step out.
+ *   In a turn the car still holds it is today's steering. In the cars of `V4_PAD_REAR_LIMIT_CARS` alone, the
  *   stick there asks for no more of the front tyres than the rears can follow: from 0.8 of the rears' peak slip to 1.5
  *   the fronts go from their best slip to none, and it is the rears that say when the car slides, so a car the plain free
  *   wheel swings or spins under a held stick comes to rest at its limit.
