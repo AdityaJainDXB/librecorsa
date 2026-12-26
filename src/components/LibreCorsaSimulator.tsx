@@ -484,6 +484,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     browserAdvice,
     gpuLost,
     nowPlaying,
+    musicPausedByOs,
     cameraOverride,
     replayAvailable,
     keptReplay,
@@ -1255,7 +1256,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // The music alone: a press also unlocks the audio, so the first press on a silent menu starts the music
   const handleToggleMusicMute = useCallback(() => {
     session?.unlockAudio();
-    setSettings((prev) => ({ ...prev, audio: { ...prev.audio, musicMuted: !prev.audio.musicMuted } }));
+    // Paused from the headphones or a media key: the button plays it on, and the saved switch only moves if it was off
+    const heldOutside = session?.playMusicOn() === true;
+    setSettings((prev) =>
+      heldOutside && !prev.audio.musicMuted ? prev : { ...prev, audio: { ...prev.audio, musicMuted: !prev.audio.musicMuted } }
+    );
   }, [session]);
 
   const handleToggleAiAutopilot = useCallback(() => {
@@ -4170,7 +4175,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     onToggleMute: handleToggleMute,
     nowPlaying,
     onSkipTrack: session ? session.nextTrack : undefined,
-    musicMuted: settings.audio.musicMuted,
+    // (an outside pause reads as the switch does off: "Music off", and the button turns it on)
+    musicMuted: settings.audio.musicMuted || musicPausedByOs,
     onToggleMusicMute: handleToggleMusicMute,
     onToggleAiAutopilot: handleToggleAiAutopilot,
     onToggleMouseSteer: handleToggleMouseSteer,
@@ -4585,7 +4591,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   cameraDesk: session?.cameraDesk() ? { host: session.cameraDesk, trackName: ACTIVE_TRACK_ID } : undefined,
                   musicReplay: settings.hud.musicReplay,
                   onToggleMusicReplay: handleToggleMusicReplay,
-                  musicSilent: settings.audio.muted || settings.audio.musicMuted || settings.audio.volume === 0 || settings.audio.replayMusic === 0,
+                  musicSilent: settings.audio.muted || settings.audio.musicMuted || musicPausedByOs || settings.audio.volume === 0 || settings.audio.replayMusic === 0,
                   highlights: replayUi.highlights,
                   reel: replayUi.reel,
                   onPlayHighlights: () => session?.replayPlayHighlights(),

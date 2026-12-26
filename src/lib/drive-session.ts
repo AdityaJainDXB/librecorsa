@@ -969,6 +969,8 @@ export interface DriveSnapshot {
   gpuLost: GpuLoss | null;
   /** The music track playing, as last announced (the toast shows each new one, the pause menu names it) */
   nowPlaying: NowPlaying | null;
+  /** The music was paused from the headphones, a media key or the lock screen: it holds for this visit (nothing is saved) */
+  musicPausedByOs: boolean;
   /** Transient camera override (e.g. "free" fly camera) that does not overwrite the player's saved default camera */
   cameraOverride: CameraMode | null;
   /** True once at least 1 s of driving has been recorded in the replay buffer */
@@ -1036,6 +1038,7 @@ export function idleDriveSnapshot(track: BuiltTrackData): DriveSnapshot {
     browserAdvice: null,
     gpuLost: null,
     nowPlaying: null,
+    musicPausedByOs: false,
     cameraOverride: null,
     replayAvailable: false,
     keptReplay: null,
@@ -1309,6 +1312,8 @@ export class DriveSession {
   readonly toggleMute: () => void;
   /** The next track of the music playing (the music key, the pause menu's Skip track) */
   readonly nextTrack: () => void;
+  /** Plays the music on after a pause from outside (headphones, a media key, the lock screen); true when there was one */
+  readonly playMusicOn: () => boolean;
   /** Builds the next race's AI field while the browser is idle in the menus (never while driving or loading) */
   readonly prepareAiField: () => void;
   /**
@@ -1869,6 +1874,8 @@ export class DriveSession {
 
     /** The car sounds: created by the first unlockAudio, then paused and resumed by the frame loop alone */
     let audio: F1AudioEngine2026 | null = null;
+    /** A pad's trigger or a pedal was down last frame (its next press starts sound that stopped from outside) */
+    let pedalWasDown = false;
     /** The HUD's tones (audio/hud-cues.ts) are heard only while the player drives: not in a replay, the menus or a pause */
     let hudCuesHeard = false;
     const stopHudCues = setHudCueSink((cue) => {
@@ -1901,10 +1908,14 @@ export class DriveSession {
       });
       music.setDisabled(new Set(a.musicOff));
     };
-    const stopNowPlaying = music.subscribe((nowPlaying) => this.publish({ nowPlaying }));
-    // The OS's media controls (lock screen, media keys, headphone buttons): Pause and Play are the title's music switch
-    const stopMusicRemote = music.setRemote((on) => setSettings((prev) => ({ ...prev, audio: { ...prev.audio, musicMuted: !on } })));
+    const stopNowPlaying = music.subscribe((nowPlaying, musicPausedByOs) => this.publish({ nowPlaying, musicPausedByOs }));
+    // The OS's media controls (lock screen, media keys, headphone buttons): their Play also switches on music the player
+    // had switched off in the game. Their Pause is no setting: saved, it would silence every visit on every device
+    const stopMusicRemote = music.setRemote(() =>
+      setSettings((prev) => (prev.audio.musicMuted ? { ...prev, audio: { ...prev.audio, musicMuted: false } } : prev))
+    );
     this.nextTrack = () => music.playNextInPool();
+    this.playMusicOn = () => music.playOn();
     this.unlockAudio = () => {
       if (disposed) return;
       // The music unlocks on the same press, apart from the car audio (which a browser can refuse on its own)
@@ -2504,6 +2515,7 @@ export class DriveSession {
       browserAdvice: null,
       gpuLost: null,
       nowPlaying: sharedMusic().current,
+      musicPausedByOs: sharedMusic().pausedByOs,
       cameraOverride: null,
       replayAvailable: false,
       keptReplay: null,
@@ -9654,6 +9666,11 @@ export class DriveSession {
         ? v4PadBrake.of(ownNow ? "" : vehicleNow, v4EffectiveChassis().brakePowerPct, physics.telemetry.liveTuner?.brakeBiasPct)
         : null;
       const gamepadBrake = driving && !freeCamControl ? (isPad ? padBrakePedal(device.brake, padTuning, v4BrakeCurve) : device.brake) : 0;
+      // Sound that stopped from outside (its output device went): a button, trigger or pedal starts it again, as every
+      // key does (onKeyDown). Nothing to do while it runs
+      const pedalDown = Math.max(gamepadThrottle, gamepadBrake) > 0.5;
+      if (driving && audio?.isInitialized && (device.pressed.size > 0 || (pedalDown && !pedalWasDown))) audio.resume();
+      pedalWasDown = pedalDown;
       // Phone tilt takes its straight ahead from how the phone is held as the car is handed back, as gyro steering does.
       // While it steers a controller (device.analogSteer, straight to the rack like touch tilt), the touch overlay's own
       // tilt reads the same sensor from another zero and must not take turns with it
