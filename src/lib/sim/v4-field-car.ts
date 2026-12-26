@@ -17,7 +17,7 @@ import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import { type CarSimProfile, F12026CarSim } from "./f12026-car/F12026CarSim";
-import type { SimulatorCar } from "./simulator-car";
+import type { FieldSim, SimulatorCar } from "./simulator-car";
 import { followedCar, placeFollowed } from "./f12026-car/settle-memo";
 import { createGroundHit, type GroundQuery } from "./f12026-car/TrackColliderQuery";
 import type { FollowedPose } from "./f12026-car/VehiclePhysics";
@@ -317,7 +317,7 @@ export class V4FieldPlayerCar extends V4FieldCar {
   }
 
   /** Whether this is the stand-in for `sim` */
-  standsFor(sim: SimulatorCar): boolean {
+  standsFor(sim: FieldSim): boolean {
     return sim === this.player;
   }
 

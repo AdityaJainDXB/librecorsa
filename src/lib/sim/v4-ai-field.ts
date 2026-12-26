@@ -26,7 +26,7 @@ import { aiLineOffsetM } from "./speed-profile";
 import { v4LateralSlackM } from "./v4-cap-limits";
 import { VSC_PACE_SHARE, vscReferenceSpeedMs } from "./vsc";
 import type { FieldCarRestorePose } from "./ai-race";
-import type { SimulatorCar } from "./simulator-car";
+import type { FieldSim } from "./simulator-car";
 import type { TrackEnvironment } from "./track-environment";
 import type { V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
 import { checkedLapS, v4TableFuelLap } from "./v4-race-fuel";
@@ -209,7 +209,7 @@ interface FieldCarView {
   control: { retire(): void; reset(): void; mode: string } | null;
 }
 
-export class V4AiField extends AiOpponentField {
+export class V4AiField extends AiOpponentField<FieldSim> {
   /** What the V4 race left out at its last start (a test, the log) */
   readonly guarded: string[] = [];
   /**
@@ -264,7 +264,7 @@ export class V4AiField extends AiOpponentField {
   }
 
   /** The session's car asks race control about itself (drive-session.ts); the field runs V4's stand-in for it */
-  protected override fieldSimOf(sim: SimulatorCar): SimulatorCar {
+  protected override fieldSimOf(sim: FieldSim): FieldSim {
     return this.v4Player.standsFor(sim) ? this.v4Player : sim;
   }
 
@@ -366,7 +366,7 @@ export class V4AiField extends AiOpponentField {
    * cover for some 25 laps. V4 is asked for no lap of its own (`measure_lap`): it drives one in the worker that steps
    * the race, which stood still for it, 4 s and more on a fast laptop
    */
-  protected override raceFuelLapOf(sim: SimulatorCar): RaceFuelLap | null {
+  protected override raceFuelLapOf(sim: FieldSim): RaceFuelLap | null {
     const lapM = this.v4Track.totalLengthM;
     return v4TableFuelLap(sim.vehicleId, lapM, checkedLapS(sim.vehicleId, lapM));
   }
@@ -452,7 +452,7 @@ export class V4AiField extends AiOpponentField {
   protected override stepPit(carIn: object, dt: number): void {
     const car = carIn as V4PitCar;
     const run = car.pitRun as V4PitRun | null;
-    const sim = car.ai as unknown as (SimulatorCar & { slot: number; aiSpeedCapMs: number; aiLineBiasM: number; worldPosition: { x: number; z: number }; tireCompound: string; vxMs: number; lateralOffsetM: number; racingLineId: string }) | null;
+    const sim = car.ai as unknown as (FieldSim & { slot: number; aiSpeedCapMs: number; aiLineBiasM: number; worldPosition: { x: number; z: number }; tireCompound: string; vxMs: number; lateralOffsetM: number; racingLineId: string }) | null;
     const lane = this.pitLane;
     if (!run || !sim || !lane) return;
     const state = this.link.carPitState[sim.slot];
@@ -668,7 +668,7 @@ export class V4AiField extends AiOpponentField {
   }
 
   /** V4's driver holds the line the field asks for less tightly than the game's own: more room beside and ahead of it */
-  protected override lateralSlackM(sim: SimulatorCar): number {
+  protected override lateralSlackM(sim: FieldSim): number {
     return v4LateralSlackM(sim.vehicleId);
   }
 
@@ -686,17 +686,17 @@ export class V4AiField extends AiOpponentField {
    * (V4's braking sits below them for most cars), at the speed the TS rule reads (≥ 15 m/s); the class's figure held
    * as a ceiling, so a V4 car never plans on more than the game's own field does. Without V4's limits, the TS figures
    */
-  protected override classDecelOf(sim: SimulatorCar): number {
+  protected override classDecelOf(sim: FieldSim): number {
     const own = super.classDecelOf(sim);
     const v4 = this.v4BrakingOf(sim);
     return v4 === null ? own : Math.min(own, v4);
   }
 
-  protected override followCapDecelOf(sim: SimulatorCar): number {
+  protected override followCapDecelOf(sim: FieldSim): number {
     return this.v4BrakingOf(sim) ?? super.followCapDecelOf(sim);
   }
 
-  private v4BrakingOf(sim: SimulatorCar): number | null {
+  private v4BrakingOf(sim: FieldSim): number | null {
     const b = (sim as Partial<V4FieldCar>).planBrakingMs2;
     return typeof b === "function" ? b.call(sim, Math.max(15, sim.vxMs)) : null;
   }
@@ -705,7 +705,7 @@ export class V4AiField extends AiOpponentField {
    * A V4 car stalls on the grid while held, stands still with no driver, or is out of the race: none is stuck, so none
    * is put back
    */
-  protected override canRecover(sim: SimulatorCar): boolean {
+  protected override canRecover(sim: FieldSim): boolean {
     const slot = (sim as { slot?: number }).slot;
     return slot === undefined || ((this.link.carFlags[slot] & V4_OUT_OF_RACE) === 0 && this.link.recoverable(slot));
   }

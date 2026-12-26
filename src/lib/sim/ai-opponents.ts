@@ -43,7 +43,7 @@ import {
 import { AI_TUNING_LIBRARY } from '@/lib/sim/ai-tuning-data';
 import { AiSectionLearner, loadLearnedCorners, saveLearnedCorners, type LearnedCorner } from '@/lib/sim/ai-learning';
 import type { InterpolatedPeerState } from '@/lib/sim/multiplayer-sync';
-import type { SimulatorCar } from '@/lib/sim/simulator-car';
+import type { FieldSim, SimulatorCar } from '@/lib/sim/simulator-car';
 import { rollingFormationStep } from '@/lib/sim/race-start';
 import { carAheadOnRoad, earnedAtDetection, WetDrsLockout, type OvertakingRaceControl } from '@/lib/sim/overtaking-rules';
 import { requiresTwoDryCompounds, twoDryCompoundRuleSatisfied } from '@/lib/sim/race-rules';
@@ -167,7 +167,7 @@ const EMPTY_AI_INPUTS = Object.freeze({});
  * An AI car on the grid of a race: off a qualifying tyre (`SimulatorCar.qualifyingCompound`, a lap or two of grip) and
  * onto the next dry compound its data fills
  */
-function offQualifyingTyres(sim: SimulatorCar): void {
+function offQualifyingTyres(sim: FieldSim): void {
   const q = sim.qualifyingCompound;
   if (!q || sim.tireCompound !== q) return;
   const slots = sim.tyreCompounds ?? [];
@@ -541,7 +541,7 @@ const MISTAKE_APEX_SCALE = 1.06;
  * it has that much less drag to stop on, and counting on clean air's it ran into the gearbox ahead under braking
  */
 export function followCapMs(
-  ahead: SimulatorCar,
+  ahead: FieldSim,
   gapM: number,
   rc: RacecraftParams = DEFAULT_RACECRAFT,
   classDecelMs2 = 32,
@@ -673,7 +673,7 @@ interface AiDriveHooks {
 
 const lc26Bases = new WeakMap<BuiltTrackData, Map<string, { base: Float64Array; env: Float32Array }>>();
 
-function driveHooksFor(sim: SimulatorCar, track: BuiltTrackData): AiDriveHooks | null {
+function driveHooksFor(sim: FieldSim, track: BuiltTrackData): AiDriveHooks | null {
   const L = track.totalLengthM;
   if (typeof sim.aiBaseSpeedProfile === 'function') {
     const baseOf = sim.aiBaseSpeedProfile.bind(sim);
@@ -737,13 +737,13 @@ function driveHooksFor(sim: SimulatorCar, track: BuiltTrackData): AiDriveHooks |
 
 /** Tuning class of a car: GT3 by its racing line or model, otherwise the 2026 open-wheelers */
 // Every closed-wheel car (on the GT3's line or the road cars') races on the GT3's tuning
-const classOf = (sim: SimulatorCar): AiClassId => (sim.vehicleId === 'amg-gt3' || (sim.racingLineId ?? 'f1') !== 'f1' ? 'gt3' : 'f1-2026');
+const classOf = (sim: FieldSim): AiClassId => (sim.vehicleId === 'amg-gt3' || (sim.racingLineId ?? 'f1') !== 'f1' ? 'gt3' : 'f1-2026');
 
 /**
  * A driver's pace (share of the car's limit) at skill `skill` in a field of cars like `car` on circuit `trackId`: the
  * pace the field races it at (`applySkill`, the same sum), which a room's AI qualifying laps are taken from
  */
-export function aiDriverPace(car: SimulatorCar, trackId: string, defPace: number, skill: number, library: AiTuningLibrary = AI_TUNING_LIBRARY): number {
+export function aiDriverPace(car: FieldSim, trackId: string, defPace: number, skill: number, library: AiTuningLibrary = AI_TUNING_LIBRARY): number {
   const tuning = resolveAiTuning({ classId: classOf(car), vehicleId: car.vehicleId, trackId }, library);
   const mods = aiSkillModifiers(clamp(skill, 0, 100));
   return Math.min(1.035, (1 - (1 - defPace) * mods.spread) * mods.paceMult * tuning.params.pace);
@@ -783,7 +783,7 @@ export interface AiFieldOptions {
    * AI cars already made with `player.createAiPeerCar()`, one per driver in order (a field built ahead makes them a
    * few at a time); any missing are made here
    */
-  peers?: readonly SimulatorCar[];
+  peers?: readonly FieldSim[];
 }
 
 export type { AiGridOrder, PlayerGridSlot } from '@/lib/sim/race-setup';
@@ -797,9 +797,9 @@ interface FieldCar {
   /** The colour the race shows (the player's own) */
   teamColorHex: string;
   isPlayer: boolean;
-  sim: SimulatorCar;
+  sim: FieldSim;
   /** The AI car's physics (null for the player) */
-  ai: SimulatorCar | null;
+  ai: FieldSim | null;
   /** The driver's pace as written (default skill) */
   defPace: number;
   /** Pace before this lap's inconsistency: driver x skill x tuning */
@@ -938,9 +938,9 @@ export interface RoomFieldOptions {
   /** The host's car's slot */
   hostSlot: number;
   /** Contact between an AI car and the host's car this frame: the room's rules (mp-contact.ts) for the pair */
-  pairSolid: (ai: SimulatorCar) => boolean;
+  pairSolid: (ai: FieldSim) => boolean;
   /** Contact between two AI cars this frame (absent: always, as in an AI race) */
-  aiPairSolid?: (a: SimulatorCar, b: SimulatorCar) => boolean;
+  aiPairSolid?: (a: FieldSim, b: FieldSim) => boolean;
   /** The host's car's side of a contact with an AI car (its damage is the room race's, not the field's) */
   onHostContact?: (impactMs: number, localX: number, localZ: number) => void;
 }
@@ -968,8 +968,8 @@ export interface RoomRemoteInput {
 }
 
 /** What room-ai.ts reads of an AI car each frame */
-export interface RoomCarState {
-  readonly sim: SimulatorCar;
+export interface RoomCarState<S extends FieldSim = SimulatorCar> {
+  readonly sim: S;
   readonly peer: InterpolatedPeerState;
   readonly clock: LapClock;
   readonly retired: boolean;
@@ -1001,7 +1001,7 @@ const CONTACT_MAX_DYAW_RADS = 0.25;
 const fieldContactYawCap = (impactMs: number) => clamp(0.25 + 0.09 * impactMs, CONTACT_MAX_DYAW_RADS, 2.5);
 const fieldContactDvCap = (impactMs: number) => Math.max(CONTACT_MAX_DV_MS, 2 + 1.3 * impactMs);
 /** A car's contact box (`DEFAULT_CONTACT_BOX` for a car without one of its own) */
-const contactBoxOf = (sim: SimulatorCar): ContactBox => sim.contactBox ?? DEFAULT_CONTACT_BOX;
+const contactBoxOf = (sim: FieldSim): ContactBox => sim.contactBox ?? DEFAULT_CONTACT_BOX;
 /** After qualifying, the grid stands this long before the first red light, for its order to be read (s) */
 export const QUALIFYING_GRID_SHOW_S = 8;
 
@@ -1114,7 +1114,7 @@ const _obbB: RigidBodyCollisionCar = { ..._obbA };
 const _sep: [number, number] = [0, 0];
 
 /** The car's contact box in the Three.js world (X, Z), heading from its quaternion's forward axis */
-function fillObb(sim: SimulatorCar, out: RigidBodyCollisionCar): void {
+function fillObb(sim: FieldSim, out: RigidBodyCollisionCar): void {
   const q = sim.worldQuaternion;
   // Model +Z (forward) rotated by q, projected on the ground; left is (fz, −fx) (model +X)
   let fx = 2 * (q.x * q.z + q.w * q.y);
@@ -1142,7 +1142,7 @@ function fillObb(sim: SimulatorCar, out: RigidBodyCollisionCar): void {
 
 /** Hands the solver's deltas to the car, clamped per frame so a deep overlap can never launch it */
 function applyObbDeltas(
-  sim: SimulatorCar,
+  sim: FieldSim,
   pos: readonly [number, number],
   vel: readonly [number, number],
   yaw: number,
@@ -1271,7 +1271,7 @@ export function remoteContactBox(vehicle: VehicleModelId | undefined): ContactBo
  * pair separates and exchanges momentum as the field's contacts do. `dt` is the frame time (s), which paces the
  * position correction. Returns true when the cars touched.
  */
-export function resolvePlayerVsRemoteCar(player: SimulatorCar, remote: InterpolatedPeerState, dt = 1 / 60): boolean {
+export function resolvePlayerVsRemoteCar(player: FieldSim, remote: InterpolatedPeerState, dt = 1 / 60): boolean {
   if (!player.applyRigidBodyCollision || remote.contactReady === false) return false;
   const dx = remote.position.x - player.worldPosition.x;
   const dz = remote.position.z - player.worldPosition.z;
@@ -1348,7 +1348,7 @@ export interface AiFieldReport {
   raceControl: { kind: string; text: string; detail?: string; atS: number }[];
 }
 
-export class AiOpponentField implements AiRace {
+export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRace {
   public phase: RaceStatus['phase'] = 'racing';
   /**
    * False until startRace: the shell builds a spare field in the menus, and a field that never started is not a race
@@ -1403,7 +1403,7 @@ export class AiOpponentField implements AiRace {
    */
   private playerCallsSeen: { length: number; last: unknown; copy: { lap: number; reason: string }[] | undefined } = { length: 0, last: undefined, copy: undefined };
   /** Every car's physics, AI cars in grid order then the player */
-  private readonly allSims: SimulatorCar[] = [];
+  private readonly allSims: S[] = [];
   private lightsTimerS = 0;
   private holdS = 0;
   private raceTimeS = 0;
@@ -1474,18 +1474,18 @@ export class AiOpponentField implements AiRace {
    * line it is told it runs: none for the game's own driver, which holds it. A field whose cars another driver steers
    * (V4AiField) says how much
    */
-  protected lateralSlackM(_sim: SimulatorCar): number {
+  protected lateralSlackM(_sim: FieldSim): number {
     return 0;
   }
   /** The braking the car being planned is taken to have behind traffic (m/s²): its class's here (V4AiField: V4's) */
-  protected classDecelOf(_sim: SimulatorCar): number {
+  protected classDecelOf(_sim: FieldSim): number {
     return this.classDecelMs2;
   }
   /** The car being planned's own dry braking for the follow rule's stop (m/s²): its GGV table's here (V4AiField: V4's) */
-  protected followCapDecelOf(sim: SimulatorCar): number {
+  protected followCapDecelOf(sim: FieldSim): number {
     return this.dryFollowCapDecelMs2(sim);
   }
-  private dryFollowCapDecelMs2(sim: SimulatorCar): number {
+  private dryFollowCapDecelMs2(sim: FieldSim): number {
     if (this.classId === 'f1-2026') return 32;
     const id = sim.vehicleId;
     // Unknown/mod cars without a GGV table use a conservative 12 m/s² (~1.2 g) follow-braking cap
@@ -1528,7 +1528,7 @@ export class AiOpponentField implements AiRace {
 
   constructor(
     private readonly track: BuiltTrackData,
-    private readonly player: SimulatorCar,
+    private readonly player: S,
     drivers: AiDriverDef[] = AI_DRIVERS,
     environment?: TrackEnvironment,
     options: AiFieldOptions = {}
@@ -1585,7 +1585,7 @@ export class AiOpponentField implements AiRace {
       this.playerCar = this.makeCar('player', PLAYER_CODE, PLAYER_COLOR, player, null, 1);
       this.cars.push(this.playerCar);
     }
-    for (const car of this.cars) this.allSims.push(car.sim);
+    for (const car of this.cars) this.allSims.push(car.sim as S);
     // The AI cars' overtaking aids follow the race rules too (the player's are wired by the simulator)
     for (const car of this.cars) if (car.ai) car.ai.raceControl = this.raceControlFor(car.ai);
     this.applySkill();
@@ -1692,7 +1692,7 @@ export class AiOpponentField implements AiRace {
   /** Side lanes per racing line and car (sideLanes); null where the car has no usable-road query */
   private readonly sideLanes = new Map<string, SideLanes | null>();
 
-  private lanesFor(sim: SimulatorCar): SideLanes | null {
+  private lanesFor(sim: FieldSim): SideLanes | null {
     if (this.track.pointToPoint) return null;
     const lineId = sim.racingLineId ?? 'f1';
     const key = `${lineId}|${sim.vehicleId ?? ''}`;
@@ -1719,7 +1719,7 @@ export class AiOpponentField implements AiRace {
    * car can drive the line on the full physics. Elsewhere (a line through Monaco's barriers, an unchecked circuit) it
    * keeps its own driver
    */
-  private static tracksPlans(sim: SimulatorCar): boolean {
+  private static tracksPlans(sim: FieldSim): boolean {
     return 'aiPlan' in sim && planCheckFor(sim.vehicleId ?? '', sim.racingLineId ?? 'f1')?.ok === true;
   }
 
@@ -1814,7 +1814,7 @@ export class AiOpponentField implements AiRace {
   protected fillRaceFuel(): void {
     const L = this.track.totalLengthM;
     const minutes = this.timeLimitS === null ? undefined : this.raceMinutes;
-    const loads: [SimulatorCar, RaceFuelLoad][] = [];
+    const loads: [FieldSim, RaceFuelLoad][] = [];
     // The car that can go the fewest laps says how far the race could be
     let off: RaceFuelOff | null = null;
     for (const car of this.cars) {
@@ -1848,7 +1848,7 @@ export class AiOpponentField implements AiRace {
    * A car's lap of fuel at race pace (race-fuel.ts): its copy driven a lap of its class's line on the fastest plan an AI
    * car builds here in the dry (`refreshPlan`'s grip ceiling). Null for a car that cannot measure one
    */
-  protected raceFuelLapOf(sim: SimulatorCar): RaceFuelLap | null {
+  protected raceFuelLapOf(sim: FieldSim): RaceFuelLap | null {
     if (!sim.raceFuelLap || !sim.setRaceFuel) return null;
     const lineId = sim.racingLineId ?? 'f1';
     const grip = raceFuelPlanGrip(sim.vehicleId, lineId);
@@ -2217,9 +2217,9 @@ export class AiOpponentField implements AiRace {
   }
 
   /** Each AI car, in driver order: live views, read every frame (room-ai.ts) */
-  public roomCars(): RoomCarState[] {
+  public roomCars(): RoomCarState<S>[] {
     return this.cars.flatMap((c) => {
-      const sim = c.ai;
+      const sim = c.ai as S | null;
       if (!sim) return [];
       return [
         {
@@ -2245,7 +2245,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** An AI car's side of a contact with another player's car (room-ai.ts resolves it): its damage, and the knock */
-  public roomCarHit(sim: SimulatorCar, impactMs: number, localX: number, localZ: number): void {
+  public roomCarHit(sim: FieldSim, impactMs: number, localX: number, localZ: number): void {
     const car = this.cars.find((c) => c.ai === sim);
     if (!this.room || !car || impactMs <= 1) return;
     car.contact = true;
@@ -2264,8 +2264,8 @@ export class AiOpponentField implements AiRace {
     id: string,
     code: string,
     teamColorHex: string,
-    sim: SimulatorCar,
-    ai: SimulatorCar | null,
+    sim: FieldSim,
+    ai: FieldSim | null,
     pace: number,
     remote = false
   ): FieldCar {
@@ -3174,7 +3174,7 @@ export class AiOpponentField implements AiRace {
 
   /** Incidents for the report, and what the car's learning sees this frame */
   private observe(car: FieldCar, dt: number): void {
-    const sim = car.ai as SimulatorCar;
+    const sim = car.ai as FieldSim;
     const t = sim.telemetry;
     const off = t.offTrack;
     if (off && !car.wasOff) car.stats.offTracks++;
@@ -4386,7 +4386,7 @@ export class AiOpponentField implements AiRace {
   /** Usable offsets per AI grid point for each racing line class (from a car's own usable road), built once */
   private readonly classBounds = new Map<string, { lo: Float64Array; hi: Float64Array }>();
 
-  private boundsFor(sim: SimulatorCar): { lo: Float64Array; hi: Float64Array } {
+  private boundsFor(sim: FieldSim): { lo: Float64Array; hi: Float64Array } {
     const id = sim.racingLineId ?? 'f1';
     let b = this.classBounds.get(id);
     if (b) return b;
@@ -4631,7 +4631,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** A car's speed across the road (m/s, + right) */
-  private lateralSpeedMs(sim: SimulatorCar): number {
+  private lateralSpeedMs(sim: FieldSim): number {
     const v = sim.worldVelocity;
     return v ? this.lateralSpeedOf(sim.sMeters, v.x, v.z) : 0;
   }
@@ -4692,7 +4692,7 @@ export class AiOpponentField implements AiRace {
    * path's limit)
    */
   private planAround(car: FieldCar, intentD: number | null, speedCap: number): number {
-    const me = car.ai as SimulatorCar;
+    const me = car.ai as FieldSim;
     const plan = me.aiPlan;
     if (!plan) return Infinity;
     const L = this.track.totalLengthM;
@@ -4922,10 +4922,10 @@ export class AiOpponentField implements AiRace {
   }
 
   /** Each car's own pace (`ownPace`), looked up once per car (a car's model and line never change) */
-  private readonly ownPaceOf = new WeakMap<SimulatorCar, OwnPace | null>();
+  private readonly ownPaceOf = new WeakMap<FieldSim, OwnPace | null>();
 
   /** A car's own pace round the lap (own-pace.ts): its model's plan on its line. Null on a point-to-point road */
-  private ownPace(sim: SimulatorCar): OwnPace | null {
+  private ownPace(sim: FieldSim): OwnPace | null {
     let pace = this.ownPaceOf.get(sim);
     if (pace !== undefined) return pace;
     pace = ownPaceFor(this.track, sim.vehicleId, sim.racingLineId ?? 'f1');
@@ -4944,7 +4944,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** A car's heading in the world (rad, about +y) */
-  private worldHeading(sim: SimulatorCar): number {
+  private worldHeading(sim: FieldSim): number {
     const q = sim.worldQuaternion;
     return Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
   }
@@ -4967,7 +4967,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** Heading against the track direction (rad, ±π) */
-  private headingErr(sim: SimulatorCar): number {
+  private headingErr(sim: FieldSim): number {
     const sample = this.sampleInto(sim.sMeters, _aiHeadingBuf);
     const q = sim.worldQuaternion;
     const heading = Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
@@ -5246,7 +5246,7 @@ export class AiOpponentField implements AiRace {
    * start's green flag. The zone is judged where the field has the car (`fieldSimOf`): in a V4 field the session's car is
    * not where the player is
    */
-  public aidsLockedFor(sim: SimulatorCar): boolean {
+  public aidsLockedFor(sim: FieldSim): boolean {
     if (this.rollingFormation) return true;
     if (sim.overtakingRules === 'drs-rear' && this.phase === 'racing' && this.wetDrsLockout.locked) return true;
     if (!this.lockAidsInYellow || this.phase !== 'racing') return false;
@@ -5520,7 +5520,7 @@ export class AiOpponentField implements AiRace {
    * Whether a stalled AI car may be stopped and put back by the marshals (`recoverStuckCars`): always here; a V4 race
    * keeps its hands off a car V4 holds or that has no driver yet (v4-ai-field.ts)
    */
-  protected canRecover(_sim: SimulatorCar): boolean {
+  protected canRecover(_sim: FieldSim): boolean {
     return true;
   }
 
@@ -5594,7 +5594,7 @@ export class AiOpponentField implements AiRace {
    * Whether the field makes this car's tyre calls itself (`TrackEnvironment.aiTyresByField`): its own AI cars in a race
    * with a pit lane, from the lights to their flag (`callWeatherStops`); the others keep the environment's instant change
    */
-  private callsTyres(sim: SimulatorCar): boolean {
+  private callsTyres(sim: FieldSim): boolean {
     if (!this.pitLane || this.phase === 'lights') return false;
     const car = this.cars.find((c) => c.ai === sim);
     return car !== undefined && car.finishTimeS === null;
@@ -5633,7 +5633,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** The plan a car judges corners by when it judges them by its own grip (`planCornerShare`), else null */
-  private ownCornerPlan(me: SimulatorCar): AiDrivePlan | null {
+  private ownCornerPlan(me: FieldSim): AiDrivePlan | null {
     const plan = me.aiPlan;
     return plan && this.rc.planCornerShare > 0 && tracksOwnPlanChecks(me.vehicleId ?? '') ? plan : null;
   }
@@ -5650,7 +5650,7 @@ export class AiOpponentField implements AiRace {
    * own way moves with the lateral acceleration its tyres have to spare over the next 0.6 s of its path
    * (`planBiasShare`, plan-bias.ts); every other car at the plain rate
    */
-  private moveBias(car: FieldCar, me: SimulatorCar, goal: number, rate: number, urgent: boolean, dt: number): void {
+  private moveBias(car: FieldCar, me: FieldSim, goal: number, rate: number, urgent: boolean, dt: number): void {
     const plan = me.aiPlan;
     let accel = Infinity;
     if (plan && this.rc.planBiasShare > 0 && tracksOwnPlanChecks(me.vehicleId ?? '')) {
@@ -5671,7 +5671,7 @@ export class AiOpponentField implements AiRace {
    * Over to the pit side of the road on the way to a stop: the bias (m off its line) that puts it near the edge the lane
    * leaves from, eased in over `AI_PIT_MOVE_OVER_M` before the turn-off; null when it is not on its way in
    */
-  private pitSideBias(car: FieldCar, me: SimulatorCar, dt: number): number | null {
+  private pitSideBias(car: FieldCar, me: FieldSim, dt: number): number | null {
     const lane = this.pitLane;
     if (!lane || !car.pitWant || car.pitRun) return null;
     const L = this.track.totalLengthM;
@@ -5896,13 +5896,13 @@ export class AiOpponentField implements AiRace {
   }
 
   /** Physics of every car in the field, AI cars in grid order then the player (for the shared track environment) */
-  public sims(): readonly SimulatorCar[] {
+  public sims(): readonly S[] {
     return this.allSims;
   }
 
   /** Physics of the AI cars, in grid order */
-  public aiSims(): SimulatorCar[] {
-    return this.cars.flatMap((c) => (c.ai ? [c.ai] : []));
+  public aiSims(): S[] {
+    return this.cars.flatMap((c) => (c.ai ? [c.ai as S] : []));
   }
 
   /** Short history of per-car damage & retirement state (4 Hz + immediate on any damage/state change, 125 s window matching ReplayBuffer) */
@@ -6084,7 +6084,7 @@ export class AiOpponentField implements AiRace {
    * The race rules for one car of the field: from the start until that car's own flag. The player taking the flag
    * ends the race for the player only; the AI cars still running stay under the rules until they finish.
    */
-  private raceRulesActiveFor(sim: SimulatorCar): boolean {
+  private raceRulesActiveFor(sim: FieldSim): boolean {
     if (!this.started) return false;
     const car = this.cars.find((c) => c.sim === sim);
     return car ? car.finishTimeS === null : this.raceRulesActive;
@@ -6114,12 +6114,12 @@ export class AiOpponentField implements AiRace {
   }
 
   /** The car this field runs for `sim`: itself, but in a V4 field the session's car is run by a stand-in */
-  protected fieldSimOf(sim: SimulatorCar): SimulatorCar {
+  protected fieldSimOf(sim: FieldSim): FieldSim {
     return sim;
   }
 
   /** Race control's call at a detection point: within 1 s of the car ahead, and for DRS once the leader has done two laps */
-  public detectionEarnedFor(sim: SimulatorCar): boolean {
+  public detectionEarnedFor(sim: FieldSim): boolean {
     const run = this.fieldSimOf(sim);
     const car = this.cars.find((c) => c.sim === run);
     const rules = sim.overtakingRules;
@@ -6129,7 +6129,7 @@ export class AiOpponentField implements AiRace {
   }
 
   /** Race control for a car of this field */
-  public raceControlFor(sim: SimulatorCar): OvertakingRaceControl {
+  public raceControlFor(sim: FieldSim): OvertakingRaceControl {
     const field = this;
     return {
       get racing() {
@@ -6151,7 +6151,7 @@ export class AiOpponentField implements AiRace {
     damage: CarDamage;
     retired: boolean;
     removed: boolean;
-    sim: SimulatorCar;
+    sim: FieldSim;
     stats: AiCarStats;
   } | null {
     const c = this.cars.find((x) => x.code === code);
@@ -6190,10 +6190,10 @@ export class AiOpponentField implements AiRace {
    * The AI cars in grid order: their render state, their physics, and whether the marshals have taken them away
    * (the simulation worker sends every one, `runtime/field-frame.ts`)
    */
-  public aiSlots(): readonly { readonly peer: InterpolatedPeerState; readonly sim: SimulatorCar; readonly removed: boolean }[] {
-    return (this.aiCarsInGridOrder ??= this.cars.filter((c) => c.ai !== null));
+  public aiSlots(): readonly { readonly peer: InterpolatedPeerState; readonly sim: S; readonly removed: boolean }[] {
+    return (this.aiCarsInGridOrder ??= this.cars.filter((c): c is FieldCar & { sim: S } => c.ai !== null));
   }
-  private aiCarsInGridOrder: FieldCar[] | null = null;
+  private aiCarsInGridOrder: (FieldCar & { sim: S })[] | null = null;
 
   /** Render / HUD states of the AI cars (the player is drawn by the caller) */
   public peers(): InterpolatedPeerState[] {

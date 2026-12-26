@@ -369,6 +369,28 @@ export interface SimulatorCar {
   ): void;
 }
 
+/**
+ * What the race's field asks of a car in it: the game's stand-ins for V4's cars (`v4-field-car.ts`), and in a private
+ * room the cars the host drives. A car the field races has no need of the rest of `SimulatorCar` (the menus' setup, the
+ * controls' assists)
+ */
+export type FieldSim = Pick<
+  SimulatorCar,
+  | 'telemetry' | 'worldPosition' | 'worldQuaternion' | 'worldVelocity' | 'renderLeadS' | 'renderYawLeadRad'
+  | 'drawnArchClamp' | 'wheels' | 'tyreVisuals' | 'groundQuery' | 'wheelbaseM' | 'contactMassKg'
+  | 'contactYawInertiaKgM2' | 'contactBox' | 'sMeters' | 'lateralOffsetM' | 'vxMs' | 'vyMs' | 'yawRateRadS'
+  | 'steerAngleNorm' | 'vehicleId' | 'racingLineId' | 'aiAutopilot' | 'aiPaceScale' | 'aiPlanGrip' | 'aiTyreGrip'
+  | 'towBrakeLossMs2' | 'tyreWearToCliff' | 'aiLineBiasM' | 'aiSpeedCapMs' | 'aiPlayerGap' | 'aiPhysicsLod'
+  | 'aiTopSpeedOpen' | 'aiTargetSpeedMs' | 'aiPlan' | 'aiSteerGain' | 'aiErsIntent' | 'aiBaseSpeedProfile'
+  | 'aeroPreset' | 'assistPreset' | 'autoGearbox' | 'tireCompound' | 'tyreCompounds' | 'qualifyingCompound'
+  | 'step' | 'resetToStartGrid' | 'teleportToDistance' | 'teleportToTurn' | 'restorePose' | 'fitNewTyres'
+  | 'rechargeInPits' | 'driveInPitLane' | 'leavePitLane' | 'endPitDrive' | 'raceControl' | 'overtakingRules'
+  | 'createAiPeerCar' | 'attachTrackRoot' | 'gridHold' | 'inRace' | 'speedLimiterMs' | 'getLiveTunerState'
+  | 'setLiveTuner' | 'setDamageEffects' | 'aiSelfRecovery' | 'aiKickdown' | 'setAeroWakeState'
+  | 'setTrackEvolutionSample' | 'setWeatherSample' | 'setSimRealism' | 'setRaceFuel' | 'raceFuelLap'
+  | 'aiAutoTyres' | 'aiSkill' | 'applyRigidBodyCollision'
+>;
+
 /** A flying lap's run-up is this long where the final straight allows it (m) */
 const FLYING_RUN_UP_M = 450;
 /** Slower than this (the circuit's speed profile, km/h) a stretch on a fast straight counts as the last corner */
