@@ -13,7 +13,7 @@
  */
 import type { AiErsIntent } from "./ai-racecraft";
 import type { RaceFuelLoad } from "./race-fuel";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import { type CarSimProfile, F12026CarSim } from "./f12026-car/F12026CarSim";
@@ -25,6 +25,14 @@ import { isRainCompound } from "./wet-tyres";
 
 /** What `restorePose` takes (simulator-car.ts) */
 type RestoredPose = Parameters<NonNullable<SimulatorCar["restorePose"]>>[0];
+
+const leadTurn = new THREE.Quaternion();
+
+/** What of a car's drawn peer a frame with no step moves (`V4FieldCar.drawOn`) */
+export interface DrawnPose {
+  readonly position: THREE.Vector3;
+  readonly quaternion: THREE.Quaternion;
+}
 
 /** A pose of a grid place, as the V4 pose bridge reads it (`CarPoseSlot`) */
 export interface V4FieldPose extends FollowedPose {
@@ -87,6 +95,8 @@ export class V4FieldCar extends F12026CarSim {
   private drawnLeadS = 0;
   /** Its last pose's yaw rate (rad/s, + left), for the drawn heading over `drawnLeadS` */
   private poseYawRate = 0;
+  /** It has followed a pose since it was last placed: until then it is drawn where it was put */
+  private posed = false;
 
   constructor(
     track: BuiltTrackData,
@@ -150,6 +160,7 @@ export class V4FieldCar extends F12026CarSim {
       return this.telemetry;
     }
     this.followExternalPose(p, dtSeconds);
+    this.posed = true;
     this.drawnLeadS = Math.max(0, port.leadS);
     this.poseYawRate = Number.isFinite(p.yawRate) ? p.yawRate : 0;
     // Its own store, not the TS car's, which V4 never empties: what the racecraft asks of it goes by how full it is
@@ -158,6 +169,22 @@ export class V4FieldCar extends F12026CarSim {
     // In V4's pit lane: where along it is V4's to say (not yet in the frame), so only that it is
     this.telemetry.pitLane = (p.flags & POSE_IN_PIT) !== 0 ? this.inPitLane : null;
     return this.telemetry;
+  }
+
+  /**
+   * Its drawn pose on a frame in which the car is not stepped (V4's clock did not move): the newest pose, carried
+   * forward by the field's lead, as a stepped frame draws it. Only `drawn` moves: the car, its clocks and what V4 is
+   * told stay as the last step left them
+   */
+  drawOn(drawn: DrawnPose): void {
+    if (!this.posed) return;
+    const p = this.port.pose(this.slot);
+    if (p === null || !p.valid) return;
+    const lead = Math.max(0, this.port.leadS);
+    drawn.position.set(p.pos[0] + p.vel[0] * lead, p.pos[1] + p.vel[1] * lead, p.pos[2] + p.vel[2] * lead);
+    drawn.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+    const turn = (Number.isFinite(p.yawRate) ? p.yawRate : 0) * lead;
+    if (turn) drawn.quaternion.multiply(leadTurn.set(0, Math.sin(0.5 * turn), 0, Math.cos(0.5 * turn)));
   }
 
   /** How hard the car brakes at `speedMs` as its V4 driver plans (m/s²); null where V4 has not said (no driver yet) */
@@ -171,6 +198,7 @@ export class V4FieldCar extends F12026CarSim {
     if (raceStart) this.toStartCompound();
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.posed = false;
     // (not from the TS car's own constructor, which places it before this car has its port)
     // A new run starts on the garage's load, as the TS car's just has: an earlier race's fuel is not carried into one
     // that burns none
@@ -182,6 +210,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToDistance(sMeters, speedMs, lateral, keepTyres);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.posed = false;
     this.port?.place(this.slot, this);
   }
 
@@ -189,6 +218,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToTurn(turnNumber);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.posed = false;
     this.port?.place(this.slot, this);
   }
 
@@ -197,6 +227,7 @@ export class V4FieldCar extends F12026CarSim {
     super.restorePose(pose);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.posed = false;
     this.port?.place(this.slot, this);
   }
 
