@@ -59,7 +59,7 @@
 //! |---|---|---|---|---|
 //! | amg-gt3 | config's | config's | 5600 | 4850 |
 //! | lc-gt3 | config's | config's | 5600 (parity with the AMG) | 4850 |
-//! | ferrari-488-gte | ×1.25 | ×0.95 | config's | 3800 |
+//! | ferrari-488-gte | ×1.20 | ×0.95 | config's | 3800 |
 //! | porsche-911-rsr | ×1.062 (+20 % in all) | ×0.90 | config's | 3900 |
 //! | aston-vantage-gte | ×1.107 | ×0.92 | config's | 3750 |
 //! | lc-lmdh | ×0.95 | ×1.00 | config's | 6400 |
@@ -969,9 +969,14 @@ pub struct GripScale {
 pub fn grip_scale(car_id: &str) -> Option<GripScale> {
     let (lateral, longitudinal) = match physics_model(car_id) {
         // A limit lap against the real GTLM qualifying poles (IMSA 2019/2021, dry: Sebring, Watkins Glen, Road America,
-        // VIR) lands about 1 % under them on the mean, at its real weight, on its data's brakes and its V4 power
-        // ([`power_scale`]). The pole binds before an 8 % cornering edge over the AMG
-        "ferrari-488-gte" => (1.25, 0.95),
+        // VIR) lands about 0.2 % under them on the mean, at its real weight, on its data's brakes and its V4 power
+        // ([`power_scale`]); on its data's grip it would be 4 % over them. ×1.20 is what the 911 RSR's data needs [analogue:
+        // the same class, tyre maker and years, and at equal load the two data sets' tyres have about the same friction]. Its
+        // downforce stays the data's: 652 kg at 200 km/h, between a 911 GT3 R's 520 kg (a weak figure, see [`lift_scale`]) and
+        // the 756 kg of Ferrari's 488 GT Modificata, the same body free of the class's rules (over 1000 kg at 230 km/h,
+        // https://www.ferrari.com/articles/ferrari-488-gt-modificata-greater-power-for-a-track-icon). No cornering figure of
+        // the car is published
+        "ferrari-488-gte" => (1.20, 0.95),
         // +20 % across over the car's data, 1.13 of it the class balance's. With its V4 downforce ([`lift_scale`]) it holds
         // 2.1 to 2.3 g from 189 to 228 km/h, where Porsche gives the real car's peaks in the Porsche Curves as 2.29 to 2.42 g
         // (press release, 11 Sept 2020,

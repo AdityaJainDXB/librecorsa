@@ -90,7 +90,7 @@ fn the_gt_cars_get_their_v4_grip_and_brakes_on_v4_only() {
     assert_eq!(base.chassis.ffb_reference_nm, None);
     // Lateral, longitudinal, brake torque (none: the config's)
     let cars = [
-        ("ferrari-488-gte", 1.25, 0.95, None),
+        ("ferrari-488-gte", 1.20, 0.95, None),
         ("porsche-911-rsr", 1.20 / 1.13, 0.90, None),
         ("aston-vantage-gte", 1.107, 0.92, None),
         ("bmw-m6-gt3", 1.115, 1.00, Some(4600.0)),
