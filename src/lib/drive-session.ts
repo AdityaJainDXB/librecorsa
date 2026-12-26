@@ -10793,6 +10793,8 @@ export class DriveSession {
         // Towed to the box in a race: the old set is still on, and a stop can be asked for with the same control
         const stopOffered = immobileNow === null && driving && !physics.aiAutopilot && physics.telemetry.pit?.askStop === true;
         if (stopAsk.update(dtSeconds, stopOffered, controlHeld && !brakeHeld) || (stopOffered && recoveryAsked === "stop")) {
+          // (held on the Restart button: letting go of it is not the tap that restarts)
+          padRestartHeldSinceMs = null;
           pitStop.setStrategy({ boxRequested: true });
         }
         recoveryAsked = null;

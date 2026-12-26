@@ -261,7 +261,10 @@ console.log("\n== A race's tow leaves the old set on: a stop can be asked for fr
   const session = readFileSync(new URL("../../src/lib/drive-session.ts", import.meta.url), "utf8");
   check("the session does this in races only", session.includes('pitStop.stopAfterTow = raceNow().kind !== "practice";'));
   check("... and moves the towed car as it is in races only (practice gets a new one)", session.includes('const inRace = raceNow().kind !== "practice";') && session.includes("if (asItIs) v4Play?.putBack();"));
-  check("the offer's control, held or pressed, asks for the stop", /stopAsk\.update\(dtSeconds, stopOffered[^\n]*\n\s*pitStop\.setStrategy\(\{ boxRequested: true \}\)/.test(session));
+  const ask = /stopAsk\.update\(dtSeconds, stopOffered[^\n]*\{\n([^}]*?)pitStop\.setStrategy\(\{ boxRequested: true \}\)/.exec(session);
+  check("the offer's control, held or pressed, asks for the stop", ask !== null);
+  // (without it, letting go of the pad's Restart button after the hold restarted the race)
+  check("... and a hold on the Restart button that asked is no tap on it", ask?.[1].includes("padRestartHeldSinceMs = null;") === true);
 }
 
 console.log("\n== A wrecked car in an online race, towed and repaired");
