@@ -2427,6 +2427,11 @@ fn write_hud_v4(h: &mut HudFrame, slot: &CarSlot) {
     }
     h.total_power_kw = finite32(v.driveshaft_power_w / 1000.0);
     write_hud_lap_energy(h, v);
+    let mut kerb_hits = [0.0; 4];
+    let mut kerb_hz = [0.0; 2];
+    v.read_kerb_hits(&mut kerb_hits, &mut kerb_hz);
+    h.wheel_kerb_hit = kerb_hits.map(finite32);
+    h.kerb_hit_hz = kerb_hz.map(finite32);
     let wk = &v.v4_wake;
     h.wake_df_deficit = finite32(1.0 - 0.5 * (wk.front_downforce_multiplier + wk.rear_downforce_multiplier));
     h.wake_cooling_deficit = finite32(1.0 - wk.cooling_airflow_multiplier);
@@ -3672,6 +3677,185 @@ mod pose_frame_tests {
         v.config.ers.deploy_per_lap_j = f64::INFINITY;
         write_hud_lap_energy(&mut h, v);
         assert_eq!(h.ers_deploy_left_j, -1.0);
+    }
+
+    /// Minimal LCTG v1 collider for tests: smooth asphalt on `x <= 0`, a ridged kerb (`bump_height_m`, `bump_length_m`)
+    /// on `x >= 0`, for `z in [-10, 200]`.
+    fn ridged_kerb_lctg(bump_height_m: f32, bump_length_m: f32) -> Vec<u8> {
+        use lc_track::codec::{LCTG_MAGIC, LCTG_VERSION, layer_flag as lf};
+        use lc_track::SurfaceKind;
+
+        let mut b = Vec::new();
+        let push_pad8 = |buf: &mut Vec<u8>| {
+            while buf.len() % 8 != 0 {
+                buf.push(0);
+            }
+        };
+        let push_u32 = |buf: &mut Vec<u8>, v: u32| buf.extend_from_slice(&v.to_le_bytes());
+        let push_i32 = |buf: &mut Vec<u8>, v: i32| buf.extend_from_slice(&v.to_le_bytes());
+        let push_f32 = |buf: &mut Vec<u8>, v: f32| buf.extend_from_slice(&v.to_le_bytes());
+        let push_f64 = |buf: &mut Vec<u8>, v: f64| buf.extend_from_slice(&v.to_le_bytes());
+
+        // 2 layers (0: road x in [-10, 0], 1: ridged kerb x in [0, 2]), 4 tris (2 per quad),
+        // grid cells of 4 m covering x in [-12, 12] (nx=6) and z in [-12, 212] (nz=56).
+        let min_x = -12.0_f64;
+        let min_z = -12.0_f64;
+        let nx = 6u32;
+        let nz = 56u32;
+        let cells = (nx * nz) as usize;
+        let z0 = -10.0_f32;
+        let z1 = 210.0_f32;
+        let uv_scale_m = z1 - z0; // 220 m -> u = (z - z0) / 220 -> u * uv_scale_m = z - z0
+
+        // Header (64 B)
+        push_u32(&mut b, LCTG_MAGIC);
+        push_u32(&mut b, LCTG_VERSION);
+        push_f64(&mut b, min_x);
+        push_f64(&mut b, min_z);
+        push_u32(&mut b, nx);
+        push_u32(&mut b, nz);
+        push_u32(&mut b, 0); // flags
+        push_u32(&mut b, 2); // layer_count
+        push_u32(&mut b, 4); // tri_count
+        push_u32(&mut b, 12); // uv_float_count (2 kerb tris * 6 floats)
+        push_u32(&mut b, (cells + 1) as u32); // cell_start_len
+        push_u32(&mut b, (cells * 4) as u32); // cell_tris_len
+        push_u32(&mut b, cells as u32); // cell_split_len
+        push_u32(&mut b, 0); // reserved
+        assert_eq!(b.len(), 64);
+
+        let name0 = b"road";
+        let name1 = b"kerb";
+        let write_layer = |buf: &mut Vec<u8>, surface: SurfaceKind, flags: u8, bh: f32, bl: f32, br: f32, uv_s: f32, noff: u32, nlen: u32| {
+            let start = buf.len();
+            buf.push(surface as u8);
+            buf.push(flags);
+            buf.push(0);
+            buf.push(0);
+            push_f32(buf, 1.0); // grip
+            push_f32(buf, 1.0); // friction
+            push_f32(buf, 0.8); // wet_friction
+            push_f32(buf, 0.015); // rolling_resistance
+            push_f32(buf, bh); // bump_height_m
+            push_f32(buf, bl); // bump_length_m
+            push_f32(buf, br); // bump_rise
+            push_f32(buf, 0.0); // vibration
+            push_f32(buf, 0.5); // max_rise_m
+            push_f32(buf, uv_s); // uv_scale_m
+            push_u32(buf, noff);
+            push_u32(buf, nlen);
+            buf.extend_from_slice(&[0u8; 12]);
+            assert_eq!(buf.len() - start, 64);
+        };
+        write_layer(&mut b, SurfaceKind::Road, lf::IS_ROAD_COLLIDER | lf::TAGGED | lf::DRIVABLE | lf::VALID_TRACK, 0.0, 1.0, 0.0, 0.0, 0, name0.len() as u32);
+        write_layer(&mut b, SurfaceKind::Kerb, lf::TAGGED | lf::DRIVABLE | lf::VALID_TRACK, bump_height_m, bump_length_m, 0.25, uv_scale_m, name0.len() as u32, name1.len() as u32);
+
+        // tris: 4 * 9 f32 (x, y, z)
+        let tri_verts: [[[f32; 3]; 3]; 4] = [
+            // Road quad: x in [-10, 0], z in [z0, z1]
+            [[-10.0, 0.0, z0], [0.0, 0.0, z0], [0.0, 0.0, z1]],
+            [[-10.0, 0.0, z0], [0.0, 0.0, z1], [-10.0, 0.0, z1]],
+            // Kerb quad: x in [0, 2], z in [z0, z1] (raised 2 mm above road so it wins contact; v = x/2 -> ~0.43 at FL/RL)
+            [[0.0, 0.002, z0], [2.0, 0.002, z0], [2.0, 0.002, z1]],
+            [[0.0, 0.002, z0], [2.0, 0.002, z1], [0.0, 0.002, z1]],
+        ];
+        for tri in tri_verts {
+            for v in tri {
+                for c in v {
+                    push_f32(&mut b, c);
+                }
+            }
+        }
+        push_pad8(&mut b);
+        // tri_layer
+        b.extend_from_slice(&[0, 0, 1, 1]);
+        push_pad8(&mut b);
+        // tri_uv_at (-1 for road, 0 and 6 for kerb)
+        for v in [-1, -1, 0, 6] {
+            push_i32(&mut b, v);
+        }
+        push_pad8(&mut b);
+        // tri_uv: [u0, v0, u1, v1, u2, v2] for the 2 kerb tris
+        for uv in [0.0_f32, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0] {
+            push_f32(&mut b, uv);
+        }
+        push_pad8(&mut b);
+        // tri_normal: 4 * [0, 1, 0]
+        for _ in 0..4 {
+            for c in [0.0_f32, 1.0, 0.0] {
+                push_f32(&mut b, c);
+            }
+        }
+        push_pad8(&mut b);
+        // tri_vert_normal: 4 * 3 * [0, 1, 0]
+        for _ in 0..12 {
+            for c in [0.0_f32, 1.0, 0.0] {
+                push_f32(&mut b, c);
+            }
+        }
+        push_pad8(&mut b);
+        // cell_start: [0, 4, 8, ..., cells * 4]
+        for c in 0..=cells {
+            push_u32(&mut b, (c * 4) as u32);
+        }
+        push_pad8(&mut b);
+        // cell_tris: every cell sees all 4 tris
+        for _ in 0..cells {
+            for i in 0..4u32 {
+                push_u32(&mut b, i);
+            }
+        }
+        push_pad8(&mut b);
+        // cell_split: [-1; cells]
+        for _ in 0..cells {
+            push_i32(&mut b, -1);
+        }
+        push_pad8(&mut b);
+        // cell_split_k: [0; cells]
+        b.resize(b.len() + cells, 0);
+        push_pad8(&mut b);
+        // layerNamesUtf8
+        b.extend_from_slice(name0);
+        b.extend_from_slice(name1);
+        push_pad8(&mut b);
+        b
+    }
+
+    #[test]
+    fn the_hud_carries_physical_kerb_hits_and_front_downforce() {
+        use lc_sim::abi::{self, HudFrame, InputCommand, SAB_TOTAL_BYTES};
+        let lctg = ridged_kerb_lctg(0.025, 1.0);
+        let mut w = SimWorld::on_flat_ground();
+        w.load_track_lctg(&lctg).expect("loads ridged kerb collider");
+        // Spawn straddling x = 0 so left wheels (body +X) ride the 1.0 m ridged kerb and right wheels ride smooth asphalt.
+        w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, 25.0).expect("spawns");
+        let mut sab = vec![0u8; SAB_TOTAL_BYTES];
+        let mut cmd = InputCommand::zeroed();
+        cmd.throttle = 0.35;
+        cmd.write_le(&mut sab[abi::sab_cmd_offset(0)..]);
+        // Drive ~1.0 s (500 fixed steps at 500 Hz) across the 1.0 m ridges at ~25 m/s (~25 Hz).
+        let mut max_fl = 0.0_f32;
+        let mut max_hz_l = 0.0_f32;
+        let mut last_h = HudFrame::zeroed();
+        for _ in 0..50 {
+            w.step_sab_image(&mut sab, 10).expect("steps");
+            last_h = HudFrame::read_le(&sab[abi::sab_hud_offset(0)..]);
+            max_fl = max_fl.max(last_h.wheel_kerb_hit[0]);
+            max_hz_l = max_hz_l.max(last_h.kerb_hit_hz[0]);
+        }
+        assert!(max_fl > 0.25 && max_fl <= 1.0, "expected live FL kerb hit in (0.25, 1], got {max_fl}");
+        assert!(max_hz_l > 15.0 && max_hz_l < 40.0, "expected ~25 Hz physical kerb rate on left side, got {max_hz_l}");
+        assert_eq!(last_h.wheel_kerb_hit[1], 0.0, "FR on smooth asphalt should have 0 kerb hit");
+        assert_eq!(last_h.kerb_hit_hz[1], 0.0, "right side on smooth asphalt should have 0 Hz");
+        assert!(last_h.downforce_n[0] > 0.0, "expected positive front downforce at speed, got {}", last_h.downforce_n[0]);
+
+        // Move completely onto smooth asphalt (x = -5) and wait > KERB_HIT_RATE_HOLD_S (0.25 s): hits and Hz clear to 0.
+        w.place_car(0, -5.0, 0.0, 10.0, 0.0, 25.0).expect("places on smooth asphalt");
+        w.step_sab_image(&mut sab, 250).expect("steps on asphalt");
+        let clean = HudFrame::read_le(&sab[abi::sab_hud_offset(0)..]);
+        assert_eq!(clean.wheel_kerb_hit, [0.0; 4], "kerb hits must clear on asphalt");
+        assert_eq!(clean.kerb_hit_hz, [0.0; 2], "kerb Hz must clear on asphalt");
+        assert!(clean.downforce_n[0] > 0.0, "front downforce stays live on asphalt");
     }
 
     #[test]

@@ -46,7 +46,7 @@ export const SAB_FIELD_CMD_OFFSET = 27_456;
 export const SAB_TOTAL_BYTES = 27_648;
 
 /** SHA-256 of `layoutFingerprintText()`, pinned in abi.rs (`PINNED_LAYOUT_SHA256`) */
-export const EXPECTED_ABI_SHA256 = 'cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5';
+export const EXPECTED_ABI_SHA256 = '0cf7cf4cd9cc736198892e151c31b9cf6bb984640af98396273141a1555d1c76';
 
 // ---- field tables
 
@@ -289,7 +289,11 @@ export const HudFrame = defineStruct('HudFrame', 1536, 64, [
   ['brake_pad_mu', 1228, 'f32', 4],
   /** [corner][inner, mid, outer] */
   ['tyre_band_wear', 1244, 'f32', 12],
-  ['_reserved', 1292, 'u8', 244],
+  /** 0..1: physical kerb hit level [FL, FR, RL, RR] */
+  ['wheel_kerb_hit', 1292, 'f32', 4],
+  /** Hz: physical kerb hit rate [left, right] */
+  ['kerb_hit_hz', 1308, 'f32', 2],
+  ['_reserved', 1316, 'u8', 220],
 ] as const);
 
 export const TrackSectorEntry = defineStruct('TrackSectorEntry', 32, 4, [

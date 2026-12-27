@@ -38,9 +38,9 @@ Structs are listed with dependencies first: `SimSharedHeader`, `InputCommand`, `
 `HudFrame`, `TrackSectorEntry`, `TrackSectorFluxBuffer`, then `SimSharedBuffer`. Nested arrays flatten, so
 `[[f32;3];4]` is `kind=f32 count=12` and `[[CarPoseFrame;20];3]` is `kind=CarPoseFrame count=60`.
 
-The SHA-256 of the text (15,185 bytes) is pinned on both sides:
+The SHA-256 of the text (15,309 bytes) is pinned on both sides:
 
-    cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5
+    0cf7cf4cd9cc736198892e151c31b9cf6bb984640af98396273141a1555d1c76
 
 Any layout change means updating both sides and re-pinning the digest. Taking reserved bytes for a new field keeps
 `ABI_VERSION`; moving, resizing or removing a field bumps it. The flag bits and the
@@ -268,7 +268,9 @@ Every section offset is a multiple of 64.
 | 1212 | 16 | `brake_core_temp_c` | f32[4] |
 | 1228 | 16 | `brake_pad_mu` | f32[4] |
 | 1244 | 48 | `tyre_band_wear` | f32[12] ([corner][inner, mid, outer]) |
-| 1292 | 244 | `_reserved` | u8[244] |
+| 1292 | 16 | `wheel_kerb_hit` | f32[4] (0..1, FL/FR/RL/RR) |
+| 1308 | 8 | `kerb_hit_hz` | f32[2] (Hz, [left, right]) |
+| 1316 | 220 | `_reserved` | u8[220] |
 
 ### TrackSectorEntry — 32 B, align 4
 

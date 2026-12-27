@@ -638,8 +638,12 @@ abi_struct! {
         /// 0 new .. 1 worn out, `[corner][inner, mid, outer]` as `tyre_surface_temp_c`: each tread band's wear
         /// (`tyre_wear` is the three's mean).
         tyre_band_wear: [[f32; 3]; 4] = 1244,
+        /// 0..1: each tyre's physical kerb hit level (`read_kerb_hits`), FL, FR, RL, RR.
+        wheel_kerb_hit: [f32; 4] = 1292,
+        /// Hz: each side's physical kerb hit rate (`read_kerb_hits`), [left, right].
+        kerb_hit_hz: [f32; 2] = 1308,
         /// Reserved.
-        _reserved: [u8; 244] = 1292,
+        _reserved: [u8; 220] = 1316,
     }
 }
 
@@ -1341,7 +1345,7 @@ mod tests {
 
     /// Pinned so any layout change is a deliberate, reviewed edit (an [`ABI_VERSION`] bump unless it only takes
     /// reserved bytes; see there). NEON-ARCH cross-checks this hash against the TS mirror.
-    const PINNED_LAYOUT_SHA256: &str = "cfcc4f7c5a9768c667693beeae2e99d6ec7d3aca62c9f137cd124e1e17b5c6f5";
+    const PINNED_LAYOUT_SHA256: &str = "0cf7cf4cd9cc736198892e151c31b9cf6bb984640af98396273141a1555d1c76";
 
     #[test]
     fn layout_fingerprint() {
