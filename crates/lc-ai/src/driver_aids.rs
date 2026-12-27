@@ -1360,13 +1360,15 @@ impl SteeringAssist {
         let pedals = self.pedal_slide(rear_angle.abs() / js::max(1.0, rear_peak_deg), car.slip.rear_nd_slip, dt);
         let front_hold = front_hold * (1.0 - pedals);
         let held_in = if keyboard_steers { 0.0 } else { lerp(slides, past_peak, pedals) };
-        let let_go = held_in * (1.0 - lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]));
+        let at_speed = lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]);
+        let let_go = held_in * (1.0 - at_speed);
 
         // The limit that keeps the fronts under their peak slip
         let target_slip_deg = peak_deg * js::clamp(active.target_slip, MIN_ASSIST_TARGET_SLIP, MAX_ASSIST_TARGET_SLIP);
         let max_limit_reduction = lerp(target_slip_deg * 0.4, target_slip_deg * 0.75, clamp01(active.max_dynamic_limit_reduction / 10.0));
         let angle_sub_limit = lerp(max_limit_reduction, max_limit_reduction * 0.9, car.brake);
-        let front_away = clamp_eased(-input_sign * front_angle, -lock_deg - 15.0, angle_sub_limit, (angle_sub_limit * 0.4) / (lock_deg + 15.0 + angle_sub_limit));
+        let ease_deg = angle_sub_limit * 0.4;
+        let front_away = clamp_eased(-input_sign * front_angle, -lock_deg - 15.0, angle_sub_limit, ease_deg / (lock_deg + 15.0 + angle_sub_limit));
 
         // Countersteering
         #[allow(clippy::float_cmp)]
@@ -1392,7 +1394,8 @@ impl SteeringAssist {
         let yaw_toward_steer = input_sign * car.yaw_rate_rad_s;
         let max_yaw_rate = (1.1 * car.max_lateral_accel) / js::max(5.0, speed);
         let yaw_excess_deg = (js::max(0.0, yaw_toward_steer - max_yaw_rate) * car.wheelbase_m * RAD2DEG) / js::max(5.0, speed);
-        let target_inward = target_slip_deg - front_away - 2.5 * yaw_excess_deg;
+        let yaw_reduction = 2.5 * yaw_excess_deg;
+        let target_inward = target_slip_deg - front_away - yaw_reduction;
         let target_counter = js::min(target_slip_deg * (active.countersteer_response * counter_mult * 0.7 + 0.1) + rear_toward, target_inward);
         let compliance_deg = -input_sign * car.front_compliance_rad * RAD2DEG;
         let target_angle = lerp(
@@ -1426,6 +1429,18 @@ impl SteeringAssist {
         // The stick takes the self-steer away, all of it at full; in a slide a thumb that only rests on it takes little
         let taken = lerp(abs_initial, abs_initial * abs_initial, self.sliding);
         let mut assisted = initial * limit * (1.0 - slide) + self_steer - taken * self_steer * (1.0 - slide);
+        // On V4 (rears_limit_keys), wheelspin leaves the driver the fronts' own slip. Beyond the dynamic
+        // limit, replace the share of free travel the thumb took away, even across straight ahead. Excess
+        // yaw can take away all the requested slip, but must not request any in the opposite direction.
+        if car.rears_limit_keys && sliding_out && free > 0.0 && pedals > 0.0 && at_speed > 0.0 {
+            let away = -input_sign * front_angle;
+            let beyond = lerp_inv_sat(away, angle_sub_limit - 0.5 * ease_deg, angle_sub_limit + 0.5 * ease_deg);
+            let follow = pedals * controller.pad_free_wheel * past_peak * at_speed * beyond * (1.0 - not_forward) * taken;
+            let requested = initial * js::max(0.0, target_slip_deg - yaw_reduction);
+            let travel = js::clamp(front_angle, -most, most) + input_sign * compliance_deg;
+            let held = (taken * travel + requested) / lock_deg + (1.0 - taken) * self_steer;
+            assisted = lerp(assisted, held, follow);
+        }
         if !keyboard_steers && controller.pad_yaw_steady > 0.0 {
             assisted += self.yaw_steadying(car, assisted, controller.pad_yaw_steady, speed, lock_deg, abs_initial, dt);
         }
@@ -2456,6 +2471,75 @@ mod tests {
     /// `car` with its rears spinning: a slide the pedals started, which the rears' limit leaves to the driver
     fn spinning(car: AssistCarState) -> AssistCarState {
         AssistCarState { slip: AxleSlip { rear_nd_slip: 10.0, ..car.slip }, ..car }
+    }
+
+    // Reconstruct both axle velocities from their travel angles at 99 km/h.
+    fn powered_slide(side: f64, t: f64) -> AssistCarState {
+        let base = spinning(sliding_car());
+        let front = det64::tan(-side * lerp(3.7, 8.5, t) * DEG2RAD);
+        let rear = det64::tan(-side * lerp(8.6, 13.1, t) * DEG2RAD);
+        let yaw_per_speed = (front - rear) / base.wheelbase_m;
+        let lateral = yaw_per_speed * base.cg_to_front_axle_m - front;
+        let vx_ms = (99.0 / 3.6) / js::hypot(1.0, lateral);
+        AssistCarState {
+            vx_ms,
+            vy_ms: lateral * vx_ms,
+            yaw_rate_rad_s: yaw_per_speed * vx_ms,
+            front_peak_slip_rad: 5.5 * DEG2RAD,
+            front_compliance_rad: side * 0.2 * DEG2RAD,
+            max_lateral_accel: 21.5,
+            slip: AxleSlip { rear_peak_deg: 6.0, ..base.slip },
+            rears_limit_keys: true,
+            ..base
+        }
+    }
+
+    #[test]
+    fn a_held_pad_follows_powered_front_travel_through_zero_in_both_directions() {
+        let cfg = web_aids(r#","pad_free_wheel":1"#);
+        for side in [-1.0, 1.0] {
+            let inputs = SteeringInputs { pad: Some(side), ..SteeringInputs::default() };
+            let mut a = SteeringAssist::default();
+            let mut previous = 0.0;
+            for step in -500..=100 {
+                let t = f64::from(step.max(0)) / 100.0;
+                let car = powered_slide(side, t);
+                let wheel = side * a.steer(&inputs, 0.0, true, &cfg, |_| car, 0.002) * car.max_steer_angle_rad * RAD2DEG;
+                if step >= 0 {
+                    let speed = 99.0 / 3.6;
+                    let excess = js::max(0.0, car.yaw_rate_rad_s.abs() - 1.1 * car.max_lateral_accel / speed);
+                    let slip = wheel + lerp(3.7, 8.5, t) + 0.2;
+                    let expected = 5.5 * cfg.controller.assist.target_slip - 2.5 * excess * car.wheelbase_m * RAD2DEG / speed;
+                    assert!((slip - expected).abs() < 0.001, "{side} step {step}: {slip} vs {expected}");
+                    assert!(step == 0 || (0.0..0.1).contains(&(previous - wheel)), "{previous} to {wheel}");
+                    assert!(step != 0 || wheel > 0.0);
+                }
+                previous = wheel;
+            }
+            assert!(previous < -3.0);
+        }
+    }
+
+    #[test]
+    fn powered_travel_follow_leaves_centre_countersteer_donuts_and_disabled_pads_alone() {
+        let cfg = web_aids(r#","pad_free_wheel":1"#);
+        let off = web_aids("");
+        let car = powered_slide(1.0, 1.0);
+        let donut = AssistCarState { vx_ms: 6.0, vy_ms: 2.0, ..car };
+        for (aids, stick, state) in [(&cfg, 0.0, car), (&cfg, -0.7, car), (&cfg, 1.0, donut), (&off, 1.0, car)] {
+            let inputs = SteeringInputs { pad: Some(stick), ..SteeringInputs::default() };
+            let legacy = AssistCarState { rears_limit_keys: false, ..state };
+            assert_eq!(settled_deg(aids, &inputs, state, 1.0), settled_deg(aids, &inputs, legacy, 1.0));
+        }
+    }
+
+    #[test]
+    fn excess_yaw_can_remove_but_never_reverse_a_held_pads_slip_request() {
+        let cfg = web_aids(r#","pad_free_wheel":1"#);
+        let inputs = SteeringInputs { pad: Some(1.0), ..SteeringInputs::default() };
+        let car = AssistCarState { max_lateral_accel: 5.0, ..powered_slide(1.0, 1.0) };
+        let wheel = settled_deg(&cfg, &inputs, car, 1.0).0;
+        assert!((wheel + 8.5 + 0.2).abs() < 0.001, "{wheel}");
     }
 
     #[test]
