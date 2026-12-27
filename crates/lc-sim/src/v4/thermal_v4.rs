@@ -23,7 +23,10 @@
 //!   tyre is a little under its grip, the plateau runs over `ξ ≈ 0.30–0.65`,
 //!   and grip falls as `ξ → 1`;
 //! - graining, carried here and grown by the vehicle by V3's (the TS) law: a core under its grip window grains as
-//!   the tread slides, and the grain wears off as it works;
+//!   the tread slides, and the grain wears off as it works. On V4 graining combines a peak-grip cut here
+//!   (`1 − GRAIN_GRIP_LOSS · grain`, up to −6 %) with peak-slip widening in `vehicle/substep.rs` (`tan_peak · (1 + grain)`),
+//!   reducing small-slip cornering stiffness by `(1 − 0.06 · grain) / (1 + grain)` (down to 0.47× at full grain on the
+//!   cured plateau, or 0.463× on a green tyre with the default −1.5 % `CureParams::green_loss`);
 //! - blistering (bulk above its onset; irreversible, with a sharp grip cliff);
 //! - the cavity's gas mass against its cold fill, leaking through a puncture as
 //!   `dm/dt = −leak · sqrt(p_gauge / p_opt) · m`.
@@ -132,11 +135,16 @@ pub const BLISTER_BAND_SPREAD_K: f64 = 10.0;
 pub const BLISTER_CLIFF: [f64; 2] = [0.35, 0.55];
 /// Grip lost over the blister cliff.
 pub const BLISTER_CLIFF_LOSS: f64 = 0.2;
-/// Grip a fully grained tread loses.
+/// Peak-grip share a fully grained V4 tread loses (`-6%` at `grain = 1.0`).
+///
+/// Combined with `vehicle/substep.rs` widening `tan_peak *= 1 + grain` (matching V3's brush law), a fully grained
+/// tread loses 6 % peak μ (`-7.41%` when also green at default `CureParams::green_loss = 0.015`, unblistered) and
+/// drops to `0.47×` (`0.463×` green) of its clean small-slip cornering stiffness.
 pub const GRAIN_GRIP_LOSS: f64 = 0.06;
 
 /// The V4 tread's condition grip: curing by the compound's `cure`, the blister cliff and graining (replacing the V3
-/// tread's blister and grain factors).
+/// tread's blister and grain factors). Note that on brush tyres `vehicle/substep.rs` also scales `tan_peak` by
+/// `1 + grain`, so graining both softens pre-peak stiffness and reduces peak μ by up to [`GRAIN_GRIP_LOSS`].
 #[must_use]
 pub fn tread_condition_grip(xi_cure: f64, grain: f64, blister: f64, cure: &CureParams) -> f64 {
     let cliff = 1.0 - BLISTER_CLIFF_LOSS * smoothstep(blister, BLISTER_CLIFF[0], BLISTER_CLIFF[1]);
