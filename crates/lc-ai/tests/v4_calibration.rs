@@ -207,7 +207,7 @@ fn the_amg_runs_its_homologated_gears_on_v4_only() {
         Some((*w.cars()[0].vehicle.config).clone())
     };
     for (id, last) in [("amg-gt3", 3.1), ("bmw-m4-gt3", 3.1), ("lc-gt3", 3.1 * 8000.0 / 7450.0)] {
-        assert_eq!(gear_ratios(id).map(|g| (g.ratios, g.final_drive)), Some((listed, last)), "{id}");
+        assert_eq!(gear_ratios(id).map(|g| (g.ratios, g.final_drive, g.reverse)), Some((&listed[..], last, None)), "{id}");
         let (Some(c), Some(v3)) = (on(SimWorld::on_flat_ground(), id), on(SimWorld::on_flat_ground_v3(), id)) else {
             println!("SKIP  {id}'s own config: the fleet is not exported here");
             continue;
@@ -228,6 +228,28 @@ fn the_amg_runs_its_homologated_gears_on_v4_only() {
     let (a, l) = (gear_ratios("amg-gt3").unwrap(), gear_ratios("lc-gt3").unwrap());
     assert!((7450.0 / a.final_drive - 8000.0 / l.final_drive).abs() < 1e-9);
     assert_eq!(gear_ratios("bmw-m6-gt3"), None);
+}
+
+/// The 934 runs one of the manual sets on its homologation form (linked at the module's **Gears**), on the form's tallest
+/// final drive, with the form's reverse.
+#[test]
+fn the_934_runs_a_homologated_gear_set_on_v4_only() {
+    let listed = [1.6, 1.12, 0.929, 0.688];
+    assert_eq!(gear_ratios("porsche-934-rsr").map(|g| (g.ratios, g.final_drive, g.reverse)), Some((&listed[..], 4.0, Some(2.4375))));
+    let Some(json) = fleet_config("porsche-934-rsr") else {
+        println!("SKIP  the 934's own config: the fleet is not exported here");
+        return;
+    };
+    let on = |mut w: SimWorld, id: &str| {
+        w.register_car_config_json(70, &format!(r#"{{"config": {json}, "carId": "{id}"}}"#)).unwrap();
+        w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        w.cars()[0].vehicle.config.gearbox.clone()
+    };
+    let g = on(SimWorld::on_flat_ground(), "porsche-934-rsr");
+    assert_eq!((g.ratios.as_slice(), g.reverse, g.final_drive), (listed.as_slice(), 2.4375, 4.0));
+    let v3 = on(SimWorld::on_flat_ground_v3(), "porsche-934-rsr");
+    let unlisted = on(SimWorld::on_flat_ground_v3(), "unlisted");
+    assert_eq!((v3.ratios, v3.reverse, v3.final_drive), (unlisted.ratios, unlisted.reverse, unlisted.final_drive));
 }
 
 #[test]

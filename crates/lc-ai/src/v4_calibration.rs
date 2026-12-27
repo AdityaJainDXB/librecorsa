@@ -108,6 +108,13 @@
 //! | homologated | 9.300 | 6.588 | 5.168 | 4.281 | 3.745 | 3.357 |
 //! | config's | 8.571 | 6.689 | 5.215 | 4.256 | 3.719 | 3.291 |
 //!
+//! The 934 ran on the 911 Turbo's Group 4 form, FIA no. 645 (page 5, linked at
+//! https://historicdb.fia.com/car/porsche-911-turbo-2993-1), which lists a road box, two further manual sets and final
+//! drives of 9/36, 9/38, 8/37 and 8/41. Its config's four, 1.833, 1.208, 0.893 and 0.733 on the road car's 4.222, were the
+//! first set's 1st, 2nd and 4th around the road box's 3rd. V4 runs the second set, 1.600, 1.120, 0.929 and 0.688, on 9/36
+//! (4.000): the taller of the two sets and the tallest final drive on the form, for a fast circuit [this model's choice;
+//! the form names no circuit]. Reverse is the form's, 2.4375.
+//!
 //! The LC-GT3 has the AMG's ratios on a final 8000/7450 as long, so both reach a gear's top speed at their own limiter
 //! [design, as its config]. Each car's low-drag set keeps what its config has it at over the first set; no ratios of one are
 //! listed.
@@ -2108,35 +2115,38 @@ pub fn disc_geometry(car_id: &str) -> Option<BrakeDiscGeometry> {
     }
 }
 
-/// A gearbox's six forward ratios and its final drive.
+/// A gearbox's forward ratios and its final drive.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GearRatios {
-    pub ratios: [f64; 6],
+    pub ratios: &'static [f64],
     pub final_drive: f64,
+    /// Reverse's ratio in this gearbox; `None` keeps the config's overall ratio.
+    pub reverse: Option<f64>,
 }
 
 /// Car `car_id`'s gears on V4, its first gear set's, in place of its config's (the module's **Gears**).
 #[must_use]
 pub fn gear_ratios(car_id: &str) -> Option<GearRatios> {
-    let on = |final_drive: f64| Some(GearRatios { ratios: [3.0, 2.125, 1.667, 1.381, 1.208, 1.083], final_drive });
+    let on = |final_drive: f64| Some(GearRatios { ratios: &[3.0, 2.125, 1.667, 1.381, 1.208, 1.083], final_drive, reverse: None });
     match physics_model(car_id) {
         "amg-gt3" => on(3.1),
         "lc-gt3" => on(3.1 * 8000.0 / 7450.0),
+        "porsche-934-rsr" => Some(GearRatios { ratios: &[1.6, 1.12, 0.929, 0.688], final_drive: 4.0, reverse: Some(2.4375) }),
         _ => None,
     }
 }
 
 /// Car `car_id`'s V4 gears on `config` ([`gear_ratios`]): its gearbox, and every set the garage picks from at what the config
-/// has it at over the gearbox. Reverse keeps its overall ratio.
+/// has it at over the gearbox. Reverse keeps its overall ratio where the gearbox's own isn't known.
 fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
     let Some(own) = gear_ratios(car_id) else { return };
-    let was = (config.gearbox.ratios.clone(), config.gearbox.final_drive);
+    let was = (config.gearbox.ratios.clone(), config.gearbox.reverse, config.gearbox.final_drive);
     let regear = |ratios: &mut Vec<f64>, reverse: &mut f64, final_drive: &mut f64| {
         for ((r, w), o) in ratios.iter_mut().zip(&was.0).zip(own.ratios) {
             *r = o * (*r / w);
         }
-        *reverse *= was.1 / own.final_drive;
-        *final_drive = own.final_drive * (*final_drive / was.1);
+        *reverse = own.reverse.map_or(*reverse * (was.2 / own.final_drive), |o| o * (*reverse / was.1));
+        *final_drive = own.final_drive * (*final_drive / was.2);
     };
     let g = &mut config.gearbox;
     regear(&mut g.ratios, &mut g.reverse, &mut g.final_drive);
