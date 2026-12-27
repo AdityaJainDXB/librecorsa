@@ -162,3 +162,75 @@ fn v4_pad_variant_g_keeps_rear_limit_protection_on_rear_limited_setup() {
 
     assert!(max_slide < 20.0, "rear-limited LC26 spun under variant g: max_slide={max_slide:.2} deg");
 }
+
+#[test]
+fn v4_default_aga_pad_uses_upstream_limits_and_900_deg_s_rim_cap() {
+    // New V4 default (`pad_free_wheel: 0`): 0.95 default target slip (vs legacy 0.85), no yaw-rate guard, and rim
+    // speed capped at 900 deg/s during rapid reversals.
+    let legacy_85_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.85,"pad_free_wheel":0,"pad_target_slip":0.85}}}"#;
+    let default_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.85,"pad_free_wheel":0}}}"#;
+    let legacy_85 = steady_v4_turn(legacy_85_json, "pad");
+    let default_v4 = steady_v4_turn(default_json, "pad");
+    assert!(
+        default_v4.wheel_deg > legacy_85.wheel_deg + 0.4 && default_v4.front_slip_deg > legacy_85.front_slip_deg + 0.4,
+        "default_v4=({:.3}, {:.3}) legacy_85=({:.3}, {:.3})",
+        default_v4.wheel_deg,
+        default_v4.front_slip_deg,
+        legacy_85.wheel_deg,
+        legacy_85.front_slip_deg,
+    );
+
+    let mut w = SimWorld::on_flat_ground();
+    w.set_driver_aids(0, default_json).unwrap();
+    w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, 80.0 / 3.6).unwrap();
+    w.start_race(1, 1);
+    let mut inputs = [VehicleInputs::default(); MAX_GRID_CARS];
+    let mut prev_rim = 0.0_f64;
+    let mut max_rim_rate = 0.0_f64;
+    let rim_lock_deg = w.cars()[0].vehicle.max_steer_rad * DEG * 12.6;
+    for step in 0..1000 {
+        let stick = if step < 250 { 1.0 } else if step < 500 { -1.0 } else if step < 750 { 1.0 } else { -1.0 };
+        inputs[0] = VehicleInputs { steer: stick, throttle: 1.0, ..VehicleInputs::default() };
+        w.set_driver_devices(0, DriverDevices { steer: stick, pad_steer: stick, ..Default::default() }).unwrap();
+        w.step_500hz(&inputs);
+        let cur_rim = w.cars()[0].last_steer;
+        if step > 0 {
+            let rate = ((cur_rim - prev_rim).abs() * rim_lock_deg) / DT;
+            max_rim_rate = max_rim_rate.max(rate);
+        }
+        prev_rim = cur_rim;
+    }
+    assert!(max_rim_rate <= 901.0, "default V4 pad exceeded 900 deg/s rim cap: {max_rim_rate:.1} deg/s");
+}
+
+#[test]
+fn v4_dry_tc_corner_progression_does_not_collapse_torque_at_tc3() {
+    let mean_tc_cut = |tc: u32| {
+        let aids = format!(
+            r#"{{"version":1,"enabled":true,"auto_shift":true,"levels":{{"tc":{tc},"tc2":4,"tc_slip_angle":0,"abs":3}},"steering":{{"gamepad_assist":true,"controller":{{"pad_free_wheel":0}}}}}}"#
+        );
+        let mut w = SimWorld::on_flat_ground();
+        w.set_driver_aids(0, &aids).unwrap();
+        w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, 75.0 / 3.6).unwrap();
+        w.start_race(1, 1);
+        let mut inputs = [VehicleInputs::default(); MAX_GRID_CARS];
+        let mut sum = 0.0;
+        let mut n = 0.0;
+        for step in 0..1200 {
+            let stick = if (step / 250) % 2 == 0 { 1.0 } else { -1.0 };
+            inputs[0] = VehicleInputs { steer: stick, throttle: 1.0, ..VehicleInputs::default() };
+            w.set_driver_devices(0, DriverDevices { steer: stick, pad_steer: stick, ..Default::default() }).unwrap();
+            w.step_500hz(&inputs);
+            if step >= 150 {
+                sum += w.cars()[0].aids.as_ref().unwrap().activity().tc_cut;
+                n += 1.0;
+            }
+        }
+        sum / n
+    };
+
+    let (t0, t1, t3, t8) = (mean_tc_cut(0), mean_tc_cut(1), mean_tc_cut(3), mean_tc_cut(8));
+    assert!((t0 - 1.0).abs() < 1e-12, "TC 0 must not cut: {t0}");
+    assert!(t1 > t3 && t3 > t8, "expected mean torque share TC0={t0:.3} >= TC1={t1:.3} > TC3={t3:.3} > TC8={t8:.3}");
+    assert!(t3 >= 0.45, "TC 3 collapsed drive torque under rocking: {t3:.3}");
+}
