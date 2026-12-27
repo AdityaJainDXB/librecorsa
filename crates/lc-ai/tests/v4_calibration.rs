@@ -317,6 +317,23 @@ fn the_lmdh_runs_less_drag_on_v4_only() {
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "lc-lmdh").0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero);
 }
 
+/// The MX-5 Cup's drag area is the road car's, from its maker's coast-down (linked at [`drag_scale`]'s arm): the body's drag
+/// and every wing's drag table × 0.91, the lift as it was.
+#[test]
+fn the_mx5_cup_runs_its_road_cars_drag_on_v4_only() {
+    assert_eq!(drag_scale("mx5-cup"), Some(0.91));
+    let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+    let (mx5, _) = spawned_config(SimWorld::on_flat_ground(), "mx5-cup");
+    let (a, b) = (&mx5.aero, &plain.aero);
+    assert_eq!(a.drag, b.drag * 0.91);
+    for (w, bw) in a.wings.iter().zip(&b.wings) {
+        let pts: Vec<[f64; 2]> = bw.lut_aoa_cd.iter().map(|p| [p[0], p[1] * 0.91]).collect();
+        assert_eq!((&w.lut_aoa_cd, &w.lut_aoa_cl), (&pts, &bw.lut_aoa_cl), "{:?}", w.name);
+    }
+    assert_eq!((a.front_lift, a.rear_lift), (b.front_lift, b.rear_lift));
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "mx5-cup").0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero);
+}
+
 #[test]
 fn the_amg_and_the_cars_on_its_physics_run_more_drag_on_v4_only() {
     // The AMG under its own id and the BMW M4 GT3's, which drives on its physics: the body's drag and every wing's × 1.07, the

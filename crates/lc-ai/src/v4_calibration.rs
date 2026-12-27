@@ -353,6 +353,7 @@
 //! | vw-scirocco-gtx | ×2.02 | 0.669 (body and its two small wings; the published 0.66–0.68), config's 0.331 |
 //! | zonda-c12r | ×1.049 | 0.906 (its wings and floor; the class analogue's, the module's **Zonda aero**), config's 0.864 |
 //! | legends-car | ×0.90 | 0.814 (the body; its two spoilers' drag is 0), config's 0.904 |
+//! | mx5-cup | ×0.91 [derived] | 0.77 (its floor's three parts; the road car's coast-down), config's 0.845 |
 //!
 //! **Lift** ([`lift_scale`], applied by [`apply_grip_and_brakes`]) over the config's: the body's `front_lift` and
 //! `rear_lift` and every wing's `lutAOA_CL`, so the balance between the axles stays the config's:
@@ -1948,6 +1949,15 @@ pub fn drag_scale(car_id: &str) -> Option<f64> {
         // 175 km/h in 5th, its published top speed, at its crank torque's power ([`crank_torque_data`]); no Cd is
         // published. Part of its fit (the module's **Power and shift point**); this model's own
         "liana" => Some(1.09),
+        // [derived] CdA 0.77 m², from the road car's own coast-down: the Cup is its body with no splitter, spoiler or wing
+        // added (the Cup's homologation, Flis Performance, 2025,
+        // https://flisperformance.com/wp-content/uploads/2025/01/2025-ND.2-Mazda-MX-5-Cup-Homologation-Document-Version-18.pdf).
+        // Mazda's road load for the 2.0 manual ND (EPA test car list, 2019, vehicle 9EBPEPU31-018,
+        // https://www.epa.gov/compliance-and-fuel-economy-data/data-cars-used-testing-fuel-economy): 31.795 lbf +
+        // 0.23925 lbf/mph + 0.017549 lbf/mph², 625 N at 115 km/h, the top of a coast-down's speeds, in ρ 1.197 air. The
+        // config's 0.845 made 672 N there on this model's rolling resistance; ×0.91 makes it 625. No Cd or frontal area
+        // is published, and what the cage, ducting and ride height change isn't known
+        "mx5-cup" => Some(0.91),
         // 207 km/h, the maker's top speed (ADAC Autokatalog, VW Scirocco 1.8 16V GTX 08/85–12/88,
         // https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/scirocco/ii/251956), in 5th at its real power,
         // weight and tyre size, would take CdA 0.76; the published 0.66–0.68 (Katz, *Race Car Aerodynamics*, the module's
