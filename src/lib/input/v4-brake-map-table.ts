@@ -35,7 +35,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "ligier-jsp4": { free: 0.196, from: 0.564, lock: 0.743, bias: 0.57, front: 0.373, rear: 0.354 },
   "mclaren-mp4-13": { free: 0.153, from: 0.385, lock: 0.739, bias: 0.565, front: 0.296, rear: 0.267 },
   "mtr-496r": { free: 0.215, from: 0.598, lock: 0.95, bias: 0.58, front: 0.431, rear: 0.324 },
-  "mx5-cup": { free: 0.356, from: 0.766, lock: 0.849, bias: 0.73, front: 0.599, rear: 0.319 },
+  "mx5-cup": { free: 0.358, from: 0.769, lock: 0.85, bias: 0.73, front: 0.6, rear: 0.319 },
   "mx5-gt4": { free: 0.527, from: 0.878, lock: 0.99, bias: 0.62, front: 0.673, rear: 0.401 },
   "nissan-gtr-gt1": { free: 1, from: 0.909, lock: null, bias: 0.65, front: 0.696, rear: 0.388 },
   "nissan-r32-jtcc": { free: 0.218, from: 0.695, lock: 0.849, bias: 0.7, front: 0.564, rear: 0.322 },
