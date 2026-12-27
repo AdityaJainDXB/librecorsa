@@ -126,7 +126,7 @@ import {
   wetWearScale,
 } from '../wet-tyres';
 import { FULL_REALISM, realismThermalGrip, type SimRealismFlags } from '../sim-realism';
-import { surfaceDragN } from '../track-surfaces';
+import { DEFAULT_SURFACE_TABLE, surfaceDragN } from '../track-surfaces';
 import { createKerbHitState, kerbHitLevel, stepKerbHit, type KerbHitState } from '../kerb-hits';
 import { newPlankOutline, PLANK_FAR_M, PLANK_OUTLINE_MAX } from '../plank-contact';
 import type { PlankContactTelemetry } from '@/types/f1';
@@ -295,6 +295,31 @@ const TREAD_HALF_WIDTH_SHARE = 0.42;
 const ROAD_ATTITUDE_PROBE_UP_M = 1.5;
 /** Placement: steepest grade or camber the car is seated on (rad, ≈34°: Daytona's 31° turn banking) */
 const ROAD_ATTITUDE_MAX_RAD = 0.6;
+/**
+ * How far above or below the ground under a car's centre a tyre's may be where it is put down (m): more than any banked
+ * or graded road reaches across a car, less than the drop the settle blows up over
+ */
+const SEAT_REACH_M = 0.7;
+
+/** `ground`, with the level `level` wherever it has nothing within `reachM` of that height (`reachM` < 0: everywhere) */
+function levelledGround(ground: GroundQuery, level: number, reachM: number): GroundQuery {
+  return {
+    smooth: ground.smooth,
+    stateless: false,
+    query: (x, z, probeY, out) => {
+      if (ground.query(x, z, probeY, out) && Math.abs(out.height - level) <= reachM) return true;
+      out.height = level;
+      out.nx = 0;
+      out.ny = 1;
+      out.nz = 0;
+      out.surface = 'road';
+      out.grip = DEFAULT_SURFACE_TABLE.road.friction;
+      out.props = DEFAULT_SURFACE_TABLE.road;
+      return true;
+    },
+  };
+}
+
 /** A car on the rail: the share of its cornering force its tyres drag back (`railPowerShare`) */
 const RAIL_SCRUB_SHARE = 0.06;
 /** Engine speed (share of the redline) a car on the rail in top gear counts as on its limiter (`railPowerShare`) */
@@ -3243,11 +3268,55 @@ export class VehiclePhysics {
   }
 
   public reset(x: number, z: number, yawRad: number, speedMs = 0, keepTyres = false): void {
+    const wasY = this.position.y;
+    if (this.seat(x, z, yawRad, speedMs, keepTyres, SEAT_REACH_M)) return;
+    // Not a place to stand as it is (a tyre over nothing or a drop, or a settle that blew up): put down again with what
+    // is missing level with the rest, and if that does not settle either, on level ground
+    const ground = this.ground;
+    const level = this.seatLevel(x, z, yawRad, wasY);
+    try {
+      for (const reachM of [SEAT_REACH_M, -1]) {
+        this.ground = levelledGround(ground, level, reachM);
+        if (this.seat(x, z, yawRad, speedMs, keepTyres, Infinity)) return;
+      }
+    } finally {
+      this.ground = ground;
+    }
+  }
+
+  /**
+   * The height to put a car down at where the ground under it is broken: the middle one of what its centre and four
+   * tyres have under them, else the height it was at
+   */
+  private seatLevel(x: number, z: number, yawRad: number, wasY: number): number {
+    const fx = Math.sin(yawRad);
+    const fz = Math.cos(yawRad);
+    const tf = 0.5 * this.config.chassis.trackWidthFront;
+    const tr = 0.5 * this.config.chassis.trackWidthRear;
+    const a = this.cgToFrontM;
+    const b = this.cgToRearM;
+    const hit = createGroundHit();
+    const heights: number[] = [];
+    for (const [along, left] of [[0, 0], [a, tf], [a, -tf], [-b, tr], [-b, -tr]]) {
+      if (this.ground.query(x + fx * along + fz * left, z + fz * along - fx * left, 1e4, hit)) heights.push(hit.height);
+    }
+    heights.sort((p, q) => p - q);
+    const n = heights.length;
+    if (n > 0) return 0.5 * (heights[(n - 1) >> 1] + heights[n >> 1]);
+    const was = wasY - this.config.chassis.cgHeight - this.rideHeightOffsetM;
+    return Number.isFinite(was) ? was : 0;
+  }
+
+  /**
+   * Puts the car down at (x, z) and settles it (`reset`). False, with nothing settled, when the ground under its centre
+   * or a tyre is missing or further than `reachM` from the centre's; false too when the settle left no number.
+   */
+  private seat(x: number, z: number, yawRad: number, speedMs: number, keepTyres: boolean, reachM: number): boolean {
     const ch = this.config.chassis;
-    const aero = this.config.aero;
     const probeY = 1e4;
     const hit = createGroundHit();
-    const groundY = this.ground.query(x, z, probeY, hit) ? hit.height : 0;
+    const centred = this.ground.query(x, z, probeY, hit);
+    const groundY = centred ? hit.height : 0;
     const pitch = Math.asin(this.staticPitchSin());
     // Seated on the road's grade and camber, not level: level on a 10 % hill, one axle starts deep in its bump rubber
     // and the other past its droop stop, and that spring torque pitches the car over before it is released
@@ -3300,9 +3369,12 @@ export class VehiclePhysics {
 
     // Hubs at their static height over the local ground
     this.updateBasis();
+    let offM = centred ? road.offM : Infinity;
     for (const w of this.wheels) {
       _p.copy(w.hardpoint).applyQuaternion(this.quaternion).add(this.position);
-      const gy = this.ground.query(_p.x, _p.z, _p.y + GROUND_PROBE_UP_M, w.ground) ? w.ground.height : groundY;
+      const under = this.ground.query(_p.x, _p.z, _p.y + GROUND_PROBE_UP_M, w.ground);
+      const gy = under ? w.ground.height : groundY;
+      offM = Math.max(offM, under ? Math.abs(gy - groundY) : Infinity);
       const tyre = this.tyres[w.isFront ? 0 : 1];
       const R0 = (w.isFront ? tyre.data.front : tyre.data.rear).radius;
       const fz0 = this.staticCornerLoad(w.isFront);
@@ -3319,6 +3391,7 @@ export class VehiclePhysics {
       w.twistRad = 0;
       w.twistSteerRad = Number.NaN;
     }
+    if (offM > reachM) return false;
     // Lift the body so the hardpoints sit at their static distance above the hubs
     const resetUpY = Math.max(0.3, _ey.y);
     let dy = 0;
@@ -3344,6 +3417,7 @@ export class VehiclePhysics {
     // that state never comes round again, and keeping it would only push out settles that do
     const opaque = new Set<object>([this.ground]);
     if (this.walls) opaque.add(this.walls);
+    let settled = true;
     try {
       const memo =
         !keepTyres && this.ground.stateless === true && (this.walls === undefined || this.walls.stateless === true)
@@ -3352,8 +3426,9 @@ export class VehiclePhysics {
       if (!memo?.applied) {
         const settle = this.settleAt(x, z, speedMs);
         settle.run(Infinity);
+        settled = this.settledToNumbers();
         // Events seen here (a barrier hit) would not be seen by a car given this settle's result: it is not kept then
-        memo?.store(settle.events > 0);
+        if (settled) memo?.store(settle.events > 0);
       }
     } finally {
       this.aiLitePhysics = savedAiLite;
@@ -3399,6 +3474,16 @@ export class VehiclePhysics {
     this.lastCmdSteerRad = Number.NaN;
     this.cmdSteerRateRadS = 0;
     this.updateOutputs(0);
+    return settled;
+  }
+
+  /** Whether where the car stands is all numbers */
+  private settledToNumbers(): boolean {
+    const p = this.position;
+    const q = this.quaternion;
+    let sum = p.x + p.y + p.z + q.x + q.y + q.z + q.w;
+    for (const w of this.wheels) sum += w.hubY;
+    return Number.isFinite(sum);
   }
 
   /** The settle of the car just seated at (x, z) (`reset`), to run in one go or in parts */
@@ -3450,8 +3535,9 @@ export class VehiclePhysics {
    * Grade along the heading (rad, + = uphill) and camber across it (rad, + = left side higher) of the ground under
    * the four tyres of a car placed at (x, z) heading `yawRad`, for seating it on the road. A corner with no ground
    * under it reads as `groundY`; a cliff edge or a wall face under one corner is clamped to a believable road.
+   * `offM` is the furthest a corner's ground is from `groundY`, infinite where one has none.
    */
-  private roadAttitude(x: number, z: number, yawRad: number, groundY: number, hit: GroundHit): { gradeRad: number; bankRad: number } {
+  private roadAttitude(x: number, z: number, yawRad: number, groundY: number, hit: GroundHit): { gradeRad: number; bankRad: number; offM: number } {
     const fx = Math.sin(yawRad);
     const fz = Math.cos(yawRad);
     const a = this.cgToFrontM;
@@ -3459,10 +3545,13 @@ export class VehiclePhysics {
     const tf = 0.5 * this.config.chassis.trackWidthFront;
     const tr = 0.5 * this.config.chassis.trackWidthRear;
     // Body +left = up × forward = (fz, 0, −fx)
+    let offM = 0;
     const at = (along: number, left: number) => {
       const px = x + fx * along + fz * left;
       const pz = z + fz * along - fx * left;
-      return this.ground.query(px, pz, groundY + ROAD_ATTITUDE_PROBE_UP_M, hit) ? hit.height : groundY;
+      const under = this.ground.query(px, pz, groundY + ROAD_ATTITUDE_PROBE_UP_M, hit);
+      offM = Math.max(offM, under ? Math.abs(hit.height - groundY) : Infinity);
+      return under ? hit.height : groundY;
     };
     const fl = at(a, tf);
     const fr = at(a, -tf);
@@ -3471,7 +3560,7 @@ export class VehiclePhysics {
     const gradeRad = Math.atan2(0.5 * (fl + fr) - 0.5 * (rl + rr), a + b);
     const bankRad = Math.atan2(0.5 * (fl + rl) - 0.5 * (fr + rr), tf + tr);
     const lim = ROAD_ATTITUDE_MAX_RAD;
-    return { gradeRad: clamp(gradeRad, -lim, lim), bankRad: clamp(bankRad, -lim, lim) };
+    return { gradeRad: clamp(gradeRad, -lim, lim), bankRad: clamp(bankRad, -lim, lim), offM };
   }
 
   /**

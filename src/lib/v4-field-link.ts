@@ -18,6 +18,7 @@
  * and not sent again.
  */
 import { planCheckFor, type BuiltTrackData } from "@/lib/track-data";
+import { type GoodPlace, V4PlaceDoor } from "@/lib/v4-place-door";
 import type { PitLaneModel } from "./sim/pit/pit-lane";
 import type { PlayerDamageStatus, RacingLineId, TireCompound, VehicleModelId } from "@/types/f1";
 import type { AiErsIntent } from "./sim/ai-racecraft";
@@ -95,6 +96,8 @@ const FIELD_SESSION: ReadonlySet<V4SessionInput["type"]> = new Set(["setOvertaki
 
 /** Where the ground under a spot is asked from (m): above any road */
 const GROUND_PROBE_M = 1e4;
+
+const NOWHERE: GoodPlace = { x: Number.NaN, y: Number.NaN, z: Number.NaN };
 
 /** A place waiting to go to V4 */
 interface PendingPlace {
@@ -279,11 +282,17 @@ export class V4FieldLink implements V4FieldPort {
     }
   };
 
+  /** Where each car last was in V4 or was put, and the door their places go through (v4-place-door.ts) */
+  private readonly goodPlaces = new Map<number, GoodPlace>();
+  private readonly door: V4PlaceDoor;
+
   constructor(
     private readonly session: () => V4FieldSession | null,
     private readonly track: BuiltTrackData,
     private readonly log: Pick<Console, "info" | "warn"> = console
-  ) {}
+  ) {
+    this.door = new V4PlaceDoor(log);
+  }
 
   /**
    * How far the field's poses are carried forward to the frame's time (s): taken in `frame()`, after the frame's command
@@ -316,7 +325,13 @@ export class V4FieldLink implements V4FieldPort {
     if (!vehicle) return;
     this.lineId ??= car.racingLineId;
     this.refused[slot] = 0;
-    this.pending[slot] = this.spotOf(car, vehicle);
+    // (where V4 has it now, for a place that is not a number: v4-place-door.ts)
+    const was = this.pose(slot);
+    if (was) this.goodPlaces.set(slot, { x: was.pos[0], y: was.pos[1], z: was.pos[2] });
+    const spot = this.spotOf(car, vehicle);
+    const to = this.door.through(spot, this.goodPlaces.get(slot) ?? NOWHERE, this.track);
+    this.goodPlaces.set(slot, { x: to.x, y: to.y, z: to.z });
+    this.pending[slot] = { ...spot, ...to };
     // Not followed until V4 has it there, and driven only once its driver is on again
     this.followFrom[slot] = -1;
     this.driven[slot] = 0;

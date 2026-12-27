@@ -2951,6 +2951,7 @@ export class DriveSession {
             renderer: () => renderer,
             webgpuKit: () => null,
             trackLine: () => track,
+            road: () => track,
             // (a copy of the TS car's: the V4 HUD's snapshot starts with every field a layout reads)
             hudBase: () => ({ ...physics.telemetry }),
             // ...and its session's fields live from the TS car's (race control, the race, the pit, the MFD's tuner)

@@ -56,6 +56,7 @@ import type { WebHidFfb } from "./input/webhid-ffb";
 import type { TrackFluxCoords, TrackFluxLine, V4AsphaltFlux } from "./render/webgpu";
 import type { TrackFluxFactory } from "./render/v4-session-hook";
 import type { SpawnPose } from "./sim/transport/v4-transport";
+import { type PlaceRoad, V4PlaceDoor } from "./v4-place-door";
 import { pctScale, type ChassisSetup } from "./sim/car-setup";
 import type { TrackColliderBuffers, TrackWallBuffers } from "./sim/f12026-car/TrackColliderQuery";
 import { type CarPhysicsConfig, F12026_CAR_CONFIG } from "./sim/f12026-car/F12026CarConfig";
@@ -261,6 +262,8 @@ export interface V4PlayOptions {
   webgpuKit?: () => V4WebGPUKit | null;
   /** The circuit's samples, for the flux's lap coordinates on the road; its length starts the sim's track evolution */
   trackLine?: () => TrackFluxLine | null;
+  /** The circuit's road, where a car whose place is not a number goes (v4-place-door.ts) */
+  road?: () => PlaceRoad | null;
   /**
    * The telemetry the V4 HUD's snapshot starts from (read once, when V4 starts): the TS car's, so every field a layout
    * reads is there; the fields the sim's HudFrame carries are V4's from the first frame on
@@ -432,6 +435,9 @@ export class V4PlaySession {
   /** No pose drawn: a spawn is on its way, or the sim has published none since (`pose_seq` at the spawn's ack) */
   private poseHidden = false;
   private poseBarrier: number | null = null;
+  /** Where car 0 last was in V4, and the door its places go through (v4-place-door.ts) */
+  private readonly goodPlace = { x: Number.NaN, y: Number.NaN, z: Number.NaN };
+  private door: V4PlaceDoor | null = null;
   /**
    * The last commands sent, by their frame time (`wall_ms`, which the WASM worker stamps on the HUD frame it publishes
    * after running one): the sim time sent up to and including each, and the time the worker carries under a 500 Hz step
@@ -804,7 +810,8 @@ export class V4PlaySession {
    * Car 0 moved to a pose as it is (`place_car`): its tyres, fuel and damage stay, where a `respawn()` puts a new car
    * down. A sim without the call, or one that refuses it, gets the respawn. `moved`: told once the sim has it there
    */
-  moveCar(at: SpawnPose, moved?: () => void): void {
+  moveCar(asked: SpawnPose, moved?: () => void): void {
+    const at = this.placeForV4(asked);
     const spawns = this.stats.spawns;
     const instead = () => {
       if (!this.disposed && spawns === this.stats.spawns) this.respawn();
@@ -820,6 +827,16 @@ export class V4PlaySession {
         instead();
       }
     );
+  }
+
+  /** `at` as V4 is given it: never a place that is not a number */
+  private placeForV4(at: SpawnPose): SpawnPose {
+    this.door ??= new V4PlaceDoor(this.log);
+    const to = this.door.through(at, this.goodPlace, this.opts.road?.() ?? null);
+    this.goodPlace.x = to.x;
+    this.goodPlace.y = to.y;
+    this.goodPlace.z = to.z;
+    return to;
   }
 
   /** The page drives the player's car (false in a replay or while watching another): V4's HUD only while it does */
@@ -1035,6 +1052,9 @@ export class V4PlaySession {
     if (!p || !p.valid || (p.flags & POSE_FLAG.PLAYER) === 0) return false;
     const x = p.quat[0], y = p.quat[1], z = p.quat[2], w = p.quat[3];
     if (!Number.isFinite(p.pos[0] + p.pos[1] + p.pos[2] + x + y + z + w)) return false;
+    this.goodPlace.x = p.pos[0];
+    this.goodPlace.y = p.pos[1];
+    this.goodPlace.z = p.pos[2];
     const v = p.vel;
     if (v !== undefined && Number.isFinite(v[0] + v[1] + v[2] + p.yawRate)) this.takePoseLag();
     const lead = this.leadS;
@@ -1487,7 +1507,7 @@ export class V4PlaySession {
       this.respawnWanted = false;
       this.visual.tyreR0 = null;
       if (newCar) this.spawnedMassKg = null;
-      await drive.spawnCar(0, code, { x: now.position.x, y: now.position.y, z: now.position.z, yawRad: yawOfQuaternion(now.quaternion), speedMs: Number.isFinite(now.speedMs) ? now.speedMs : 0 });
+      await drive.spawnCar(0, code, this.placeForV4({ x: now.position.x, y: now.position.y, z: now.position.z, yawRad: yawOfQuaternion(now.quaternion), speedMs: Number.isFinite(now.speedMs) ? now.speedMs : 0 }));
       this.stats.spawns++;
       // Its tyres' size as V4 runs them, for the drawn wheels (not waited for; a sim without the call keeps the TS car's,
       // and a transport without field calls throws as it is asked, so the ask goes in the promise chain too)
