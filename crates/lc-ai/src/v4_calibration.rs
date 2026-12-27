@@ -1020,6 +1020,8 @@ pub struct AppliedCalibration {
     pub brake_torque_nm: Option<f64>,
     /// `brakes.discMaterial` ([`brake_disc_material`]).
     pub brake_disc_material: Option<DiscMaterial>,
+    /// `brakes.discStartTempC` (°C; [`brake_disc_start_temp_c`]).
+    pub brake_disc_start_temp_c: Option<f64>,
     /// `brakes.front_bias` ([`brake_front_share`]).
     pub brake_front_share: Option<f64>,
     /// The tyres' relaxation length, front and rear ([`relaxation_length_y`]).
@@ -1121,6 +1123,7 @@ impl AppliedCalibration {
                 load_curve: tyre_load_curve(id),
                 brake_torque_nm: brake_torque_nm(id),
                 brake_disc_material: brake_disc_material(id),
+                brake_disc_start_temp_c: brake_disc_start_temp_c(id),
                 brake_front_share: brake_front_share(id),
                 relaxation_length_y: relaxation_length_y(id),
                 tyre_dx_curve: tyre_dx_curve(id).is_some(),
@@ -1161,7 +1164,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.gt_camber_grip.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.gt_camber_grip.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_disc_start_temp_c.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -1308,6 +1311,9 @@ impl AppliedCalibration {
         }
         if let Some(c) = self.camber_trim_deg {
             json["camberTrimDeg"] = lc_sim::serde_json::json!(c);
+        }
+        if let Some(t) = self.brake_disc_start_temp_c {
+            json["brakeDiscStartTempC"] = lc_sim::serde_json::json!(t);
         }
         json
     }
@@ -1654,6 +1660,24 @@ pub fn brake_disc_material(car_id: &str) -> Option<DiscMaterial> {
         // Vandervell 680 page only: no team, AP Racing or press sheet found). The config keeps the port's steel [est]
         // for the TS model
         "vanwall-680" => Some(DiscMaterial::EnduranceCarbon),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s starting brake disc temperature on V4 (`brakes.discStartTempC`, °C), in place of its config's,
+/// which the TS model reads.
+#[must_use]
+pub fn brake_disc_start_temp_c(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        // [est, class analogue: lc25's 300 °C] LC26's config starts its carbon discs at 250 °C (pad μ 0.85), cold for
+        // carbon-carbon brakes whose published F1 operating window is ~350–550 °C (Brembo), while every other carbon
+        // open-wheeler / prototype in the fleet starts at 290–380 °C (lc25 300 °C, f12026-car/f1-2007/mclaren-mp4-13
+        // 380 °C, lc-lmdh 290 °C). On V4 laps LC26's front discs brake at 291–404 °C (Spielberg 291 °C, RISE 359 °C,
+        // skidpan ring 404 °C), so measuring the GGV table at 250 °C (μ 0.85) under-stated front torque vs lap
+        // temperature (μ 1.00 at 400 °C) and caused low-speed front-lockup overshoot (-3.2 % at 15 m/s). Starting V4 at
+        // 300 °C (μ 0.90) aligns the baseline with lc25 and the lower edge of LC26's lap braking window while keeping
+        // the config's 250 °C untouched for V3 and TS parity.
+        "lc26" => Some(300.0),
         _ => None,
     }
 }
@@ -3005,6 +3029,9 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     }
     if let Some(m) = brake_disc_material(car_id) {
         config.brakes.disc_material = Some(m);
+    }
+    if let Some(t) = brake_disc_start_temp_c(car_id) {
+        config.brakes.disc_start_temp_c = Some(t);
     }
     if let Some(share) = brake_front_share(car_id) {
         config.brakes.front_bias = share;
