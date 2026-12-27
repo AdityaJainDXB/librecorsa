@@ -1160,6 +1160,8 @@ pub struct SteeringAssist {
     sliding: f64,
     /// How much of the rim the hands have let go of (0..1)
     hands_off: f64,
+    /// Normalised target, free speed share and stick alignment while catching a slide.
+    counter_rim: Option<(f64, f64, f64)>,
     /// The rear axle's direction of travel on the last step (deg; `None`: none yet, or the keys steer) and its smoothed
     /// rate (deg/s)
     rear_last: Option<f64>,
@@ -1186,6 +1188,7 @@ impl Default for SteeringAssist {
             steer_washed: 0.0,
             sliding: 0.0,
             hands_off: 0.0,
+            counter_rim: None,
             rear_last: None,
             rear_rate: 0.0,
             pedal_slide: 0.0,
@@ -1215,6 +1218,7 @@ impl SteeringAssist {
         self.steer_washed = 0.0;
         self.sliding = 0.0;
         self.hands_off = 0.0;
+        self.counter_rim = None;
         self.rear_last = None;
         self.rear_rate = 0.0;
         self.pedal_slide = 0.0;
@@ -1233,6 +1237,7 @@ impl SteeringAssist {
         let keys = sign(inputs.keys.unwrap_or(0.0));
         let source = self.pick_source(keys, inputs);
         self.source = Some(source);
+        self.counter_rim = None;
         if source == SteeringSource::Direct || (source == SteeringSource::Controller && !controller_assist) {
             self.engaged = false;
             self.hands_off = 0.0;
@@ -1366,6 +1371,16 @@ impl SteeringAssist {
         // Countersteering
         #[allow(clippy::float_cmp)]
         let is_countersteering = initial.abs() > 1e-6 && input_sign == sign(v_right_rear);
+        // Require both the thumb and its smoother to agree. A released or reversed stick can
+        // still have a large smoothed magnitude, especially as the slide dies away.
+        if free > 0.0 && is_countersteering && stick * input_sign > 0.0 && self_steer * input_sign > 0.0 {
+            let target = js::clamp(self_steer, -1.0, 1.0) * assist_fade_in;
+            // The absolute smoother can stay high through a reversal. Recover only
+            // the share actually aligned, fading out as the rear crosses centre.
+            let aligned = js::min(stick.abs(), initial.abs()) / js::max(1e-6, abs_initial);
+            let agreement = clamp01(js::min(aligned, rear_angle.abs() / js::max(1.0, peak_deg)));
+            self.counter_rim = Some((target, free * assist_fade_in, agreement));
+        }
         let raw_counter = if is_countersteering { clamp_eased((rear_angle.abs() - 4.5) / (10.0 - 4.5), 0.0, 1.0, 0.6) } else { 0.0 };
         let return_rate = lerp(0.8, 0.3, lerp_inv_sat((front_angle - rear_angle).abs(), 2.0, 10.0));
         let counter_rate = if raw_counter < self.counter_indicator.state { return_rate } else { 1.0 };
@@ -1613,6 +1628,36 @@ impl DriverAids {
         lerp(hands, js::max(hands, FREE_RIM_SPEED_DEG_S), self.assist.hands_off)
     }
 
+    fn turn_rim(&self, want: f64, lock: f64, h: f64) -> f64 {
+        let current = self.steer_cmd;
+        let step = (self.rim_speed_deg_s() / lock) * h;
+        let ordinary = current + js::clamp(want - current, -step, step);
+        let Some((target, share, agreement)) = self.assist.counter_rim else {
+            return ordinary;
+        };
+
+        // Work in the direction of the catch. The stick can ask for more angle, but
+        // taking hold mustn't pull the wheel short of where the tyres would put it.
+        let dir = sign(target);
+        let remaining = (target - current) * dir;
+        let demand = js::max(remaining, (want - current) * dir);
+
+        // Spend only the time up to the free target at the tyres' speed. The hands
+        // cover any distance beyond it in the fraction of this tick that's left.
+        let hands = self.config.rim_speed_deg_s;
+        let free_step = (lerp(hands, js::max(hands, FREE_RIM_SPEED_DEG_S), share) / lock) * h;
+        let hand_step = (hands / lock) * h;
+        if free_step <= 0.0 {
+            return ordinary;
+        }
+        let time_free = clamp01(remaining / free_step);
+        let caught = current + dir * js::clamp(demand, -step, lerp(hand_step, free_step, time_free));
+        // Fade over the last tick of travel as the target crosses centre or
+        // the free share expires, even if the rim is still at opposite lock.
+        let blend = js::min(agreement, js::min(target.abs(), share) / free_step);
+        lerp(ordinary, caught, blend)
+    }
+
     /// The car as the assist reads it (`steeringAssistState`).
     fn assist_state(v: &VehiclePhysics, brake: f64, pad_lateral_mu: f64) -> AssistCarState {
         let td = &v.tyre(0).data;
@@ -1746,8 +1791,7 @@ impl DriverAids {
         let steer = if inputs.rim && self.assist.source() == Some(SteeringSource::Direct) {
             want
         } else {
-            let max_step = (self.rim_speed_deg_s() / self.rim_lock_deg(v)) * h;
-            self.steer_cmd + js::clamp(want - self.steer_cmd, -max_step, max_step)
+            self.turn_rim(want, self.rim_lock_deg(v), h)
         };
         let (throttle, ignition_cut, brake_scale) = self.electronic_aids(v, raw.throttle, raw.brake, last_steer, h);
         let steer = if steer.is_finite() { steer } else { 0.0 };
@@ -2555,6 +2599,60 @@ mod tests {
             let json = format!(r#"{{"version":1,"steering":{{"controller":{{"pad_free_wheel":{bad}}}}}}}"#);
             assert!(DriverAidsConfig::from_json_str(&json).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn aligned_pad_keeps_the_free_rim_motion_and_adds_angle_at_hand_speed() {
+        let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
+        let h = 0.002;
+        let lock = 360.0;
+        for dir in [-1.0, 1.0] {
+            let base = sliding_car();
+            let car = AssistCarState { vy_ms: -dir * base.vy_ms, yaw_rate_rad_s: -dir * base.yaw_rate_rad_s, ..base };
+            for share in [0.5, 1.0] {
+                let cfg = web_aids(&format!(r#","pad_free_wheel":{share},"max_self_steer_angle_deg":5,"damping_strength":0"#));
+                let mut aids = DriverAids::new(cfg, &mut v);
+                let pad = |x| SteeringInputs { pad: Some(x), ..SteeringInputs::default() };
+                for _ in 0..500 {
+                    aids.assist.steer(&pad(0.0), 0.0, true, &aids.config, |_| car, h);
+                }
+                let mut centred = aids.assist;
+                let free = centred.steer(&pad(0.0), 0.0, true, &aids.config, |_| car, h);
+                let fast = lerp(DRIVER_RIM_SPEED_DEG_S, FREE_RIM_SPEED_DEG_S, share) * h / lock;
+                let hands = DRIVER_RIM_SPEED_DEG_S * h / lock;
+                for stick in [0.25, 0.6, 1.0] {
+                    let mut held = aids.clone();
+                    let want = held.assist.steer(&pad(dir * stick), 0.0, true, &held.config, |_| car, h);
+                    held.steer_cmd = -dir * 0.2;
+                    assert!((held.turn_rim(want, lock, h) - held.steer_cmd - dir * fast).abs() < 1e-12);
+                    held.steer_cmd = free - dir * fast * 0.5;
+                    assert!((held.turn_rim(0.0, lock, h) - free).abs() < 1e-12);
+                    assert!((held.turn_rim(dir, lock, h) - free - dir * hands * 0.5).abs() < 1e-12);
+                    held.steer_cmd = free;
+                    assert!((held.turn_rim(dir, lock, h) - free - dir * hands).abs() < 1e-12);
+                    for x in [0.0, -dir] {
+                        held.assist.steer(&pad(x), 0.0, true, &held.config, |_| car, h);
+                        assert!(held.assist.counter_rim.is_none());
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn counter_rim_fades_through_centre_and_clears_when_the_pad_disengages() {
+        let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
+        let mut aids = DriverAids::new(web_aids(r#","pad_free_wheel":1"#), &mut v);
+        aids.steer_cmd = 0.5;
+        let ordinary = aids.turn_rim(-1.0, 360.0, 0.002);
+        for (target, share, agreement) in [(-1e-9, 1.0, 1.0), (-0.5, 1e-9, 1.0), (-0.5, 1.0, 1e-9)] {
+            aids.assist.counter_rim = Some((target, share, agreement));
+            assert!((aids.turn_rim(-1.0, 360.0, 0.002) - ordinary).abs() < 1e-9);
+        }
+        let pad = SteeringInputs { pad: Some(-1.0), ..SteeringInputs::default() };
+        aids.assist.steer(&pad, 0.0, false, &aids.config, |_| sliding_car(), 0.002);
+        assert!(aids.assist.counter_rim.is_none());
+        assert_eq!(aids.turn_rim(-1.0, 360.0, 0.002).to_bits(), ordinary.to_bits());
     }
 
     #[test]
