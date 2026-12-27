@@ -896,7 +896,7 @@ function electronicsParams(vehicle: VehicleModelId, assistPreset?: AssistPreset)
       tunerParam("tc2Level", { label: TC_SLIP_ANGLE_CARS.has(vehicle) ? "tcCut" : "tc2", base: 6, min: 1, max: 12, step: 1, format: int, fx: FX.tc2 })
     );
     if (TC_SLIP_ANGLE_CARS.has(vehicle)) {
-      params.push(tunerParam("tcSlipAngleLevel", { label: "tcSlipAngle", base: 10, min: 0, max: 12, step: 1, format: off, fx: FX.tcSlipAngle }));
+      params.push(tunerParam("tcSlipAngleLevel", { label: "tcSlipAngle", base: 5, min: 0, max: 12, step: 1, format: off, fx: FX.tcSlipAngle }));
     }
   }
   if (showAbs) {
