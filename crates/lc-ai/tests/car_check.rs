@@ -1551,7 +1551,7 @@ fn car_check() {
     let temp_pct = env_f("LC_CAR_CHECK_BRAKE_TEMP_PCT", 3.0);
     // A table estimated for the lap planner cannot certify the stored braking data.
     let speeds = stored.map_or(&[][..], |t| t.speeds_ms);
-    let start = car.cfg["brakes"]["discStartTempC"].as_f64().unwrap_or(380.0);
+    let start = w0.cars()[0].vehicle.brake_start_temp_c;
     rep.record(lap_braking(&brake_laps, &source, n_laps, speeds, start, temp_pct, |v, discs| table_brake_read(&car, v, discs)));
 
     let fails = rep.lines.iter().filter(|l| l.status == Status::Fail).count();
