@@ -1145,5 +1145,28 @@
     "type": "freeroam",
     "downloadMb": 150,
     "quality": "sim"
+  },
+  {
+    "id": "yas_marina",
+    "name": "Yas Marina Circuit",
+    "layout": "Grand Prix (2021)",
+    "country": "United Arab Emirates",
+    "city": "Abu Dhabi",
+    "lengthM": 5281.16,
+    "turns": 16,
+    "direction": "anticlockwise",
+    "dataUrl": "/tracks/yas_marina/track_data.json",
+    "credit": {
+      "title": "Yas Marina Circuit",
+      "author": "AdityaJainDXB",
+      "url": null,
+      "short": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "note": "Layout and buildings © OpenStreetMap contributors (ODbL). Heights: Copernicus DEM GLO-30, DLR e.V. 2010-2014 and Airbus Defence and Space GmbH 2014-2018, provided under Copernicus by the EU and ESA. Control line position checked against OpenF1 lap data."
+    },
+    "type": "permanent",
+    "quality": "sim",
+    "defaultTimeOfDay": "golden_hour"
   }
 ]

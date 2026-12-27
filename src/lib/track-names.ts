@@ -14,7 +14,7 @@ interface TrackNameEntry {
   unlisted?: boolean;
 }
 
-/** An id the game no longer names ("yas_marina") as words ("Yas Marina") */
+/** An id the game no longer names ("monza") as words ("Monza") */
 const idWords = (id: string): string =>
   id.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
