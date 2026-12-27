@@ -1687,9 +1687,11 @@ impl VehiclePhysics {
             wheel_omega[i] = self.wheels[i].omega;
             brake_nm[i] = self.wheels[i].brake_torque_nm;
         }
-        // The driven wheels turn without their flanges
+        // The driven wheels turn without their flanges; keep a positive share of `iw[d]` so an ultra-light wheel
+        // whose rim inertia approaches or falls below `FLANGE_INERTIA_MIN` never sees a tiny or non-positive inertia.
         for d in [dl, dr] {
-            wheel_inertia[d] = iw[d] - params.i_flange;
+            let floor = js::max(0.5 * iw[d], 1e-4);
+            wheel_inertia[d] = js::max(iw[d] - params.i_flange, floor);
             wheel_free[d] = wheel_omega[d] + (tyre_torque[d] / wheel_inertia[d]) * h;
         }
         let inp = DrivelineV4Input {
