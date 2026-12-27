@@ -1160,8 +1160,8 @@ pub struct SteeringAssist {
     sliding: f64,
     /// How much of the rim the hands have let go of (0..1)
     hands_off: f64,
-    /// Normalised target, free speed share and stick alignment while catching a slide.
-    counter_rim: Option<(f64, f64, f64)>,
+    /// Normalised target and front travel, free speed share and stick alignment while catching a slide.
+    counter_rim: Option<(f64, f64, f64, f64)>,
     /// The rear axle's direction of travel on the last step (deg; `None`: none yet, or the keys steer) and its smoothed
     /// rate (deg/s)
     rear_last: Option<f64>,
@@ -1379,7 +1379,7 @@ impl SteeringAssist {
             // the share actually aligned, fading out as the rear crosses centre.
             let aligned = js::min(stick.abs(), initial.abs()) / js::max(1e-6, abs_initial);
             let agreement = clamp01(js::min(aligned, rear_angle.abs() / js::max(1.0, peak_deg)));
-            self.counter_rim = Some((target, free * assist_fade_in, agreement));
+            self.counter_rim = Some((target, front_angle / lock_deg, free * assist_fade_in, agreement));
         }
         let raw_counter = if is_countersteering { clamp_eased((rear_angle.abs() - 4.5) / (10.0 - 4.5), 0.0, 1.0, 0.6) } else { 0.0 };
         let return_rate = lerp(0.8, 0.3, lerp_inv_sat((front_angle - rear_angle).abs(), 2.0, 10.0));
@@ -1632,7 +1632,7 @@ impl DriverAids {
         let current = self.steer_cmd;
         let step = (self.rim_speed_deg_s() / lock) * h;
         let ordinary = current + js::clamp(want - current, -step, step);
-        let Some((target, share, agreement)) = self.assist.counter_rim else {
+        let Some((target, front, share, agreement)) = self.assist.counter_rim else {
             return ordinary;
         };
 
@@ -1642,16 +1642,20 @@ impl DriverAids {
         let remaining = (target - current) * dir;
         let demand = js::max(remaining, (want - current) * dir);
 
-        // Spend only the time up to the free target at the tyres' speed. The hands
-        // cover any distance beyond it in the fraction of this tick that's left.
+        // Alignment can only accelerate the catch up to the fronts' direction of travel.
+        // Keep the ordinary hands-off rate for any yaw correction left after that,
+        // then use hand speed for extra stick demand in the time left this tick.
         let hands = self.config.rim_speed_deg_s;
         let free_step = (lerp(hands, js::max(hands, FREE_RIM_SPEED_DEG_S), share) / lock) * h;
         let hand_step = (hands / lock) * h;
         if free_step <= 0.0 {
             return ordinary;
         }
-        let time_free = clamp01(remaining / free_step);
-        let caught = current + dir * js::clamp(demand, -step, lerp(hand_step, free_step, time_free));
+        let alignment = js::min(remaining, (front - current) * dir);
+        let time_free = clamp01(alignment / free_step);
+        let time_ordinary = js::clamp((remaining - time_free * free_step) / step, 0.0, 1.0 - time_free);
+        let travel = lerp(hand_step, free_step, time_free) + (step - hand_step) * time_ordinary;
+        let caught = current + dir * js::clamp(demand, -step, travel);
         // Fade over the last tick of travel as the target crosses centre or
         // the free share expires, even if the rim is still at opposite lock.
         let blend = js::min(agreement, js::min(target.abs(), share) / free_step);
@@ -2640,13 +2644,48 @@ mod tests {
     }
 
     #[test]
+    fn yaw_damping_cannot_boost_the_rim_past_front_travel() {
+        let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
+        let (lock, h) = (360.0, 0.002);
+        let fast = FREE_RIM_SPEED_DEG_S * h / lock;
+        for dir in [-1.0, 1.0] {
+            // The rear slides with the catch, the front travels slightly against it.
+            let base = sliding_car();
+            let front = -dir * 0.02;
+            let yaw = -dir * 2.0;
+            let car = AssistCarState {
+                vx_ms: 14.0,
+                vy_ms: yaw * base.cg_to_front_axle_m - 14.0 * det64::tan(front * base.max_steer_angle_rad),
+                yaw_rate_rad_s: yaw,
+                ..base
+            };
+            for stick in [0.0, 0.5, 1.0] {
+                let mut aids = DriverAids::new(web_aids(r#","pad_free_wheel":1,"damping_strength":1"#), &mut v);
+                let pad = SteeringInputs { pad: Some(dir * stick), ..SteeringInputs::default() };
+                for _ in 0..500 {
+                    aids.assist.steer(&pad, 0.0, true, &aids.config, |_| car, h);
+                }
+                let ordinary = lerp(FREE_RIM_SPEED_DEG_S, DRIVER_RIM_SPEED_DEG_S, stick) * h / lock;
+                aids.steer_cmd = front - dir * fast * 0.5;
+                assert!((aids.turn_rim(dir, lock, h) - front - dir * ordinary * 0.5).abs() < 1e-12);
+                aids.steer_cmd = 0.0;
+                assert!((aids.turn_rim(dir, lock, h) - dir * ordinary).abs() < 1e-12);
+                if stick > 0.0 {
+                    // The full damped target still pulls the rim even with no further demand.
+                    assert!((aids.turn_rim(0.0, lock, h) - dir * ordinary).abs() < 1e-12);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn counter_rim_fades_through_centre_and_clears_when_the_pad_disengages() {
         let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
         let mut aids = DriverAids::new(web_aids(r#","pad_free_wheel":1"#), &mut v);
         aids.steer_cmd = 0.5;
         let ordinary = aids.turn_rim(-1.0, 360.0, 0.002);
         for (target, share, agreement) in [(-1e-9, 1.0, 1.0), (-0.5, 1e-9, 1.0), (-0.5, 1.0, 1e-9)] {
-            aids.assist.counter_rim = Some((target, share, agreement));
+            aids.assist.counter_rim = Some((target, target, share, agreement));
             assert!((aids.turn_rim(-1.0, 360.0, 0.002) - ordinary).abs() < 1e-9);
         }
         let pad = SteeringInputs { pad: Some(-1.0), ..SteeringInputs::default() };
