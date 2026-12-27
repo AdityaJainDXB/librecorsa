@@ -71,37 +71,40 @@ fn steady_v4_turn(aids_json: &str, device_kind: &str) -> CornerSample {
 
 #[test]
 fn v4_pad_variant_g_steers_higher_target_slip_than_f_while_preserving_normal_clamp() {
+    // Explicit legacy 0.85 baseline (via pad_target_slip: 0.85), promoted V4 default (0.94 from legacy 0.85 input),
+    // ordinary target_slip=0.95 (now unlocked up to 0.95 on V4), and explicit backwards-compatible ?padsteer=g (0.95).
+    let legacy_85_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.85,"pad_free_wheel":1,"pad_target_slip":0.85}}}"#;
     let f_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.85,"pad_free_wheel":1}}}"#;
     let ordinary_95_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.95,"pad_free_wheel":1}}}"#;
-    let ordinary_88_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.88,"pad_free_wheel":1}}}"#;
     let g_json = r#"{"version":1,"enabled":true,"auto_shift":true,"levels":{"tc":3,"tc2":4,"tc_slip_angle":0,"abs":3},"steering":{"gamepad_assist":true,"controller":{"target_slip":0.85,"pad_free_wheel":1,"pad_target_slip":0.95}}}"#;
 
+    let legacy_85 = steady_v4_turn(legacy_85_json, "pad");
     let f = steady_v4_turn(f_json, "pad");
     let ord_95 = steady_v4_turn(ordinary_95_json, "pad");
-    let ord_88 = steady_v4_turn(ordinary_88_json, "pad");
     let g = steady_v4_turn(g_json, "pad");
 
-    // Without explicit opt-in, target_slip=0.95 is still clamped to 0.88 bit-for-bit.
-    assert_eq!(ord_95.wheel_deg.to_bits(), ord_88.wheel_deg.to_bits());
-    assert_eq!(ord_95.front_slip_deg.to_bits(), ord_88.front_slip_deg.to_bits());
-    assert_eq!(ord_95.yaw_rate.to_bits(), ord_88.yaw_rate.to_bits());
+    // On V4, ordinary target_slip=0.95 reaches the same 0.95 ceiling as explicit ?padsteer=g bit-for-bit.
+    assert_eq!(ord_95.wheel_deg.to_bits(), g.wheel_deg.to_bits());
+    assert_eq!(ord_95.front_slip_deg.to_bits(), g.front_slip_deg.to_bits());
+    assert_eq!(ord_95.yaw_rate.to_bits(), g.yaw_rate.to_bits());
 
-    // With explicit `?padsteer=g` opt-in, the controller achieves a meaningfully higher wheel angle and front slip than both f (0.85) and the 0.88 clamp.
+    // Promoted V4 default f (0.94) delivers substantially more wheel angle and front slip than legacy 0.85,
+    // and ?padsteer=g (0.95) remains at or slightly above f.
     assert!(
-        g.wheel_deg > ord_88.wheel_deg + 0.15 && ord_88.wheel_deg > f.wheel_deg + 0.05,
-        "wheel_deg f={:.3}, ord_88={:.3}, g={:.3}",
+        g.wheel_deg >= f.wheel_deg && f.wheel_deg > legacy_85.wheel_deg + 0.35,
+        "wheel_deg legacy_85={:.3}, f={:.3}, g={:.3}",
+        legacy_85.wheel_deg,
         f.wheel_deg,
-        ord_88.wheel_deg,
         g.wheel_deg
     );
     assert!(
-        g.front_slip_deg > ord_88.front_slip_deg + 0.15 && ord_88.front_slip_deg > f.front_slip_deg + 0.05,
-        "front_slip_deg f={:.3}, ord_88={:.3}, g={:.3}",
+        g.front_slip_deg >= f.front_slip_deg && f.front_slip_deg > legacy_85.front_slip_deg + 0.35,
+        "front_slip_deg legacy_85={:.3}, f={:.3}, g={:.3}",
+        legacy_85.front_slip_deg,
         f.front_slip_deg,
-        ord_88.front_slip_deg,
         g.front_slip_deg
     );
-    assert!(g.lat_g >= f.lat_g, "lat_g f={:.3}, g={:.3}", f.lat_g, g.lat_g);
+    assert!(f.lat_g >= legacy_85.lat_g, "lat_g legacy_85={:.3}, f={:.3}", legacy_85.lat_g, f.lat_g);
 }
 
 #[test]
