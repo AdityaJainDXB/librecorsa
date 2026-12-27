@@ -12,7 +12,7 @@
     "chaparral-2d": {"circuit":"rwanda_official","key":"aad40900976b7787","kgPerKm":0.2554,"kmh":144.8,"laps":3},
     "chaparral-2d-67": {"circuit":"spielberg","key":"60dba43c6974622b","kgPerKm":0.2855,"kmh":146.3,"laps":3},
     "copa-montana": {"circuit":"spielberg","key":"d8a65e5950e5195f","kgPerKm":0.32,"kmh":145.0,"laps":3},
-    "euronascar": {"circuit":"spielberg","key":"1b7bc56d61d52253","kgPerKm":0.3353,"kmh":150.9,"laps":3},
+    "euronascar": {"circuit":"spielberg","key":"d7e882ebf0c18d06","kgPerKm":0.3349,"kmh":150.8,"laps":3},
     "f1-2007": {"circuit":"spielberg","key":"da4bbda04df7bda1","kgPerKm":0.5095,"kmh":215.8,"laps":3},
     "f12026-car": {"circuit":"rwanda_official","key":"5dbd7cd714eefad3","kgPerKm":0.2562,"kmh":214.9,"laps":3},
     "ferrari-488-gte": {"circuit":"spielberg","key":"0db56a023c7a9bb4","kgPerKm":0.4389,"kmh":172.4,"laps":3},
