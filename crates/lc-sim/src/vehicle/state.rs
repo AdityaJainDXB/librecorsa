@@ -1722,6 +1722,9 @@ impl VehiclePhysics {
 
     /// V4: opens a leak in `wheel`'s tyre (`leak_per_s` ≈ 0.02 a slow puncture, ≈ 2 a blow-out). The gas bleeds
     /// out through the next heat steps and the belt's stiffness falls with the pressure. No effect under V3.
+    ///
+    /// Automatic puncture triggers are intentionally deferred: no production callers invoke this yet (currently
+    /// exercised only by tests), and fitting a new set via [`Self::fit_new_tyre_set`] clears any active leak.
     pub fn puncture_tyre(&mut self, wheel: usize, leak_per_s: f64) {
         if wheel < 4 {
             self.v4_heat.corners[wheel].puncture(leak_per_s);

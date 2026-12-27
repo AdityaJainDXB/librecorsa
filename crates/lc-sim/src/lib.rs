@@ -19,7 +19,7 @@
 //!   [`ers_2026`], [`kerb_hits`], [`plank_contact`], [`body_outline`],
 //!   [`road_texture`] and [`straight_mode_zones`].
 //! - [`vehicle`]: `VehiclePhysics.ts` itself, ported in parts.
-//! - [`v4`]: the V4 tyre ([`PhysicsModel::V4`]); V3 stays the default.
+//! - [`v4`]: the V4 tyre ([`PhysicsModel::V4`], the default).
 
 #![deny(clippy::disallowed_methods)]
 #![forbid(unsafe_code)]
