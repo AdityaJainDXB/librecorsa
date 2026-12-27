@@ -42,7 +42,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "nissan-r33-jgtc": { free: 0.335, from: 0.533, lock: 0.882, bias: 0.59, front: 0.452, rear: 0.284 },
   "oreca-07": { free: 0.207, from: 0.56, lock: 0.872, bias: 0.58, front: 0.43, rear: 0.383 },
   "porsche-911-rsr": { free: 0.491, from: 0.939, lock: 0.971, bias: 0.64, front: 0.652, rear: 0.414 },
-  "porsche-934-rsr": { free: 0.26, from: 0.843, lock: 0.964, bias: 0.6, front: 0.554, rear: 0.413 },
+  "porsche-934-rsr": { free: 0.251, from: 0.842, lock: 0.963, bias: 0.6, front: 0.555, rear: 0.413 },
   "vanwall-680": { free: 0.436, from: 0.832, lock: 0.914, bias: 0.58, front: 0.574, rear: 0.413 },
   "vw-scirocco-gtx": { free: 0.403, from: 0.418, lock: 0.829, bias: 0.66, front: null, rear: 0.227 },
   "zonda-c12r": { free: 0.154, from: 0.469, lock: 0.639, bias: 0.673, front: 0.369, rear: 0.219 },
