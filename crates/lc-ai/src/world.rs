@@ -1648,9 +1648,9 @@ impl SimWorld {
         (i < self.slots.len()).then(|| &self.wake_trails[i])
     }
 
-    /// V4, before the cars step: each car's trail takes the car's pose and sheds its parcels, then each car reads
-    /// the trails of the others (in slot order) for its tow, dirty air and cooling. Each half runs per car, across
-    /// the pool when `parallel` is on.
+    /// V4, before the cars step: each car's trail takes the car's pose and sheds its parcels (one that has left the race
+    /// goes on without it, [`LagrangianWakeTrail::step_left`]), then each car reads the trails of the others (in slot
+    /// order) for its tow, dirty air and cooling. Each half runs per car, across the pool when `parallel` is on.
     fn step_wakes_v4(&mut self) {
         let n = self.slots.len();
         let wind = self.wind_xz;
@@ -1658,6 +1658,10 @@ impl SimWorld {
         // Each car's trail takes only its own car; each car's sample reads every trail and writes only its own slot.
         // Both run per car with nothing shared written, so any thread count gives the same bits.
         let emit = |slot: &CarSlot, trail: &mut LagrangianWakeTrail| {
+            if slot.field.withdrawn {
+                trail.step_left(wind, FIXED_DT);
+                return;
+            }
             let v = &slot.vehicle;
             let speed = v.speed_ms();
             let (fx, fz) = (v.ez.x, v.ez.z);
