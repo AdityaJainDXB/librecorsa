@@ -244,8 +244,8 @@
 //! - `inertia` is the **body's** without its hubs, for a body of the car's whole mass. Read as the whole car's, the F1
 //!   cars' would leave their bodies 3 to 17 kg m² in roll, which no body has (lc26, f12026-car, lc25). The Audi R8's is
 //!   the body's too: read as the whole car's, its yaw radius squared is 0.40 of the axles' distances' product. The
-//!   LC-LMDh's is the **whole car's**, as its config says (`LcLmdhConfig.ts`), and so are the Scirocco's measured ones
-//!   below; the KA100's config splits its own.
+//!   LC-LMDh's is the **whole car's**, as its config says (`LcLmdhConfig.ts`), and so are the Scirocco's and
+//!   the M6's measured ones below; the KA100's config splits its own.
 //!
 //! The rest have the same fields in the same format with no label, so they are read the same way by **[analogy]**. What
 //! it would cost if that is wrong: the balance, as the front axle's share of the weight in points and the load
@@ -284,6 +284,22 @@
 //! SAE 1999-01-1336). On V4 its whole car has pitch 1393, roll 293 and yaw 1420 kg m² [class analogue: the 1986 Ford
 //! Escort XR3i of that database, 1039 kg on a wheelbase within 1 cm of the Scirocco's, 1491, 337 and 1519 kg m², scaled to
 //! the Scirocco's mass, wheelbase and track]. The config's: 1806, 386 and 1831.
+//!
+//! The bmw-m6-gt3's config takes all three from one box of its outside size (4.944 × 2.046 × 1 m), as if the weight were
+//! spread evenly to its bumpers, and the wheels come on top: 3451 kg m² of yaw at its garage weight (1427 kg with 22 kg of
+//! fuel). On V4 its whole car has what measured road cars of its size have [analogue: no GT car's inertia is published],
+//! the middle of two sets, each a rule fitted to its cars:
+//!
+//! | kg m², 22 kg of fuel | NHTSA, 66 passenger cars | Milan, 41 cars | V4 | The config's |
+//! |---|---|---|---|---|
+//! | yaw | 0.0831 · M · L² = 2844 | 0.852 · M/12 · (L² + W²) = 2855 | 2850 | 3451 |
+//! | pitch | 0.0799 · M · L² = 2734 | 0.823 · M/12 · (L² + H²) = 2507 | 2620 | 2997 |
+//! | roll | 0.167 · M · track² = 723 | 0.757 · M/12 · (W² + H²) = 523 | 620 | 662 |
+//!
+//! NHTSA: SAE 1999-01-1336, the fits' own; eight cars in ten lie within −6 and +16 % in yaw. Milan: Previati, Mastinu and
+//! Gobbi, World Electric Vehicle Journal 2024, 15, 266, eight in ten within 10 %. L is the body's 4.898 m without the
+//! splitter, W 2.046, the track 1.74 and H 1.275 m [est: the road car's 1.37 m less what other GT cars' roofs come down; 0.06 m
+//! either way is 0.3 % in pitch and 3 % in roll].
 //!
 //! **Differential** ([`diff_share`], [`lc_sim::vehicle::VehiclePhysics::set_v4_diff_share`]): the solve's locking is each
 //! side's own, so while the differential slips its half-shafts differ by 2 · (preload + k · T). These cars' data gives
@@ -1972,6 +1988,8 @@ pub fn body_box_m(car_id: &str) -> Option<[f64; 3]> {
 pub fn whole_car_inertia_kg_m2(car_id: &str) -> Option<[f64; 3]> {
     match physics_model(car_id) {
         "vw-scirocco-gtx" => Some([1393.0, 1420.0, 293.0]),
+        // The table's less the fuel's 16 and 16, at the config's 1395 kg, which `apply_mass` scales to V4's 1405
+        "bmw-m6-gt3" => Some([2585.0, 2814.0, 615.0]),
         _ => None,
     }
 }
@@ -2101,7 +2119,7 @@ pub fn mass_figures(car_id: &str) -> MassFigures {
             | "vanwall-680" | "nissan-r33-jgtc" | "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "zonda-c12r" | "f1-2007" | "cat04" | "mclaren-mp4-13" | "fr35-2014" | "mx5-cup"
     );
     let inertia = match id {
-        "lc-lmdh" | "vw-scirocco-gtx" => InertiaFigure::WholeCar,
+        "lc-lmdh" | "vw-scirocco-gtx" | "bmw-m6-gt3" => InertiaFigure::WholeCar,
         "ka100" => InertiaFigure::BodyWithHubYaw,
         _ => InertiaFigure::Body,
     };
