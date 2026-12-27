@@ -1161,9 +1161,9 @@
       "author": "AdityaJainDXB",
       "url": null,
       "short": null,
-      "license": "CC BY-SA 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
-      "note": "Unofficial. Layout and buildings: OpenStreetMap contributors, ODbL. Ground heights and aerial photo: MDT05 and PNOA, CC BY 4.0 scne.es. Contains modified Copernicus Sentinel data 2026. Lap line and banking checked against OpenF1 car positions."
+      "license": "CC BY-NC-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-nc-sa/4.0/",
+      "note": "Unofficial. Layout and buildings: OpenStreetMap contributors, ODbL. Ground heights and aerial photo: MDT05 and PNOA, CC BY 4.0 scne.es. Contains modified Copernicus Sentinel data 2026. The lap's line, its heights, the sector lines and the pit speed limit were worked out from OpenF1 data (openf1.org, CC BY-NC-SA 4.0)."
     },
     "type": "street",
     "quality": "sim",
