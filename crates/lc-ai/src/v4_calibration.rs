@@ -78,8 +78,8 @@
 //!   figure of a GT3 car is published: this is the weaker one.
 //! - No tyre test asks for as much: a published formula slick (Avon, 20 km/h on a cold drum, at 8°) has 1.67, 1.51 and 1.42 at
 //!   2.9, 4.4 and 5.9 kN, the GT3 data's 1.65, 1.51 and 1.42.
-//! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.5 % under the
-//!   real poles (bmw-m6-gt3) to 0.7 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
+//! - No lap time set either. The mean limit lap on Sebring, Watkins Glen, Road America and VIR comes out from 1.0 % under the
+//!   real poles (bmw-m6-gt3) to 0.6 % over (amg-gt3); a change here needs new evidence of the tyre, not of a lap.
 //! - Braking keeps what the data adds along the tyre under it (`brakeDxMod`): 9 % on the RSR and the Vantage, 4 % on the 488,
 //!   4.5 % on the M6, none on the AMG and the LC-GT3. With it the GTEs reach 1.98 to 2.08 g at 100 km/h, and no figure of
 //!   a real one's grip there is published to hold that against. What is published is a whole braking zone, from the first touch
@@ -99,6 +99,28 @@
 //! own peak slip angles, 6.12° in front and 6.06° behind, and its stiffness along the tyre, ×1.05 at both ends, before the
 //! class's grip moves them out. Their config's 6.7° and 6.0°, ×1.15 and ×1.03 were moved to meet the steering angle of the
 //! same logs, whose origin isn't known.
+//!
+//! **Camber grip** ([`gt_camber_grip`], applied by [`apply_grip_and_brakes`]). How a GT car's tyre holds sideways as the
+//! wheel leans is one law for all seven, front and rear, `1 + 1.65 γ − 14 γ²`, γ the wheel's camber into the corner (rad):
+//! best at 3.4°, +4.9 %, and −18 % leaning 4° out of it. It is what the RSR's, the 488's and the Vantage's data have.
+//! [measured, on other sizes] Avon's own rig on four radial slicks 245 to 315 mm wide at 2.9 to 5.9 kN, slipping both ways
+//! (its customer data files of 2001 to 2003, in the Internet Archive:
+//! https://web.archive.org/web/20030409231517/http://www.avonracing.com:80/cust_data/datafiles/F3000int2002.exe,
+//! https://web.archive.org/web/20010526224416/http://avonracing.com:80/cust_data/datafiles/F3Data.exe,
+//! https://web.archive.org/web/20031005121627/http://www.avonracing.com:80/cust_data/datafiles/pro-radial2003.exe).
+//! Those are 13-inch tyres on a steel wheel of 1.7 m at 20 km/h, up to 3.5 or 4° of camber; no measurement of an 18-inch GT
+//! slick is public. Over their ten pairs of tyre and load from 3 to 6 kN:
+//!
+//! | Law | Mean miss, points of grip | Leaning 4° out of the corner |
+//! |---|---|---|
+//! | measured | | −19 % (−12 to −25) |
+//! | best fit, 1.6 and −18 | 3.7 | −20 % |
+//! | this one | 4.1 | −18 % |
+//! | the AMG's and the LC-GT3's config, 0.802 and −4.595 in front, 0.688 and −3.942 behind | 6.3 | −8 %, −7 % |
+//! | the bmw-m6-gt3's config, a table | 6.4 | −6.5 % |
+//!
+//! The last two lie outside all of it, and neither has a source. The rain tyres stand on the slick's carcass and take its law,
+//! as they do on the cars that already had it.
 //!
 //! **Gears** ([`gear_ratios`], applied by [`apply_gear_ratios`]). The AMG GT3's gearbox is homologated, and a dealer lists its
 //! ratios as "the homologized HLS transaxle for the Mercedes AMG-GT3", 2016 to current: 3.000, 2.125, 1.667, 1.381, 1.208 and
@@ -222,8 +244,8 @@
 //! - `inertia` is the **body's** without its hubs, for a body of the car's whole mass. Read as the whole car's, the F1
 //!   cars' would leave their bodies 3 to 17 kg m² in roll, which no body has (lc26, f12026-car, lc25). The Audi R8's is
 //!   the body's too: read as the whole car's, its yaw radius squared is 0.40 of the axles' distances' product. The
-//!   LC-LMDh's is the **whole car's**, as its config says (`LcLmdhConfig.ts`), and so are the Scirocco's measured ones
-//!   below; the KA100's config splits its own.
+//!   LC-LMDh's is the **whole car's**, as its config says (`LcLmdhConfig.ts`), and so are the Scirocco's and
+//!   the M6's measured ones below; the KA100's config splits its own.
 //!
 //! The rest have the same fields in the same format with no label, so they are read the same way by **[analogy]**. What
 //! it would cost if that is wrong: the balance, as the front axle's share of the weight in points and the load
@@ -262,6 +284,22 @@
 //! SAE 1999-01-1336). On V4 its whole car has pitch 1393, roll 293 and yaw 1420 kg m² [class analogue: the 1986 Ford
 //! Escort XR3i of that database, 1039 kg on a wheelbase within 1 cm of the Scirocco's, 1491, 337 and 1519 kg m², scaled to
 //! the Scirocco's mass, wheelbase and track]. The config's: 1806, 386 and 1831.
+//!
+//! The bmw-m6-gt3's config takes all three from one box of its outside size (4.944 × 2.046 × 1 m), as if the weight were
+//! spread evenly to its bumpers, and the wheels come on top: 3451 kg m² of yaw at its garage weight (1427 kg with 22 kg of
+//! fuel). On V4 its whole car has what measured road cars of its size have [analogue: no GT car's inertia is published],
+//! the middle of two sets, each a rule fitted to its cars:
+//!
+//! | kg m², 22 kg of fuel | NHTSA, 66 passenger cars | Milan, 41 cars | V4 | The config's |
+//! |---|---|---|---|---|
+//! | yaw | 0.0831 · M · L² = 2844 | 0.852 · M/12 · (L² + W²) = 2855 | 2850 | 3451 |
+//! | pitch | 0.0799 · M · L² = 2734 | 0.823 · M/12 · (L² + H²) = 2507 | 2620 | 2997 |
+//! | roll | 0.167 · M · track² = 723 | 0.757 · M/12 · (W² + H²) = 523 | 620 | 662 |
+//!
+//! NHTSA: SAE 1999-01-1336, the fits' own; eight cars in ten lie within −6 and +16 % in yaw. Milan: Previati, Mastinu and
+//! Gobbi, World Electric Vehicle Journal 2024, 15, 266, eight in ten within 10 %. L is the body's 4.898 m without the
+//! splitter, W 2.046, the track 1.74 and H 1.275 m [est: the road car's 1.37 m less what other GT cars' roofs come down; 0.06 m
+//! either way is 0.3 % in pitch and 3 % in roll].
 //!
 //! **Differential** ([`diff_share`], [`lc_sim::vehicle::VehiclePhysics::set_v4_diff_share`]): the solve's locking is each
 //! side's own, so while the differential slips its half-shafts differ by 2 · (preload + k · T). These cars' data gives
@@ -974,6 +1012,8 @@ pub struct AppliedCalibration {
     /// The dry compounds' peak slip angles and stiffness along the tyre, front and rear, before their grip moves them
     /// ([`slick_peaks`]).
     pub slick_peaks: Option<[SlickPeak; 2]>,
+    /// `camberData.dcamber0` and `dcamber1` at both ends, with no table ([`gt_camber_grip`]).
+    pub gt_camber_grip: Option<[f64; 2]>,
     /// The dry compounds' peak friction past a load, in place of the config's curve there.
     pub load_curve: Option<LoadCurve>,
     /// `brakes.maxTorqueNm`.
@@ -1077,6 +1117,7 @@ impl AppliedCalibration {
                 grip: grip_scale(id),
                 gt_tyre: gt_tyre(id),
                 slick_peaks: slick_peaks(id),
+                gt_camber_grip: gt_camber_grip(id),
                 load_curve: tyre_load_curve(id),
                 brake_torque_nm: brake_torque_nm(id),
                 brake_disc_material: brake_disc_material(id),
@@ -1120,7 +1161,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.gt_camber_grip.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -1161,7 +1202,7 @@ impl AppliedCalibration {
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, frontHardpoints and rearHardpoints: [[x, y, z], …],
     /// tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]`, `aeroYawGain`, `camberTrimDeg: [front, rear]`, `torqueAnchors: [[rpm, Nm], …]` and `trackWidthsM: [front, rear]` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gtCamberGrip: [per rad, per rad²]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]`, `aeroYawGain`, `camberTrimDeg: [front, rear]`, `torqueAnchors: [[rpm, Nm], …]` and `trackWidthsM: [front, rear]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1237,6 +1278,9 @@ impl AppliedCalibration {
         }
         if let Some(p) = self.slick_peaks {
             json["slickPeaks"] = lc_sim::serde_json::json!(p.map(|a| [a.angle_deg, a.long_stiffness]));
+        }
+        if let Some(c) = self.gt_camber_grip {
+            json["gtCamberGrip"] = lc_sim::serde_json::json!(c);
         }
         if let Some(d) = self.diff_coast_preload {
             json["diffCoastPreload"] = lc_sim::serde_json::json!(d);
@@ -1381,6 +1425,25 @@ pub fn slick_peaks(car_id: &str) -> Option<[SlickPeak; 2]> {
     match physics_model(car_id) {
         "amg-gt3" | "lc-gt3" => Some([6.12, 6.06].map(|angle_deg| SlickPeak { angle_deg, long_stiffness: 1.05 })),
         _ => None,
+    }
+}
+
+/// A GT car's sideways grip against the wheel's camber into the corner, `1 + a γ + b γ²` (γ in rad): `a` and `b`, at both
+/// ends and on every compound, in place of its config's figures and table (the module's **Camber grip**).
+#[must_use]
+pub fn gt_camber_grip(car_id: &str) -> Option<[f64; 2]> {
+    gt_tyre(car_id).map(|_| [1.65, -14.0])
+}
+
+/// Car `car_id`'s camber grip on `config`'s tyres ([`gt_camber_grip`]). The rear's override gives way to the front's figures.
+fn apply_gt_camber_grip(car_id: &str, config: &mut CarPhysicsConfig) {
+    let Some([a, b]) = gt_camber_grip(car_id) else { return };
+    for data in config.tyre_compounds.values_mut() {
+        let c = &mut data.camber_data;
+        (c.dcamber0, c.dcamber1, c.dcamber_lut) = (a, b, None);
+        if let Some(r) = data.rear_override.as_mut().and_then(|o| o.camber_data.as_mut()) {
+            (r.dcamber0, r.dcamber1, r.dcamber_lut) = (None, None, None);
+        }
     }
 }
 
@@ -1925,6 +1988,8 @@ pub fn body_box_m(car_id: &str) -> Option<[f64; 3]> {
 pub fn whole_car_inertia_kg_m2(car_id: &str) -> Option<[f64; 3]> {
     match physics_model(car_id) {
         "vw-scirocco-gtx" => Some([1393.0, 1420.0, 293.0]),
+        // The table's less the fuel's 16 and 16, at the config's 1395 kg, which `apply_mass` scales to V4's 1405
+        "bmw-m6-gt3" => Some([2585.0, 2814.0, 615.0]),
         _ => None,
     }
 }
@@ -2054,7 +2119,7 @@ pub fn mass_figures(car_id: &str) -> MassFigures {
             | "vanwall-680" | "nissan-r33-jgtc" | "mx5-gt4" | "copa-montana" | "ligier-jsp4" | "zonda-c12r" | "f1-2007" | "cat04" | "mclaren-mp4-13" | "fr35-2014" | "mx5-cup"
     );
     let inertia = match id {
-        "lc-lmdh" | "vw-scirocco-gtx" => InertiaFigure::WholeCar,
+        "lc-lmdh" | "vw-scirocco-gtx" | "bmw-m6-gt3" => InertiaFigure::WholeCar,
         "ka100" => InertiaFigure::BodyWithHubYaw,
         _ => InertiaFigure::Body,
     };
@@ -2908,6 +2973,7 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_relaxation(car_id, config);
     apply_dx_curve(car_id, config);
     apply_cold_pressure(car_id, config);
+    apply_gt_camber_grip(car_id, config);
     let change = |compound: PhysicsTyreCompound, data: &TyresCompoundData| -> Option<[TyreChange; 2]> {
         let [(mu_f, peak_f), (mu_r, peak_r)] = axle_tyres(data);
         Some([TyreChange::dry(car_id, compound, 0, mu_f, peak_f)?, TyreChange::dry(car_id, compound, 1, mu_r, peak_r)?])

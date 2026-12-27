@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, cold_pressure_psi, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, coast_scale, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{apply_grip_and_brakes, AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, cold_pressure_psi, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_camber_grip, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, coast_scale, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -225,6 +225,43 @@ fn the_amgs_slicks_peak_from_their_datas_slip_on_v4_only() {
     // The other GT cars' data is their config's
     for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "bmw-m6-gt3", "lc-lmdh"] {
         assert_eq!(slick_peaks(id), None, "{id}");
+    }
+}
+
+/// A GT car's tyres hold sideways against camber by one law, `1 + 1.65 γ − 14 γ²`, at both ends and on every compound,
+/// whatever its config has: the AMG's flatter figures and the rear's own ones, or the M6's table. V3 keeps the config's.
+#[test]
+fn the_gt_cars_have_one_camber_grip_on_v4_only() {
+    let json = builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json;
+    let amg = CarPhysicsConfig::from_json_str(json).unwrap();
+    // The same car with a table in front and one behind, which the physics would take over the figures
+    let mut table = amg.clone();
+    for t in table.tyre_compounds.values_mut() {
+        t.camber_data.dcamber_lut = Some(vec![[-90.0, 0.5], [0.0, 1.0], [90.0, 0.5]]);
+        t.rear_override.as_mut().unwrap().camber_data.as_mut().unwrap().dcamber_lut = t.camber_data.dcamber_lut.clone();
+    }
+    for base in [&amg, &table] {
+        for id in ["porsche-911-rsr", "ferrari-488-gte", "aston-vantage-gte", "amg-gt3", "bmw-m4-gt3", "lc-gt3", "bmw-m6-gt3"] {
+            assert_eq!(gt_camber_grip(id), Some([1.65, -14.0]), "{id}");
+            let mut c = base.clone();
+            apply_grip_and_brakes(id, &mut c);
+            assert_eq!(c.tyre_compounds.len(), 5, "three slicks and two rain tyres");
+            for (k, t) in &c.tyre_compounds {
+                let (cam, was) = (&t.camber_data, &base.tyre_compounds[k].camber_data);
+                assert_eq!((cam.dcamber0, cam.dcamber1, &cam.dcamber_lut), (1.65, -14.0, &None), "{id} {k:?} in front");
+                // Camber's own slip and its grip along the tyre stay the config's
+                assert_eq!((cam.camber_gain, cam.dcamber0_x, cam.dcamber1_x), (was.camber_gain, was.dcamber0_x, was.dcamber1_x), "{id} {k:?}");
+                let (rear, was) = [t, &base.tyre_compounds[k]].map(|t| t.rear_override.as_ref().unwrap().camber_data.as_ref().unwrap()).into();
+                assert_eq!((rear.dcamber0, rear.dcamber1, &rear.dcamber_lut), (None, None, &None), "{id} {k:?}: the rear takes the front's");
+                assert_eq!(rear.camber_gain, was.camber_gain, "{id} {k:?}");
+            }
+        }
+    }
+    for id in ["amg-gt3", "bmw-m6-gt3"] {
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id).0.tyre_compounds, amg.tyre_compounds, "{id} on V3");
+    }
+    for id in ["lc-lmdh", "nissan-gtr-gt1", "mx5-cup"] {
+        assert_eq!(gt_camber_grip(id), None, "{id}");
     }
 }
 
