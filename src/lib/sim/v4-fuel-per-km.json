@@ -21,7 +21,7 @@
     "lc-gt3": {"circuit":"spielberg","key":"d60c6d9e960ba149","kgPerKm":0.4595,"kmh":166.7,"laps":3},
     "lc-lmdh": {"circuit":"spielberg","key":"efd8e6bb2960028c","kgPerKm":0.3663,"kmh":190.9,"laps":3},
     "lc25": {"circuit":"istanbul_park","key":"12985080482a1440","kgPerKm":0.3361,"kmh":232.7,"laps":3},
-    "lc26": {"circuit":"istanbul_park","key":"dc6d9ef096c23bc2","kgPerKm":0.2664,"kmh":219.2,"laps":3},
+    "lc26": {"circuit":"istanbul_park","key":"5e7c289bbbb3dade","kgPerKm":0.2665,"kmh":219.1,"laps":3},
     "legends-car": {"circuit":"spielberg","key":"a34dfc7f6020eaec","kgPerKm":0.1584,"kmh":133.0,"laps":3},
     "liana": {"circuit":"rwanda_official","key":"7638f817f4995bee","kgPerKm":0.1559,"kmh":107.7,"laps":3},
     "ligier-jsp4": {"circuit":"spielberg","key":"142e3a3c91a57e71","kgPerKm":0.3212,"kmh":159.3,"laps":3},

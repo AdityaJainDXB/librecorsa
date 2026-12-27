@@ -395,7 +395,7 @@
       {"kmh":70,"water":1,"bias":0,"gear":1,"g":0.747,"best":0.145,"from":0.138,"lock":0.146,"wheel":0,"free":0.064,"catch":0.106},
       {"kmh":120,"water":1,"bias":0,"gear":2,"g":0.564,"best":0.095,"from":0.089,"lock":0.101,"wheel":0,"free":0.026,"catch":0.05}
     ]},
-    {"id":"lc26","key":"db0d0a0ce27874fc","bias":0.56, "windows": [
+    {"id":"lc26","key":"61036bbf04b2582d","bias":0.56, "windows": [
       {"kmh":70,"water":0,"bias":0,"gear":1,"g":1.896,"best":0.466,"from":0.449,"lock":0.467,"wheel":0,"free":0.264,"catch":0.353},
       {"kmh":100,"water":0,"bias":0,"gear":1,"g":2.14,"best":0.51,"from":0.49,"lock":0.511,"wheel":1,"free":0.257,"catch":0.384},
       {"kmh":120,"water":0,"bias":0,"gear":2,"g":2.404,"best":0.554,"from":0.532,"lock":0.56,"wheel":1,"free":0.259,"catch":0.396},
