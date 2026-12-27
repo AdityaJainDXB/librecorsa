@@ -155,7 +155,7 @@ pub const GGV4_COPA_MONTANA: GgvTable = GgvTable {
 pub const GGV4_EURONASCAR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
     lat_g: &[1.149, 1.175, 1.212, 1.23, 1.258, 1.276, 1.322, 1.348],
-    brake_g: &[1.293, 1.345, 1.36, 1.383, 1.423, 1.47, 1.516, 1.576],
+    brake_g: &[1.251, 1.334, 1.363, 1.387, 1.425, 1.47, 1.511, 1.569],
     accel_g: &[0.704, 0.37, 0.429, 0.309, 0.211, 0.136, -0.249, -0.305],
     compression_gain: 1.0,
     lock_road_deg: 270.0 / 14.0,
@@ -470,7 +470,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("chaparral-2d", "f2c0ba25f8f725f2"),
     ("chaparral-2d-67", "311cfd7434b134f0"),
     ("copa-montana", "99ae68b5b8b4023b"),
-    ("euronascar", "5f0f56777bc139ab"),
+    ("euronascar", "62891a9a1475b609"),
     ("f1-2007", "5d715241f989a536"),
     ("f12026-car", "aaec1fcc4bcb4278"),
     ("ferrari-488-gte", "75fc00a1d8717614"),

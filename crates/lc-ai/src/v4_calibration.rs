@@ -1712,6 +1712,16 @@ pub fn brake_front_share(car_id: &str) -> Option<f64> {
         // [derived: ideal braking distribution], as the Copa's: the front axle's share of the grip with both axles at their
         // peak is 74.4 % at 60 km/h falling to 71.3 % at 220, at 1.54 g. Its data's 64 % locked the rears first
         "mx5-cup" => Some(0.73),
+        // [derived: corner-entry braking stability within the car's own 52–80 % cockpit adjuster (0.5 % steps); parity only,
+        // no real baseline bias is published] At 140 km/h (top of 2nd gear, 5.265 overall ratio, ~5650 rpm), lifting and
+        // applying 30 % brake adds ~285 N·m of V8 overrun braking onto the rear axle on top of the service brake, pushing
+        // total rear retarding torque (~39.7 %) past the rear axle's vertical load share (~38.9 % under 0.45 g braking,
+        // lighter still with the rear-mounted fuel tank near empty) and saturating the unloaded inside rear tyre in combined
+        // slip (0.189 rad at 68 %, 0.220 rad at 4 kg fuel). In the adjuster's 0.5 % steps, 70.5 % is the lowest click that
+        // keeps the 140 km/h light-brake swing below 0.14 rad across the full 4–74 kg fuel range (0.118 rad at 30 kg,
+        // recovering to 0.096 rad by 1.5 s; 0.123 rad at 22 kg; 0.133 rad at 4 kg) while keeping fronts-first straight-line
+        // locking and V3 at 68 %
+        "euronascar" => Some(0.705),
         _ => None,
     }
 }

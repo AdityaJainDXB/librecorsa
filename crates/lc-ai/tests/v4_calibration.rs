@@ -1095,7 +1095,7 @@ fn the_december_cars_brake_to_their_tyre_limit_fronts_first_on_v4_only() {
         ("mx5-cup", 2570.0, Some(0.73), 220),
         ("mclaren-mp4-13", 4430.0, Some(0.565), 310),
         ("fr35-2014", 4430.0, Some(0.57), 280),
-        ("euronascar", 3680.0, None, 240),
+        ("euronascar", 3680.0, Some(0.705), 240),
         ("legends-car", 1205.0, Some(0.655), 190),
     ] {
         assert_eq!((brake_torque_nm(id), brake_front_share(id), ts_parity(id)), (Some(nm), share, false), "{id}");
@@ -1688,5 +1688,38 @@ fn the_cars_whose_rules_ban_inerters() {
     }
     for id in ["f1-2007", "audi-r8-hit", "mtr-496r", "amg-gt3", "a-mod"] {
         assert!(!inerters_banned(id), "{id}");
+    }
+}
+
+/// The Euro NASCAR starts at its 70.5 % V4 base brake bias while V3 keeps the config's 68 %, and cockpit/garage
+/// manual bias adjustments still move the bias freely inside its 52–80 % adjuster range.
+#[test]
+fn the_euronascar_runs_its_v4_brake_bias_and_takes_manual_bias_adjustments() {
+    assert_eq!(brake_front_share("euronascar"), Some(0.705));
+    let Some(config) = fleet_config("euronascar") else {
+        println!("SKIP  euronascar's own config: the fleet is not exported here");
+        return;
+    };
+    let mut v3 = SimWorld::on_flat_ground_v3();
+    v3.register_car_config_json(70, &format!(r#"{{"config": {config}, "carId": "euronascar"}}"#)).unwrap();
+    v3.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+    assert!((v3.cars()[0].vehicle.brake_bias() - 0.68).abs() < 1e-12, "V3 must keep 0.68");
+
+    let mut v4 = SimWorld::on_flat_ground();
+    v4.register_car_config_json(70, &format!(r#"{{"config": {config}, "carId": "euronascar"}}"#)).unwrap();
+    v4.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+    assert!((v4.cars()[0].vehicle.brake_bias() - 0.705).abs() < 1e-12, "V4 must start at 0.705");
+
+    for pct in [68.0, 72.0, 66.0, 70.5] {
+        v4.set_live_controls_json(0, &format!(r#"{{"brakeBiasPct": {pct}}}"#)).unwrap();
+        assert!((v4.cars()[0].vehicle.brake_bias() - pct / 100.0).abs() < 1e-9, "manual bias {pct}%");
+    }
+
+    for kmh in (100..=240).step_by(30).map(f64::from) {
+        for ramp in [0.1, 0.2, 1.0] {
+            let [front, rear] = locks_at("euronascar", &config, kmh, ramp);
+            let front = front.unwrap_or_else(|| panic!("euronascar never locks its fronts from {kmh} km/h (ramp {ramp} s)"));
+            assert!(rear.is_none_or(|r| r >= front), "euronascar locks rears first from {kmh} km/h (ramp {ramp} s): {front} vs {rear:?}");
+        }
     }
 }
