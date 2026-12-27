@@ -137,7 +137,7 @@ function measureFull(gc: () => void): number {
     wheelSlipAnglesDeg: page4([1, 2, 3, 4]),
     wheelLoadsN: page4([4000, 4000, 5000, 5000]),
     suspensionTravelMm: page4([10, 10, 10, 10]),
-    frontDownforceN: 1600,
+    frontDownforceN: 1600.25,
     wheelKerbHit: page4([0.2, 0, 0.1, 0]),
     kerbHitHz: [25.5, 0.5],
     engineStalled: false,
@@ -162,6 +162,8 @@ function measureFull(gc: () => void): number {
   const hubY = p8.wheelHubY as Float32Array;
   const loads = hud.wheelLoadsN as number[];
   const travel = hud.suspensionTravelMm as number[];
+  const kerbHits = hud.wheelKerbHit as number[];
+  const kerbHz = hud.kerbHitHz as number[];
   let f = 0;
   // The TS car makes a new tuner state each step: made outside the measured loop, as its sim does
   const tuners = Array.from({ length: N }, (_, i) => ({ tcLevel: i % 5, tcCutFraction: 0.1 }));
@@ -183,9 +185,13 @@ function measureFull(gc: () => void): number {
         r8.wheelRpm[j] = 600 + 10 * wave;
         loads[j] = 4500 + 300 * wave;
         travel[j] = 10 + 2 * wave;
+        kerbHits[j] = 0.2 + 0.1 * wave;
       }
+      kerbHz[0] = 25.5 + 4 * wave;
+      kerbHz[1] = 12.5 - 2 * wave;
       p8.speedKmh = 180 + 5 * wave;
       p8.steerAngle = 0.02 * wave;
+      (hud as { frontDownforceN: number }).frontDownforceN = 1600.25 + 200 * wave;
       (hud as { currentLapTimeMs: number }).currentLapTimeMs += 2.5;
       (hud as { fuelKg: number }).fuelKg -= 1e-4;
       if (doUpdate) b8.update(p8, pos, ID, full, null, 1 / 60, hud, r8);

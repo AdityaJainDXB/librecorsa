@@ -909,8 +909,12 @@ export class V4VisualBridge {
     // Car-to-car contact: V4's own with the cars of a V4 field (`contactSource`), never the shadow's
     t.carContact = this.contactSource?.() ?? undefined;
     // V4's front aero downforce from the HUD frame when finite; NaN (neutral compensation) otherwise, never the shadow's
-    const dfFront = hud?.frontDownforceN;
-    t.frontDownforceN = dfFront !== undefined && Number.isFinite(dfFront) ? dfFront : NaN;
+    // (in branches, never `hud?.frontDownforceN`: a double merged with undefined boxes 16 B on every frame drawn)
+    if (hud !== null && hud.frontDownforceN !== undefined && Number.isFinite(hud.frontDownforceN)) {
+      t.frontDownforceN = hud.frontDownforceN;
+    } else {
+      t.frontDownforceN = NaN;
+    }
     t.tireDirtyLevel = line !== null ? line.dirt : CLEAN_TYRES;
     const ch = baseTel.f12026;
     if (ch) {
