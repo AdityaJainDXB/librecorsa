@@ -78,6 +78,9 @@ pub struct V4TyreState {
     /// A wheel under the ground that carries it: it stands on ground held down to it (its `contact_y`) until that has
     /// come up to the real one (`VehiclePhysics::raise_sunk_ground`).
     pub sunk: [bool; 4],
+    /// Each corner's contact-patch aligning moment last sub-step (N m), before the belt: what V4's steering
+    /// compliance reads so rack-only trail shaping leaves chassis compliance untouched.
+    pub patch_mz: [f64; 4],
 }
 
 /// The V4 tyre's lasting state: what a tyre carries through a placement and across a stint (heat beyond the V3

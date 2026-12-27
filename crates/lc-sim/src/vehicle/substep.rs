@@ -36,7 +36,9 @@ use crate::tyre_flash_thermal::evaluate_dry_overheat_grip;
 use crate::v4::PhysicsModel;
 use super::body_ground::WHEEL_LEAN_UP;
 use crate::v4::belt::{BeltLoads, BeltParams, LongitudinalLink, PatchCoupling};
-use crate::v4::brush_v4::{BrushV4Input, BrushV4Output, BrushV4Params, brush_v4_curve, hold_slips, smooth_sign, stored_slip};
+use crate::v4::brush_v4::{
+    BrushV4Input, BrushV4Output, BrushV4Params, brush_v4_curve, hold_slips, rack_pneumatic_trail, smooth_sign, stored_slip,
+};
 use crate::v4::suspension_v4::{
     AxleV4, BODY_ACC_LIMIT_MS2, HEAVE_INERTER_BASE_KG, HubAxleStep, V4SuspensionParams, corner_damper, damper_knee_scale,
     heave_inertance_kg, join_solid_axle, solid_axle_at, step_hub_axle,
@@ -670,7 +672,7 @@ impl VehiclePhysics {
                 // The lateral force bends the steering toward straight; filtered (~15 ms) so the force loop stays stable.
                 // V4: by its torque on the kingpin, which the tyre's own trail drops out of toward the limit
                 let target = if v4 {
-                    v4_compliance_rad(self.steer_compliance_rad_per_n, w.fy, w.mz_rack, w.caster_trail_m, w.patch_half_length_m)
+                    v4_compliance_rad(self.steer_compliance_rad_per_n, w.fy, self.v4.patch_mz[i], w.caster_trail_m, w.patch_half_length_m)
                 } else {
                     -self.steer_compliance_rad_per_n * w.fy
                 };
@@ -913,6 +915,7 @@ impl VehiclePhysics {
                 let cfa;
                 let cfk;
                 let mut v4o = BrushV4Output::default();
+                let mut v4_half_length_m = 0.0;
                 if let (true, Some(bt)) = (v4, tyre.brush.as_ref()) {
                     // V4: the three-strip brush on the lagged slips, the belt's motion and the road's unevenness
                     tan_peak = brush_peak_slip_tan(bt, fz, base, w.pressure_psi / td.pressure_data.optimal_psi) * (1.0 + w.grain_level);
@@ -920,11 +923,12 @@ impl VehiclePhysics {
                     // Lifted strips shed their grip load; the water wedge shortens the patch
                     let (grip_load, grip_shares, length_scale) =
                         wv4.as_ref().map_or((1.0, sh, 1.0), |o| (o.grip_load_share, o.grip_shares, o.half_length_scale));
+                    v4_half_length_m = lc_track::enveloping::patch_half_length_m(r0, w.deflection) * length_scale;
                     // The brush's strips peak together at the data's peak slip, its small-slip stiffness the compound's
                     let bp = BrushV4Params {
                         tan_peak,
                         long_stiffness_mult: bt.long_stiffness_mult,
-                        half_length_m: lc_track::enveloping::patch_half_length_m(r0, w.deflection) * length_scale,
+                        half_length_m: v4_half_length_m,
                         width_m: geo_width,
                         slide: tyre.v4_slide.built(self.v4_tyre_construction).at(w_wetness),
                         strip_rate_n_m: w.vertical_rate / 3.0,
@@ -1052,9 +1056,11 @@ impl VehiclePhysics {
                 w.patch_half_length_m = contact_half_length_m(r0, w.deflection);
                 let trail0 = model.trail_share.map_or(w.patch_half_length_m / 3.0, |t| w.patch_half_length_m * t);
                 if v4 {
-                    // V4: the brush's own trail; the belt carries it to the rim, and the rack feels it as it is here
+                    // V4: the patch's bare brush aligning moment drives the belt and steering compliance; the rack feels
+                    // the progressive blended trail on the same wet-shortened patch half-length (wet loss applied once).
+                    self.v4.patch_mz[i] = v4o.mz_align;
                     w.mz = v4o.mz_align;
-                    w.mz_rack = w.mz;
+                    w.mz_rack = -v4o.fy * rack_pneumatic_trail(v4_half_length_m, v4o.slip_norm);
                     w.mx = v4o.mx_overturn;
                     w.pneumatic_trail_m = v4o.pneumatic_trail_m;
                     w.sliding_fraction = v4o.sliding_fraction;
@@ -1107,6 +1113,9 @@ impl VehiclePhysics {
                 w.mx = 0.0;
                 w.pneumatic_trail_m = 0.0;
                 w.sliding_fraction = 0.0;
+                if v4 {
+                    self.v4.patch_mz[i] = 0.0;
+                }
             }
             w.twist_steer_rad = w.steer_rad - cmd_steer_rad;
             let mut fz_hub = fz;

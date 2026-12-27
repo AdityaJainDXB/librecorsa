@@ -141,6 +141,17 @@ pub fn pneumatic_trail(a: f64, theta: f64) -> f64 {
     (a / 3.0) * free * free * free / (free + theta * theta / 3.0)
 }
 
+/// The rack's pneumatic trail `(a/3) · ((1 − θ)² + θ · brush_trail_share(θ))` (zero once sliding):
+/// matches the brush's zero-slip trail `a/3` and falls smoothly toward zero at `θ = 1`, staying above the
+/// bare rigid-brush curve through moderate slip as a compliant carcass does ([`crate::steering_torque::rack_trail_share`]).
+#[must_use]
+pub fn rack_pneumatic_trail(a: f64, theta: f64) -> f64 {
+    if !theta.is_finite() || theta >= 1.0 {
+        return 0.0;
+    }
+    (a / 3.0) * crate::steering_torque::rack_trail_share(js::max(0.0, theta), false)
+}
+
 /// The strips' loads: their shares of `fz`, each raised by the road standing `strip_dz` higher under it, held above
 /// [`MIN_STRIP_SHARE`] and summing to `fz`.
 #[must_use]
@@ -574,5 +585,66 @@ mod tests {
         let l = strip_loads(4000.0, &[1.0 / 3.0; 3], &[0.004, 0.0, -0.004], 90_000.0);
         assert!(l[0] > l[1] && l[1] > l[2]);
         assert!((l[0] + l[1] + l[2] - 4000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn rack_trail_stays_progressive_past_bare_brush_peak() {
+        let a = 0.08;
+        let t0 = a / 3.0;
+        // Boundary and non-finite guards
+        assert!((rack_pneumatic_trail(a, 0.0) - t0).abs() < 1e-15);
+        assert!((rack_pneumatic_trail(a, -0.2) - t0).abs() < 1e-15);
+        assert_eq!(rack_pneumatic_trail(a, 1.0), 0.0);
+        assert_eq!(rack_pneumatic_trail(a, 1.5), 0.0);
+        assert_eq!(rack_pneumatic_trail(a, f64::NAN), 0.0);
+        assert_eq!(rack_pneumatic_trail(a, f64::INFINITY), 0.0);
+        // C¹ arrival at θ = 1 (zero slope as the patch finishes sliding)
+        assert!(rack_pneumatic_trail(a, 1.0 - 1e-4) / 1e-4 < 1e-3 * a);
+
+        // Peak aligning moment shifts past bare brush's θ = 0.25 to θ ≈ 0.312 and stays progressive through 0.75
+        let mz_share = |th: f64, rack: bool| {
+            let t = if rack { rack_pneumatic_trail(a, th) } else { pneumatic_trail(a, th) };
+            force_share(th) * (t / t0)
+        };
+        let (mut peak_bare, mut peak_rack) = ((0.0, 0.0), (0.0, 0.0));
+        for k in 1..=1000 {
+            let th = f64::from(k) / 1000.0;
+            let (mb, mr) = (mz_share(th, false), mz_share(th, true));
+            if mb > peak_bare.1 {
+                peak_bare = (th, mb);
+            }
+            if mr > peak_rack.1 {
+                peak_rack = (th, mr);
+            }
+        }
+        assert!((peak_bare.0 - 0.25).abs() < 0.005, "bare peak at θ = {}", peak_bare.0);
+        assert!((0.29..=0.34).contains(&peak_rack.0), "rack peak at θ = {}", peak_rack.0);
+        assert!(peak_rack.1 > 1.25 * peak_bare.1, "rack peak {} vs bare {}", peak_rack.1, peak_bare.1);
+
+        // Ratios at θ = 0.3, 0.5, 0.75, 1.0, 1.5
+        for (th, want_t_share, min_mz_of_peak) in [(0.3, 0.630_959, 0.98), (0.5, 0.357_143, 0.70), (0.75, 0.089_286, 0.18)] {
+            let t_rack = rack_pneumatic_trail(a, th);
+            let t_bare = pneumatic_trail(a, th);
+            assert!((t_rack / t0 - want_t_share).abs() < 1e-4, "θ = {th}: {} vs {want_t_share}", t_rack / t0);
+            assert!(t_rack > t_bare, "θ = {th}: rack {t_rack} should exceed bare {t_bare}");
+            let of_peak = mz_share(th, true) / peak_rack.1;
+            assert!(of_peak >= min_mz_of_peak, "θ = {th}: Mz/Mz_peak = {of_peak} < {min_mz_of_peak}");
+        }
+        assert_eq!(mz_share(1.0, true), 0.0);
+        assert_eq!(mz_share(1.5, true), 0.0);
+
+        // Monotone fall from peak to θ = 1
+        let mut prev = peak_rack.1;
+        for k in 320..=1000 {
+            let m = mz_share(f64::from(k) / 1000.0, true);
+            assert!(m <= prev + 1e-12, "non-monotone at k={k}: {m} > {prev}");
+            prev = m;
+        }
+
+        // Raw brush_v4 output still carries the bare parabolic brush trail
+        let mut o = BrushV4Output::default();
+        brush_v4(&params(), &input(0.06), &mut o);
+        assert!((o.pneumatic_trail_m - pneumatic_trail(0.08, 0.5)).abs() < 1e-12);
+        assert!((o.mz_align + o.fy * pneumatic_trail(0.08, 0.5)).abs() < 1e-9);
     }
 }
