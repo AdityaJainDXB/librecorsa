@@ -980,6 +980,7 @@ fn ai_laps(mut w: SimWorld, car: &Car, grip: f64, n: usize, out_laps: usize, own
     let s0 = len - 600.0f64.min(0.4 * len);
     let (x, y, z) = track.world_pos(s0, 0.0);
     w.spawn_car(0, CODE, x, y, z, track.heading_rad(s0), 20.0).expect("spawns");
+    w.set_field_car(0, true).expect("field car");
     match own {
         None => w.enable_ai_driver_on_line(0, 1, &format!(r#"{{"skill": 1.0, "gripScale": {grip}}}"#)).expect("driver"),
         Some(t) => {

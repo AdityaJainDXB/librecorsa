@@ -110,11 +110,13 @@ pub struct FieldCar {
     /// are its whole traffic logic, as a TS field car's, so the driver's own passing and following stand down and the
     /// bias is taken as sent (the page eases it).
     pub page_driven: bool,
+    /// Driven as one of the field's though it may be at grid place 0 ([`SimWorld::set_field_car`]).
+    pub as_field: bool,
 }
 
 impl Default for FieldCar {
     fn default() -> Self {
-        Self { line: None, limits: None, own_lock_rad: None, withdrawn: false, hold: HoldMode::Free, release_at: None, cap_ms: f64::INFINITY, bias_m: 0.0, bias_now_m: 0.0, page_driven: false }
+        Self { line: None, limits: None, own_lock_rad: None, withdrawn: false, hold: HoldMode::Free, release_at: None, cap_ms: f64::INFINITY, bias_m: 0.0, bias_now_m: 0.0, page_driven: false, as_field: false }
     }
 }
 
@@ -338,6 +340,24 @@ impl SimWorld {
         Ok(n)
     }
 
+    /// Drives grid place `car_idx`'s car as one of the field's from now on (`on`), or as its place has it: for a headless
+    /// tool that judges the AI with a car alone at place 0, which otherwise keeps the player's physics and lock. One of
+    /// the field's steps on the AI's lighter physics unless the world runs every car at 2 kHz, and a driver enabled from
+    /// now on is lent the lock its line needs. A page never calls this: its autopilot's car stays the player's.
+    ///
+    /// # Errors
+    /// No car at that place; nothing changes.
+    pub fn set_field_car(&mut self, car_idx: usize, on: bool) -> Result<(), WorldError> {
+        let k = self.slot_index(car_idx)?;
+        let slot = &mut self.slots[k];
+        slot.field.as_field = on;
+        slot.ai_lite = on || slot.car_index != 0;
+        if !on && slot.car_index == 0 {
+            slot.take_lock_back();
+        }
+        Ok(())
+    }
+
     /// Puts grid place `car_idx`'s car in the hands of an autonomous driver on line `line_id` (0: the AI track's centre),
     /// as [`Self::enable_ai_driver`] does, with its plan built on the car's measured g-g-v table (a V4 car's
     /// [`crate::ggv_tables_v4::ggv_table_v4`], else [`crate::ggv_tables::ggv_table`] of its physics model), its own full
@@ -348,7 +368,7 @@ impl SimWorld {
     ///
     /// A V4 car that can't turn on the line drives the quickest path near it that it can ([`line_within`]), and where the
     /// road has no room for one it is lent the lock that takes: an AI's car only, never grid place 0's, which is the
-    /// player's whoever drives it.
+    /// player's whoever drives it (unless a tool made it one of the field's, [`Self::set_field_car`]).
     ///
     /// # Errors
     /// No AI track, no car at that place, a line not loaded, or JSON that is not such a driver; nothing changes.
@@ -404,7 +424,7 @@ impl SimWorld {
         let slot = &mut self.slots[k];
         slot.field.line = Some((key.0, grip));
         slot.field.limits = own.map(|l| l.table);
-        if lock_kappa > limits.lock_kappa && slot.car_index != 0 {
+        if lock_kappa > limits.lock_kappa && (slot.car_index != 0 || slot.field.as_field) {
             slot.lend_lock(lc_math::det64::atan(lock_kappa * slot.vehicle.config.chassis.wheelbase));
         }
         self.plan_for_water(k, 0.0);

@@ -65,6 +65,7 @@ interface World {
   load_ai_track_json(json: string): void;
   load_ai_line(id: number, sn: Float64Array): number;
   enable_ai_driver(car: number, line: number, json: string): void;
+  set_field_car(car: number, on: boolean): void;
   set_car_fuel(car: number, kg: number, burns: boolean): void;
   set_damage_level(car: number, level: string): void;
   state_sha256_hex(): string;
@@ -359,9 +360,13 @@ export class V4Car {
    * driver on the circuit's line at that skill; else raw pedals (`step`). `own`: the physics of its own the car runs, made
    * on `vehicle` (a mod car's), registered and measured as the page does it (v4-own-cars.ts). `aids`: its driver layer
    * (`serializeDriverAidsJson`), over the page's. `registered`, on the flat pad only: what a page registered (envelopes by
-   * code), and the code to spawn, in place of `vehicle`'s own
+   * code), and the code to spawn, in place of `vehicle`'s own.
+   *
+   * A car with `driver` is driven as one of a race's AI cars (the field's lighter physics, and the lock its line needs),
+   * which is what a tool judging the AI wants. `asPlayer`: the driver only stands in for the player's hands, on the
+   * player's car
    */
-  static async create(vehicle: VehicleModelId, circuit: Circuit | null, start: Omit<StartPoint, 's'>, opts: { driver?: { skill: number; aggression: number }; line?: 'f1' | 'road' | string; fuelKg?: number; walls?: Uint8Array; damage?: 'off' | 'full'; own?: CarSimProfile | null; aids?: string; registered?: { code: number; configs: ReadonlyMap<number, string> } } = {}): Promise<V4Car> {
+  static async create(vehicle: VehicleModelId, circuit: Circuit | null, start: Omit<StartPoint, 's'>, opts: { driver?: { skill: number; aggression: number }; line?: 'f1' | 'road' | string; fuelKg?: number; walls?: Uint8Array; damage?: 'off' | 'full'; own?: CarSimProfile | null; aids?: string; registered?: { code: number; configs: ReadonlyMap<number, string> }; asPlayer?: boolean } = {}): Promise<V4Car> {
     let world: World;
     let end: () => void;
     const own = opts.own ?? null;
@@ -392,6 +397,7 @@ export class V4Car {
       if ((start.session?.car ?? sessionCar(circuit, vehicle, own).car).overtakingRules === undefined || road !== aiTrackJson(circuit.track)) world.load_ai_track_json(road);
       world.load_ai_line(1, fieldLine(circuit.track, line));
       const grip = own ? OWN_PHYSICS_PLAN_GRIP : v4PlanGrip(vehicle, circuit.id, planCheckFor(vehicle, line));
+      if (!opts.asPlayer) world.set_field_car(0, true);
       world.enable_ai_driver(0, 1, JSON.stringify({ ...opts.driver, ...(grip !== undefined ? { gripScale: grip } : {}) }));
     }
     if (opts.aids !== undefined) world.set_driver_aids(0, opts.aids);

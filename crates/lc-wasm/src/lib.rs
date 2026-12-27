@@ -459,6 +459,15 @@ impl WasmSimWorld {
         self.world.enable_ai_driver_on_line(car_idx as usize, line_id, json).map_err(|e| JsValue::from_str(&e))
     }
 
+    /// Grid place `car_idx`'s car driven as one of the field's (`SimWorld::set_field_car`): for a headless tool that
+    /// judges the AI with a car alone at place 0. Before `enable_ai_driver`; no page calls it.
+    ///
+    /// # Errors
+    /// No car there.
+    pub fn set_field_car(&mut self, car_idx: u32, on: bool) -> Result<(), JsValue> {
+        self.world.set_field_car(car_idx as usize, on).map_err(|e| js_err(&e))
+    }
+
     /// Changes grid place `car_idx`'s driver live: `{skill?, aggression?, lineOffsetM?, lookS?}`, as text.
     ///
     /// # Errors
