@@ -1145,5 +1145,28 @@
     "type": "freeroam",
     "downloadMb": 150,
     "quality": "sim"
+  },
+  {
+    "id": "madring",
+    "name": "Madring",
+    "layout": "Grand Prix (2026)",
+    "country": "Spain",
+    "city": "Madrid",
+    "lengthM": 5384.18,
+    "turns": 22,
+    "direction": "clockwise",
+    "dataUrl": "/tracks/madring/track_data.json",
+    "credit": {
+      "title": "Madring",
+      "author": "AdityaJainDXB",
+      "url": null,
+      "short": null,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "note": "Unofficial. Layout and buildings: OpenStreetMap contributors, ODbL. Ground heights and aerial photo: MDT05 and PNOA, CC BY 4.0 scne.es. Contains modified Copernicus Sentinel data 2026. Lap line and banking checked against OpenF1 car positions."
+    },
+    "type": "street",
+    "quality": "sim",
+    "defaultTimeOfDay": "golden_hour"
   }
 ]
