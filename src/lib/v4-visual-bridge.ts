@@ -101,6 +101,9 @@ export type V4HudReadings = Pick<CarTelemetry, "mgukPowerKw" | "ersBatteryPercen
       | "wheelSlipAnglesDeg"
       | "wheelLoadsN"
       | "suspensionTravelMm"
+      | "frontDownforceN"
+      | "wheelKerbHit"
+      | "kerbHitHz"
       | "engineStalled"
       | "clutch"
       | "lapInvalid"
@@ -617,7 +620,7 @@ export class V4VisualBridge {
     this.wallTime(t, raw ?? null);
     if (raw) this.simTimeMs = raw.simTimeS * 1000;
     this.overtakeLamp(t, base.telemetry, raw ?? null);
-    this.neutral(t, base, pose, raw ?? null);
+    this.neutral(t, base, pose, hud ?? null, raw ?? null);
     return tyres;
   }
 
@@ -874,11 +877,11 @@ export class V4VisualBridge {
   }
 
   /**
-   * What V4 doesn't publish: worked out from what it does (the turbo, the driveline, the tyres' dirt), else neutral
-   * rather than the shadow's (per-wheel kerb ridge hits: listeners fall back to the surfaces; the TC's throttle cut); car
-   * contacts V4's; the TC / ABS lamps V4's
+   * What V4 publishes through the HUD frame (front downforce, physical kerb hits) or works out from it (the turbo, the
+   * driveline, the tyres' dirt), else neutral rather than the shadow's (the TC's throttle cut; kerb hits/downforce when
+   * no HUD frame has arrived yet); car contacts V4's; the TC / ABS lamps V4's
    */
-  private neutral(t: CarTelemetry, base: V4VisualBase, pose: V4PoseLike, raw: V4HudRaw | null): void {
+  private neutral(t: CarTelemetry, base: V4VisualBase, pose: V4PoseLike, hud: V4HudReadings | null, raw: V4HudRaw | null): void {
     const baseTel = base.telemetry;
     const c = this.clock;
     const loaded = Number.isFinite(c[LOAD_T]);
@@ -901,12 +904,13 @@ export class V4VisualBridge {
     // Out of the pit box on the motor alone: the engine is off, and its speed reads none, as the TS car's
     t.iceOff = line !== null && line.electric;
     if (t.iceOff) t.rpm = 0;
-    t.wheelKerbHit = undefined;
-    t.kerbHitHz = undefined;
+    t.wheelKerbHit = hud?.wheelKerbHit;
+    t.kerbHitHz = hud?.kerbHitHz;
     // Car-to-car contact: V4's own with the cars of a V4 field (`contactSource`), never the shadow's
     t.carContact = this.contactSource?.() ?? undefined;
-    // (no front downforce from V4: the FFB's downforce compensation rests rather than follow the shadow's)
-    t.frontDownforceN = NaN;
+    // V4's front aero downforce from the HUD frame when finite; NaN (neutral compensation) otherwise, never the shadow's
+    const dfFront = hud?.frontDownforceN;
+    t.frontDownforceN = dfFront !== undefined && Number.isFinite(dfFront) ? dfFront : NaN;
     t.tireDirtyLevel = line !== null ? line.dirt : CLEAN_TYRES;
     const ch = baseTel.f12026;
     if (ch) {

@@ -250,7 +250,12 @@ function writeFrame(v: HudFrameView, i: number): void {
     v.set(F.brake_core_temp_c, 280 + 200 * Math.abs(Math.sin(s * 0.4 + c)), c);
     v.set(F.brake_pad_mu, 0.95 + 0.04 * Math.sin(s + c), c);
     for (let st = 0; st < 3; st++) v.set(F.tyre_band_wear, 0.01 * c + 0.02 * st + s * 0.0005, c * 3 + st);
+    v.set(F.wheel_kerb_hit, Math.min(1, 0.1 * c + 0.3 * Math.abs(Math.sin(s * 2 + c))), c);
   }
+  v.set(F.kerb_hit_hz, 24 + 8 * Math.abs(Math.sin(s)), 0);
+  v.set(F.kerb_hit_hz, 18 + 6 * Math.abs(Math.cos(s)), 1);
+  v.set(F.downforce_n, 1800 + 400 * Math.sin(s), 0);
+  v.set(F.downforce_n, 2400 + 500 * Math.sin(s), 1);
   v.set(F.total_power_kw, 420 + 300 * Math.sin(s * 1.1));
   // (a car under the 2026 rules: a recharge limit, no cap on the lap's deployment)
   v.set(F.ers_deploy_left_j, -1);
@@ -332,10 +337,18 @@ function mismatches(rt: SabHudRuntime, v: HudFrameView): string[] {
     eq(`brakeCoreTempsC[${c}]`, t.brakeCoreTempsC?.[c], Math.round(g(F.brake_core_temp_c, c)));
     eq(`brakePadMuFactor[${c}]`, t.brakePadMuFactor?.[c], Math.round(g(F.brake_pad_mu, c) * 1000) / 1000);
     for (let k = 0; k < 3; k++) eq(`tireBandWearPct[${c}][${k}]`, t.tireBandWearPct?.[c][k], Math.round(g(F.tyre_band_wear, c * 3 + (left ? 2 - k : k)) * 100));
+    eq(`wheelKerbHit[${c}]`, t.wheelKerbHit?.[c], g(F.wheel_kerb_hit, c));
+    eq(`raw.wheelKerbHit[${c}]`, r.wheelKerbHit[c], g(F.wheel_kerb_hit, c));
     for (let k = 0; k < 3; k++) eq(`raw.tyreSurfaceTempC[${c * 3 + k}]`, r.tyreSurfaceTempC[c * 3 + k], s[k]);
     eq(`raw.brakeDiscTempC[${c}]`, r.brakeDiscTempC[c], g(F.brake_disc_temp_c, c));
     eq(`raw.tyrePressureKpa[${c}]`, r.tyrePressureKpa[c], g(F.tyre_pressure_kpa, c));
   }
+  for (let side = 0; side < 2; side++) {
+    eq(`kerbHitHz[${side}]`, t.kerbHitHz?.[side], g(F.kerb_hit_hz, side));
+    eq(`raw.kerbHitHz[${side}]`, r.kerbHitHz[side], g(F.kerb_hit_hz, side));
+  }
+  eq("frontDownforceN", t.frontDownforceN, g(F.downforce_n, 0));
+  eq("raw.downforceFrontN", r.downforceFrontN, g(F.downforce_n, 0));
   eq("totalPowerKw", t.totalPowerKw, g(F.total_power_kw));
   eq("ersRechargeLimitJ", t.ersRechargeLimitJ, g(F.ers_recharge_limit_j) > 0 ? Math.round(g(F.ers_recharge_limit_j)) : undefined);
   eq("ersRechargeLeftJ", t.ersRechargeLeftJ, g(F.ers_recharge_limit_j) > 0 ? Math.round(g(F.ers_recharge_left_j)) : undefined);
@@ -947,6 +960,35 @@ function main(): void {
     check("none of it left is a reading", shown(2, 0, 0, 0) === "0 undefined undefined");
     check("no cap, a recharge limit: none of the deployment, the recharge left and limit", shown(3, -1, 8_500_000, 3_400_000) === "undefined 3400000 8500000");
     check("a car with neither", shown(4, -1, 0, 0) === "undefined undefined undefined");
+  });
+
+  run("pre-poll neutrality and sanitization for frontDownforceN, wheelKerbHit and kerbHitHz", () => {
+    const buf = new ArrayBuffer(HudFrame.size);
+    const seed = { ...baseTelemetry(), frontDownforceN: 3456, wheelKerbHit: [0.9, 0.9, 0.9, 0.9], kerbHitHz: [42, 42] } as CarTelemetry;
+    const rt = new SabHudRuntime(buf, seed, { scheduler: null });
+    const before = rt.getSnapshot();
+    check("before first poll: neutral (no starting telemetry leakage)", Number.isNaN(before.frontDownforceN) && before.wheelKerbHit === undefined && before.kerbHitHz === undefined);
+    const fv = new HudFrameView(buf, 0);
+    writeFrame(fv, 1);
+    fv.set(F.downforce_n, NaN, 0);
+    fv.set(F.wheel_kerb_hit, -0.5, 0);
+    fv.set(F.wheel_kerb_hit, 2.5, 1);
+    fv.set(F.wheel_kerb_hit, NaN, 2);
+    fv.set(F.wheel_kerb_hit, 0.5, 3);
+    fv.set(F.kerb_hit_hz, -10, 0);
+    fv.set(F.kerb_hit_hz, NaN, 1);
+    rt.poll();
+    const after = rt.getSnapshot();
+    check(
+      "non-finite / out-of-range values are sanitized",
+      Number.isNaN(after.frontDownforceN) &&
+        after.wheelKerbHit?.[0] === 0 &&
+        after.wheelKerbHit?.[1] === 1 &&
+        after.wheelKerbHit?.[2] === 0 &&
+        after.wheelKerbHit?.[3] === 0.5 &&
+        after.kerbHitHz?.[0] === 0 &&
+        after.kerbHitHz?.[1] === 0
+    );
   });
 
   run("no DOM, no three.js in the runtime or the canvas layer", () => {
