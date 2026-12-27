@@ -252,10 +252,17 @@ pub fn brush_v4_curve(p: &BrushV4Params, curve: Option<&BrushTyre>, inp: &BrushV
     let slip = det64::sqrt(sx * sx + sy * sy);
     let slide_dir = if slip > 1e-12 { (sx / slip, sy / slip) } else { (0.0, 0.0) };
     // What sliding leaves of the grip, on the whole patch: the law past the peak, on the compound's own loss with sliding
-    // speed, which past the peak stays what it is there (a slip of `slip · rolling · cos α` of the road speed makes `v_slide`)
+    // speed, which past the peak stays what it is at the peak (`θ = 1`) along the current slip ray so `v_peak` is
+    // strictly C⁰ continuous across `θ = 1` for every slip direction (drive, braking, lateral, combined, and cambered).
     let v_peak = if theta > 1.0 {
-        let share = slip * rolling / det64::sqrt(1.0 + inp.tan_alpha * inp.tan_alpha);
-        v_slide * js::min(1.0, tan_peak / share)
+        let sx_p = sx / theta;
+        let sy_p = sy / theta;
+        let rolling_p = 1.0 / (1.0 - sx_p).max(MIN_ROLLING_SHARE);
+        let kappa_p = sx_p * rolling_p;
+        let tan_alpha_p = sy_p * rolling_p + inp.tan_alpha_camber;
+        let share_now = det64::sqrt((inp.kappa * inp.kappa + inp.tan_alpha * inp.tan_alpha) / (1.0 + inp.tan_alpha * inp.tan_alpha));
+        let share_peak = det64::sqrt((kappa_p * kappa_p + tan_alpha_p * tan_alpha_p) / (1.0 + tan_alpha_p * tan_alpha_p));
+        if share_now > 1e-12 { v_slide * js::min(1.0, share_peak / share_now) } else { v_slide }
     } else {
         v_slide
     };
@@ -378,8 +385,10 @@ mod tests {
             if b.slip_norm <= 1.0 {
                 assert!((o.fy - fy3).abs() < 1e-9 * fy3.abs().max(1.0), "lateral {s}: {} vs {fy3}", o.fy);
             } else {
-                // Past it the sliding law, on the compound's loss with speed at the peak
-                let at_peak = speed * s * js::min(1.0, 0.12 / (s / det64::sqrt(1.0 + s * s)));
+                // Past it the sliding law, on the compound's loss with speed at the peak along the same slip ray
+                let share_peak = 0.12 / det64::sqrt(1.0 + 0.12 * 0.12);
+                let share_now = s / det64::sqrt(1.0 + s * s);
+                let at_peak = speed * s * js::min(1.0, share_peak / share_now);
                 let slid = -1.8 * 4000.0 * SLICK.toward(1.0).share(speed * s, s / 0.12) / (1.0 + t.speed_sensitivity * at_peak);
                 assert!((o.fy - slid).abs() < 1e-9 * slid.abs(), "lateral {s}: {} vs {slid}", o.fy);
             }
@@ -646,5 +655,66 @@ mod tests {
         brush_v4(&params(), &input(0.06), &mut o);
         assert!((o.pneumatic_trail_m - pneumatic_trail(0.08, 0.5)).abs() < 1e-12);
         assert!((o.mz_align + o.fy * pneumatic_trail(0.08, 0.5)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn v_peak_is_continuous_with_no_upward_step_across_theta_one() {
+        for &lsm in &[1.0, 1.03, 1.12, 1.20] {
+            for &tan_peak in &[0.105, 0.12, 0.25] {
+                let peak_x = tan_peak / lsm;
+                let t = BrushTyre {
+                    tan_peak0: tan_peak,
+                    tan_peak_per_ref_load: 0.0,
+                    peak_load_ref_n: 4000.0,
+                    peak_pressure_gain: 0.0,
+                    long_stiffness_mult: lsm,
+                    exponent: 2.0,
+                    fullness: 0.0,
+                    falloff_level: 0.85,
+                    falloff_speed: 4.0,
+                    speed_sensitivity: 0.00638,
+                    relaxation_length: 0.1,
+                };
+                let p = BrushV4Params { tan_peak, long_stiffness_mult: lsm, ..params() };
+                // Pure drive, pure braking, pure lateral, and combined drive/brake + lateral
+                let d = core::f64::consts::FRAC_1_SQRT_2;
+                let rays: [(f64, f64); 5] = [(1.0, 0.0), (-1.0, 0.0), (0.0, 1.0), (d, d), (-d, d)];
+                for &(dx, dy) in &rays {
+                    let norm_ray = det64::hypot(dx / peak_x, dy / tan_peak);
+                    let (ux, uy) = (dx / norm_ray, dy / norm_ray);
+                    for &speed in &[11.11, 35.0] {
+                        let eval = |th: f64| {
+                            let (sx, sy) = (th * ux, th * uy);
+                            let kappa = sx / (1.0 - sx);
+                            let tan_alpha = sy * (1.0 + kappa);
+                            let vx = speed / det64::sqrt(1.0 + tan_alpha * tan_alpha);
+                            let i = BrushV4Input {
+                                kappa,
+                                tan_alpha,
+                                vsx: vx * kappa,
+                                vsy: vx * tan_alpha,
+                                surface_ms: (vx * (1.0 + kappa)).max(0.0),
+                                ..input(0.0)
+                            };
+                            let mut o = BrushV4Output::default();
+                            brush_v4_curve(&p, Some(&t), &i, &mut o);
+                            js::hypot(o.fx / (i.mu_x * i.fz), o.fy / (i.mu_y * i.fz))
+                        };
+                        let f_lo = eval(0.999);
+                        let f_at = eval(1.0);
+                        let f_hi = eval(1.0001);
+                        let f_hi2 = eval(1.001);
+                        assert!(
+                            f_hi <= f_at + 1e-12 && f_hi2 <= f_at + 1e-12,
+                            "upward step at lsm={lsm}, tp={tan_peak}, ray=({dx},{dy}), v={speed}: {f_lo} -> {f_at} -> {f_hi} -> {f_hi2}"
+                        );
+                        assert!(
+                            (f_at - f_lo).abs() < 1e-4 && (f_at - f_hi).abs() < 1e-4 && (f_at - f_hi2).abs() < 1e-3,
+                            "discontinuity at lsm={lsm}, tp={tan_peak}, ray=({dx},{dy}), v={speed}: {f_lo} -> {f_at} -> {f_hi} -> {f_hi2}"
+                        );
+                    }
+                }
+            }
+        }
     }
 }

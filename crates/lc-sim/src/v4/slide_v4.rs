@@ -63,6 +63,10 @@ use lc_math::det64;
 use crate::config::TyresCompoundData;
 use crate::v4::belt::TyreConstruction;
 
+/// Sliding speed (m/s) over which a slick's kinetic breakaway baseline ramps in from rest, keeping static equilibrium
+/// (`slide_ms == 0`) at `1.0` while eliminating the flat low-speed post-peak shelf at 40–60 km/h.
+const FLOOR_ONSET_MS: f64 = 1.0;
+
 /// A tyre's grip once it slides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slide {
@@ -74,17 +78,21 @@ pub struct Slide {
     pub level_across: f64,
     /// The sliding speed over which it falls to that (m/s).
     pub fade_ms: f64,
+    /// Minimum effective kinetic-breakaway decay speed (m/s) once the patch slides past its peak, ramped in smoothly
+    /// from zero sliding speed and combined in quadrature with `slide_ms` so low-speed slides (40–60 km/h) break away
+    /// progressively while high-speed slides remain governed by `slide_ms`.
+    pub floor_ms: f64,
 }
 
 /// A racing slick (and a rain tyre on a dry road).
-pub const SLICK: Slide = Slide { level: 0.70, level_turning: 0.76, level_across: 0.84, fade_ms: 3.0 };
+pub const SLICK: Slide = Slide { level: 0.70, level_turning: 0.76, level_across: 0.84, fade_ms: 3.0, floor_ms: 8.0 };
 /// A road tyre, on a dry road. The source measured a share of the real peak: while the curve overshot by 2.6 % on the
 /// road cars, 0.72 of μ was 0.70 of that peak, and it peaks at μ now.
-pub const ROAD: Slide = Slide { level: 0.70, level_turning: 0.70, level_across: 0.70, fade_ms: 12.0 };
+pub const ROAD: Slide = Slide { level: 0.70, level_turning: 0.70, level_across: 0.70, fade_ms: 12.0, floor_ms: 0.0 };
 /// A tyre of the 1960s and 70s with a road tyre's rubber, on a dry road.
-pub const PERIOD: Slide = Slide { level: 0.87, level_turning: 0.87, level_across: 0.87, fade_ms: 3.0 };
+pub const PERIOD: Slide = Slide { level: 0.87, level_turning: 0.87, level_across: 0.87, fade_ms: 3.0, floor_ms: 0.0 };
 /// Any tyre, on a wet road.
-pub const WET: Slide = Slide { level: 0.60, level_turning: 0.60, level_across: 0.60, fade_ms: 8.0 };
+pub const WET: Slide = Slide { level: 0.60, level_turning: 0.60, level_across: 0.60, fade_ms: 8.0, floor_ms: 0.0 };
 
 impl Slide {
     /// A compound's on a dry road.
@@ -115,6 +123,7 @@ impl Slide {
             level_turning: self.level_turning + (WET.level_turning - self.level_turning) * wetness,
             level_across: self.level_across + (WET.level_across - self.level_across) * wetness,
             fade_ms: self.fade_ms + (WET.fade_ms - self.fade_ms) * wetness,
+            floor_ms: self.floor_ms + (WET.floor_ms - self.floor_ms) * wetness,
         }
     }
 
@@ -141,7 +150,14 @@ impl Slide {
             return 1.0;
         }
         let past = 1.0 - 1.0 / theta;
-        self.level + (1.0 - self.level) * det64::exp(-slide_ms * past * past / self.fade_ms)
+        let v = slide_ms.max(0.0);
+        let v_eff = if self.floor_ms > 0.0 && v > 0.0 {
+            let base = self.floor_ms * v / (v + FLOOR_ONSET_MS);
+            det64::hypot(v, base)
+        } else {
+            v
+        };
+        self.level + (1.0 - self.level) * det64::exp(-v_eff * past * past / self.fade_ms)
     }
 }
 
@@ -243,5 +259,20 @@ mod tests {
         for s in [SLICK, ROAD, PERIOD] {
             assert_eq!((s.at(0.0), s.at(1.0)), (s, WET));
         }
+    }
+
+    #[test]
+    fn a_slick_breaks_away_progressively_at_low_speed_without_breaking_high_speed() {
+        // 40 km/h (11.11 m/s) at 2x and 3x peak (~6.3 deg peak -> v_slide ~ 2.4 and 3.5 m/s): drops clearly below 0.94 / 0.90
+        let across = SLICK.toward(1.0);
+        let at_2x_40 = across.share(2.4, 2.0);
+        let at_3x_40 = across.share(3.5, 3.0);
+        assert!((0.90..0.94).contains(&at_2x_40), "40 km/h 2x: {at_2x_40}");
+        assert!((0.86..0.90).contains(&at_3x_40), "40 km/h 3x: {at_3x_40}");
+        // 126 km/h (35 m/s) at 2x peak (v_slide ~ 7.5 m/s) stays close to 0.90
+        let at_2x_126 = across.share(7.5, 2.0);
+        assert!((0.88..0.92).contains(&at_2x_126), "126 km/h 2x: {at_2x_126}");
+        // Static equilibrium at zero sliding speed still holds 1.0
+        assert_eq!(across.share(0.0, 3.0), 1.0);
     }
 }
