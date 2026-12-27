@@ -948,6 +948,7 @@ impl VehiclePhysics {
                         strip_dz: if w.is_left { dz } else { [dz[2], dz[1], dz[0]] },
                         vsx: vsx_p,
                         vsy: vy_p,
+                        surface_ms: rim,
                     };
                     brush_v4_curve(&bp, Some(bt), &bi, &mut v4o);
                     // The strips' sliding work, for the heat step

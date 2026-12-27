@@ -589,7 +589,7 @@ fn camber_weighted_aquaplaning_and_worn_grooves() {
     let mid = wet(neg, v_cut, a, 0.0, &SLICK_TRAITS);
     let trail = |half: f64, load: f64, sh: [f64; 3]| {
         let bp = BrushV4Params { tan_peak: 0.12, long_stiffness_mult: 1.0, half_length_m: half, width_m: geo.width, slide: SLICK, strip_rate_n_m: rate / 3.0 };
-        let bi = BrushV4Input { fz: load, mu_x: 1.4, mu_y: 1.4, kappa: 0.0, tan_alpha: 0.02, tan_alpha_camber: 0.0, inward: 1.0, shares: sh, strip_dz: [0.0; 3], vsx: 0.0, vsy: 1.0 };
+        let bi = BrushV4Input { fz: load, mu_x: 1.4, mu_y: 1.4, kappa: 0.0, tan_alpha: 0.02, tan_alpha_camber: 0.0, inward: 1.0, shares: sh, strip_dz: [0.0; 3], vsx: 0.0, vsy: 1.0, surface_ms: 50.0 };
         let mut o = BrushV4Output::default();
         brush_v4(&bp, &bi, &mut o);
         o.pneumatic_trail_m

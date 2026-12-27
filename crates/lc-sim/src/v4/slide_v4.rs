@@ -15,14 +15,23 @@
 //! rubs on one spot and gets hotter still: the locked figures below were measured with that heat in them, and the
 //! slick's level is stated with it, so nothing adds it here.
 //!
-//! `L`, the share left at speed, and `v_fade` are a matter of the rubber and the road ([`Slide`]). A slick has two levels,
-//! one along its wheel and one across it, and a slip between the two keeps the level between, by the square of the share
-//! of the slip that is across (so it has no step and no kink in the slip's direction):
+//! `L`, the share left at speed, and `v_fade` are a matter of the rubber and the road ([`Slide`]). A slick has a level
+//! along its wheel and one across it, and a slip between the two keeps the level between, by the square of the share of
+//! the slip that is across (so it has no step and no kink in the slip's direction). Along the wheel it has two, locked
+//! and turning: a turning wheel brings fresh rubber into the patch, a locked one rubs one spot. Between those by the
+//! share of fresh rubber, the wheel's surface speed against that speed plus the sliding speed: none for a locked wheel,
+//! all of it for one rolling free, and no step or kink as a wheel locks or spins up:
 //!
 //! - a racing slick's, [`SLICK`], along: E. Fina, "The friction of racing tyres", PhD thesis, University of Surrey, 2016,
 //!   fig. 5.4.3 b: a racing compound on a circuit's surface, both measured, in a model of the patch. The force is down to
 //!   0.75 of its peak at 8 m/s of sliding and still falling. P. Haney's race tyre text has 30 % gone "within a few
 //!   degrees". A tread block of a racing compound at 27 m/s keeps 0.74 (arXiv 2602.22078, theory).
+//! - and along a slick that still turns, 0.76, [derived]: no direct figure of a slick exists. A rear tyre of a Ferrari
+//!   GT car (not said to be a slick), sliding from a start, goes flat at 0.76 to 0.84 of its peak: F. Farroni, PhD thesis,
+//!   University of Naples, 2014, fig. 2.24a. With Fina's slick above, the best single value is about 0.76, 0.65 to 0.87
+//!   believable. Turning keeps more than locked: an aircraft tyre keeps 1.3 to 1.55 times as much at the same sliding
+//!   speed (NASA TM X-72805, 1976, figs. 8 and 11). Whole stops with locked slicks keep 0.66 to 0.76, which the 0.70
+//!   along a locked one does.
 //! - and across, 0.84, chosen: the top of what real slicks allow. The two spins below fit 0.76 best and allow 0.67 to
 //!   0.84; 0.87 fits them about eight times worse than 0.80. A semi-slick, an analogue, allows it too: a Toyo Proxes
 //!   R888R 195/50 R16 in F. Farroni, A. Sammartino, S. Sorrentino, H. Olsson and M. Furlan, "Tire Performance
@@ -57,8 +66,10 @@ use crate::v4::belt::TyreConstruction;
 /// A tyre's grip once it slides.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Slide {
-    /// The share of its peak grip it keeps sliding at speed along its wheel: locked or spinning.
+    /// The share of its peak grip it keeps sliding at speed along its wheel, locked.
     pub level: f64,
+    /// And along it while the wheel still turns ([`Slide::turning`]).
+    pub level_turning: f64,
     /// And across it: sideways.
     pub level_across: f64,
     /// The sliding speed over which it falls to that (m/s).
@@ -66,14 +77,14 @@ pub struct Slide {
 }
 
 /// A racing slick (and a rain tyre on a dry road).
-pub const SLICK: Slide = Slide { level: 0.70, level_across: 0.84, fade_ms: 3.0 };
+pub const SLICK: Slide = Slide { level: 0.70, level_turning: 0.76, level_across: 0.84, fade_ms: 3.0 };
 /// A road tyre, on a dry road. The source measured a share of the real peak: while the curve overshot by 2.6 % on the
 /// road cars, 0.72 of μ was 0.70 of that peak, and it peaks at μ now.
-pub const ROAD: Slide = Slide { level: 0.70, level_across: 0.70, fade_ms: 12.0 };
+pub const ROAD: Slide = Slide { level: 0.70, level_turning: 0.70, level_across: 0.70, fade_ms: 12.0 };
 /// A tyre of the 1960s and 70s with a road tyre's rubber, on a dry road.
-pub const PERIOD: Slide = Slide { level: 0.87, level_across: 0.87, fade_ms: 3.0 };
+pub const PERIOD: Slide = Slide { level: 0.87, level_turning: 0.87, level_across: 0.87, fade_ms: 3.0 };
 /// Any tyre, on a wet road.
-pub const WET: Slide = Slide { level: 0.60, level_across: 0.60, fade_ms: 8.0 };
+pub const WET: Slide = Slide { level: 0.60, level_turning: 0.60, level_across: 0.60, fade_ms: 8.0 };
 
 impl Slide {
     /// A compound's on a dry road.
@@ -101,9 +112,19 @@ impl Slide {
     pub fn at(self, wetness: f64) -> Self {
         Self {
             level: self.level + (WET.level - self.level) * wetness,
+            level_turning: self.level_turning + (WET.level_turning - self.level_turning) * wetness,
             level_across: self.level_across + (WET.level_across - self.level_across) * wetness,
             fade_ms: self.fade_ms + (WET.fade_ms - self.fade_ms) * wetness,
         }
+    }
+
+    /// This tyre's on a wheel whose surface runs at `surface_ms` while its patch slides at `slide_ms`: the level along it,
+    /// in [`Slide::level`], between locked and turning by the share of fresh rubber.
+    #[must_use]
+    pub fn turning(self, surface_ms: f64, slide_ms: f64) -> Self {
+        let surface = surface_ms.abs();
+        let fresh = if surface > 0.0 { surface / (surface + slide_ms) } else { 0.0 };
+        Self { level: self.level + (self.level_turning - self.level) * fresh, ..self }
     }
 
     /// This tyre's for a slip `across2` of whose square is across the wheel (0 locked or spinning, 1 sideways): the
@@ -143,13 +164,33 @@ mod tests {
     #[test]
     fn faster_sliding_and_more_slip_never_grip_more() {
         for kind in [SLICK, ROAD, PERIOD, WET, SLICK.at(0.5)] {
-            for v in 0..60 {
-                for th in 10..60 {
-                    let (v, th) = (f64::from(v), f64::from(th) * 0.1);
-                    let here = kind.share(v, th);
-                    assert!(kind.share(v + 1.0, th) <= here && kind.share(v, th + 0.1) <= here && here >= kind.level);
+            // A wheel that stands, and ones that turn: the level follows the sliding speed too
+            for surface in [0.0, 5.0, 30.0, 90.0] {
+                let share = |v: f64, th: f64| kind.turning(surface, v).share(v, th);
+                for v in 0..60 {
+                    for th in 10..60 {
+                        let (v, th) = (f64::from(v), f64::from(th) * 0.1);
+                        let here = share(v, th);
+                        assert!(share(v + 1.0, th) <= here && share(v, th + 0.1) <= here && here >= kind.level);
+                    }
                 }
             }
+        }
+    }
+
+    /// Locked is what it was; turning keeps more at the same sliding speed, up to its own level, on a dry slick only.
+    #[test]
+    fn a_turning_slick_keeps_more_than_a_locked_one_at_the_same_sliding_speed() {
+        for v in [2.0, 8.0, 30.0] {
+            assert_eq!(SLICK.turning(0.0, v).share(v, 1e4), SLICK.share(v, 1e4), "{v} m/s: a locked wheel");
+            let (locked, turning) = (SLICK.turning(0.0, v).share(v, 8.0), SLICK.turning(v, v).share(v, 8.0));
+            assert!(turning > locked, "{v} m/s: {turning} turning, {locked} locked");
+            assert_eq!(SLICK.turning(v, v).level, 0.73, "{v} m/s: half the rubber fresh");
+            assert!((SLICK.turning(1e9, v).level - 0.76).abs() < 1e-6 && SLICK.turning(1e9, v).level <= 0.76);
+        }
+        assert_eq!((SLICK.turning(0.0, 0.0).level, SLICK.turning(30.0, 0.0).level), (0.70, 0.76));
+        for kind in [ROAD, PERIOD, WET] {
+            assert_eq!(kind.turning(30.0, 8.0), kind);
         }
     }
 

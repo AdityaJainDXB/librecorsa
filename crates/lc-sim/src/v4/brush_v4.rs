@@ -87,6 +87,8 @@ pub struct BrushV4Input {
     /// Sliding velocity, longitudinal and lateral (m/s).
     pub vsx: f64,
     pub vsy: f64,
+    /// The speed of the wheel's surface, what brings fresh rubber into the patch (m/s; 0: locked).
+    pub surface_ms: f64,
 }
 
 /// The brush's forces and moments, in the wheel frame (x forward, y left).
@@ -246,7 +248,8 @@ pub fn brush_v4_curve(p: &BrushV4Params, curve: Option<&BrushTyre>, inp: &BrushV
     } else {
         v_slide
     };
-    let mu_scale = p.slide.toward(slide_dir.1 * slide_dir.1).share(v_slide, theta) / (1.0 + curve.map_or(0.0, |t| t.speed_sensitivity) * v_peak);
+    let slide = p.slide.turning(inp.surface_ms, v_slide).toward(slide_dir.1 * slide_dir.1);
+    let mu_scale = slide.share(v_slide, theta) / (1.0 + curve.map_or(0.0, |t| t.speed_sensitivity) * v_peak);
     out.sliding_grip = mu_scale;
     let a = p.half_length_m;
     let mut mz = 0.0;
@@ -428,18 +431,44 @@ mod tests {
     fn a_locked_and_a_spinning_tyre_rub_along_and_a_sideways_one_across() {
         let p = BrushV4Params { long_stiffness_mult: 1.0, ..params() };
         for v in [5.0, 20.0, 45.0] {
-            let share = |kappa: f64, tan_alpha: f64| {
-                let i = BrushV4Input { kappa, tan_alpha, vsx: if tan_alpha == 0.0 { v } else { 0.0 }, vsy: if tan_alpha == 0.0 { 0.0 } else { v }, ..input(0.0) };
+            let share = |kappa: f64, tan_alpha: f64, surface_ms: f64| {
+                let i = BrushV4Input { kappa, tan_alpha, vsx: if tan_alpha == 0.0 { v } else { 0.0 }, vsy: if tan_alpha == 0.0 { 0.0 } else { v }, surface_ms, ..input(0.0) };
                 let mut o = BrushV4Output::default();
                 brush_v4(&p, &i, &mut o);
                 js::hypot(o.fx / (i.mu_x * i.fz), o.fy / (i.mu_y * i.fz))
             };
-            // Locked, at right angles to its travel, and driven round at six times its road speed (8 times its peak's slip)
-            let (locked, across, spinning) = (share(-1.0, 0.0), share(0.0, 1e3), share(5.0, 0.0));
+            // Locked, at right angles to its travel, and driven round at six times its road speed (8 times its peak's slip),
+            // its surface then 1.2 times as fast as it slides
+            let (locked, across, spinning) = (share(-1.0, 0.0, 0.0), share(0.0, 1e3, 0.0), share(5.0, 0.0, 1.2 * v));
             // A slick keeps more across its wheel than along it: at speed, the two levels
             assert!(across > locked && locked < 1.0, "{v} m/s: {locked} and {across}");
             assert!((locked - SLICK.share(v, 1e4)).abs() < 1e-3 && (across - SLICK.toward(1.0).share(v, 1e4)).abs() < 1e-3, "{v} m/s: {locked} and {across}");
-            assert!((spinning - SLICK.share(v, 5.0 / 6.0 / 0.12)).abs() < 1e-9 && spinning >= locked && spinning - locked < 0.05, "{v} m/s: {spinning}");
+            let turning = SLICK.turning(1.2 * v, v).share(v, 5.0 / 6.0 / 0.12);
+            assert!((spinning - turning).abs() < 1e-9 && spinning >= locked && spinning - locked < 0.06, "{v} m/s: {spinning}");
+        }
+    }
+
+    #[test]
+    fn a_wheel_locks_and_spins_up_without_a_step_and_grips_no_more_the_more_it_slips() {
+        let p = BrushV4Params { long_stiffness_mult: 1.0, ..params() };
+        // Braked from a slip of 0.2 to locked and driven from 0.2 to six times the road speed, at one road speed
+        for speed in [5.0, 20.0, 60.0] {
+            for (from, to) in [(-0.2, -1.0), (0.2, 5.0)] {
+                let n = 4000;
+                let at: Vec<f64> = (0..=n)
+                    .map(|k| {
+                        let kappa = from + (to - from) * f64::from(k) / f64::from(n);
+                        let i = BrushV4Input { kappa, vsx: speed * kappa, surface_ms: speed * (1.0 + kappa), ..input(0.0) };
+                        let mut o = BrushV4Output::default();
+                        brush_v4(&p, &i, &mut o);
+                        (o.fx / (i.mu_x * i.fz)).abs()
+                    })
+                    .collect();
+                for w in at.windows(3) {
+                    let (step, bend) = (w[2] - w[1], w[2] - 2.0 * w[1] + w[0]);
+                    assert!(step <= 0.0 && step > -5e-3 && bend.abs() < 5e-5, "{speed} m/s, from {from}: {w:?}");
+                }
+            }
         }
     }
 
