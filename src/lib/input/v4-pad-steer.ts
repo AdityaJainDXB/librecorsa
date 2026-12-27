@@ -1,6 +1,6 @@
 /**
  * How a controller steers under V4. Every player has `f`; the others are trials, opt-in by address only (`?padsteer=a`
- * to `e`), each a change to "today's" steering, the one V4 had before `f`. `a` and `b` change only how quickly V4's stick
+ * to `e`, or `g`), each a change to "today's" steering, the one V4 had before `f` (or to `f` itself for `g`). `a` and `b` change only how quickly V4's stick
  * smoother (lc-ai `driver_aids.rs` `SmoothTowards`, scaled by `steering_rate_mult`) follows the stick, through the two
  * numbers of the controller's resolved settings that set it: `steering_rate` and `rate_increase_with_speed`. Both scale the
  * player's own pad tuning rather than replace it, so the steering-rate and speed-sensitivity sliders keep working. Under
@@ -34,13 +34,16 @@
  *   rears can follow: from 0.8 of the rears' peak slip to 1.5 the fronts go from their best slip to none, and it is the
  *   rears that say when the car slides, so a car the plain free wheel swings or spins under a held stick comes to rest at
  *   its limit. A slide the throttle or the brakes start is left to the driver.
+ * - `g`: identical to `f` (`pad_free_wheel` 1, yaw guard and rear-limit protections intact) except an explicit opt-in
+ *   trial controller front peak-slip target of 0.95 (`pad_target_slip` 0.95, absent for every other variant so the
+ *   normal 0.85 default and 0.88 clamp stay untouched).
  *
  * A test build can have another of them on for everybody: `NEXT_PUBLIC_V4_PAD_STEER` names it (`f` too), and only there
  * `?padsteer=today` turns it off, to drive the two against each other. The game's own builds leave it unset.
  *
  * Worker-safe: no DOM, no three.js.
  */
-export type V4PadSteerVariant = "a" | "b" | "c" | "d" | "e" | "f";
+export type V4PadSteerVariant = "a" | "b" | "c" | "d" | "e" | "f" | "g";
 
 /** The speed (km/h) at which variant `a` steers as quickly as today */
 export const V4_PAD_STEER_A_SAME_KMH = 300;
@@ -58,8 +61,12 @@ export const V4_PAD_RETURN_FIELD = "pad_return_ratio";
 /** The return ratio under `e` (`c` and `d` leave it out: 1) */
 export const V4_PAD_RETURN_RATIO_E = 1.5;
 
-/** The pad setting V4 reads the free wheel from (0..1), 1 under `f` */
+/** The pad setting V4 reads the free wheel from (0..1), 1 under `f` and `g` */
 export const V4_PAD_FREE_WHEEL_FIELD = "pad_free_wheel";
+/** The pad setting V4 reads an explicit trial front peak-slip target from (absent: normal `target_slip`, clamped at 0.88) */
+export const V4_PAD_TARGET_SLIP_FIELD = "pad_target_slip";
+/** Trial controller front peak-slip target under `g` */
+export const V4_PAD_TARGET_SLIP_G = 0.95;
 
 /** The fields `c`, `d` and `e` add to the pad's settings, and nothing else */
 export function padSteadyFields(variant: "c" | "d" | "e"): Record<string, number> {
@@ -70,7 +77,7 @@ export function padSteadyFields(variant: "c" | "d" | "e"): Record<string, number
 
 function asVariant(v: string | null | undefined): V4PadSteerVariant | null {
   const q = v?.trim().toLowerCase();
-  return q === "a" || q === "b" || q === "c" || q === "d" || q === "e" || q === "f" ? q : null;
+  return q === "a" || q === "b" || q === "c" || q === "d" || q === "e" || q === "f" || q === "g" ? q : null;
 }
 
 /** What every player drives with */
@@ -79,7 +86,7 @@ export const V4_PAD_STEER_DEFAULT: V4PadSteerVariant = "f";
 const TEST_BUILD_VARIANT = asVariant(process.env.NEXT_PUBLIC_V4_PAD_STEER);
 
 /**
- * `?padsteer=a` to `f` (any case); anything else, or none: the test build's own, or [`V4_PAD_STEER_DEFAULT`] in the
+ * `?padsteer=a` to `g` (any case); anything else, or none: the test build's own, or [`V4_PAD_STEER_DEFAULT`] in the
  * game's. `?padsteer=today`: null (the steering before `f`), in a test build only
  */
 export function v4PadSteerVariant(search: string | URLSearchParams | null | undefined, testBuild: V4PadSteerVariant | null = TEST_BUILD_VARIANT): V4PadSteerVariant | null {
@@ -115,8 +122,9 @@ export interface PadRateJson {
 export function padSteerController<T extends PadRateJson>(controller: T, variant: V4PadSteerVariant, lockDeg: number): T {
   if (variant === "c" || variant === "d" || variant === "e") return { ...controller, ...padSteadyFields(variant) };
   if (variant === "f") return { ...controller, [V4_PAD_FREE_WHEEL_FIELD]: 1 };
+  if (variant === "g") return { ...controller, [V4_PAD_FREE_WHEEL_FIELD]: 1, [V4_PAD_TARGET_SLIP_FIELD]: V4_PAD_TARGET_SLIP_G };
   if (variant === "b") return { ...controller, steering_rate: controller.steering_rate * V4_PAD_STEER_B_SCALE };
-  if (!(lockDeg > 0)) return controller;
+  if (variant !== "a" || !(lockDeg > 0)) return controller;
   const same = Math.min(speedLockDeg(V4_PAD_STEER_A_SAME_KMH / 3.6), lockDeg);
   return {
     ...controller,
