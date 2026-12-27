@@ -27,7 +27,7 @@
     "ligier-jsp4": {"circuit":"spielberg","key":"4f7510a1accfcf29","kgPerKm":0.3221,"kmh":161.7,"laps":3},
     "mclaren-mp4-13": {"circuit":"spielberg","key":"1f5a42ff90364677","kgPerKm":0.4444,"kmh":200.1,"laps":3},
     "mtr-496r": {"circuit":"spielberg","key":"dbed1372d406eeed","kgPerKm":0.443,"kmh":180.6,"laps":3},
-    "mx5-cup": {"circuit":"istanbul_park","key":"9eca8584a28dfaab","kgPerKm":0.2092,"kmh":131.1,"laps":3},
+    "mx5-cup": {"circuit":"istanbul_park","key":"26a41eaa3429def9","kgPerKm":0.2072,"kmh":131.6,"laps":3},
     "mx5-gt4": {"circuit":"spielberg","key":"4d0b04c4030070f7","kgPerKm":0.3077,"kmh":153.8,"laps":3},
     "nissan-gtr-gt1": {"circuit":"spielberg","key":"f4bb8c8ec570e2f9","kgPerKm":0.4169,"kmh":172.9,"laps":3},
     "nissan-r32-jtcc": {"circuit":"spielberg","key":"42d39e9a5884ff4f","kgPerKm":0.45,"kmh":156.1,"laps":3},
