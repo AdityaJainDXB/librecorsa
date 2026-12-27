@@ -55,8 +55,8 @@ pub fn measured_on(car: &VehiclePhysics, car_id: &str) -> String {
 /// `amg-gt3` on V4, on the GT3 medium.
 pub const GGV4_AMG_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.479, 1.561, 1.619, 1.733, 1.863, 2.011, 2.154, 2.234],
-    brake_g: &[1.588, 1.68, 1.751, 1.867, 2.016, 2.081, 2.141, 2.193],
+    lat_g: &[1.477, 1.565, 1.624, 1.738, 1.866, 2.01, 2.148, 2.224],
+    brake_g: &[1.588, 1.68, 1.753, 1.869, 2.016, 2.081, 2.141, 2.193],
     accel_g: &[0.81, 0.511, 0.501, 0.36, 0.24, 0.133, 0.031, -0.155],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
@@ -99,8 +99,8 @@ pub const GGV4_BMW_M1_PROCAR: GgvTable = GgvTable {
 /// `bmw-m6-gt3` on V4, on the GT3 hard.
 pub const GGV4_BMW_M6_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.542, 1.622, 1.709, 1.805, 1.91, 2.036, 2.15, 2.25],
-    brake_g: &[1.628, 1.732, 1.818, 1.906, 1.96, 2.018, 2.083, 2.166],
+    lat_g: &[1.518, 1.599, 1.682, 1.776, 1.88, 2.0, 2.109, 2.205],
+    brake_g: &[1.629, 1.732, 1.818, 1.906, 1.96, 2.018, 2.083, 2.166],
     accel_g: &[0.758, 0.699, 0.521, 0.38, 0.253, 0.136, 0.025, -0.073],
     compression_gain: 1.0,
     lock_road_deg: 283.0 / 15.0,
@@ -231,8 +231,8 @@ pub const GGV4_LAMBORGHINI_DIABLO_SE30_JOTA: GgvTable = GgvTable {
 /// `lc-gt3` on V4, on the GT3 medium.
 pub const GGV4_LC_GT3: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.479, 1.561, 1.625, 1.738, 1.87, 2.019, 2.165, 2.246],
-    brake_g: &[1.602, 1.684, 1.756, 1.871, 2.021, 2.084, 2.143, 2.196],
+    lat_g: &[1.478, 1.566, 1.632, 1.745, 1.875, 2.022, 2.161, 2.238],
+    brake_g: &[1.602, 1.684, 1.757, 1.872, 2.021, 2.084, 2.143, 2.196],
     accel_g: &[0.829, 0.52, 0.502, 0.36, 0.241, 0.133, 0.03, -0.147],
     compression_gain: 1.0,
     lock_road_deg: 320.0 / 12.6,
@@ -461,11 +461,11 @@ pub fn ggv_tables_v4_cars() -> impl Iterator<Item = &'static str> {
 
 /// Each table's [`measured_on`].
 const MEASURED_ON: &[(&str, &str)] = &[
-    ("amg-gt3", "d6458001c4699b09"),
+    ("amg-gt3", "d3696393994f4a0d"),
     ("aston-vantage-gte", "cd5825b92e4f14df"),
     ("audi-r8-hit", "e58f50ef37381a4c"),
     ("bmw-m1-procar", "dd65128f2d8c76ae"),
-    ("bmw-m6-gt3", "0f4588ad6c74303e"),
+    ("bmw-m6-gt3", "ca98a6a5ef07b382"),
     ("cat04", "2a9d71c6afe8c1da"),
     ("chaparral-2d", "b47cf9f80f2a6ac7"),
     ("chaparral-2d-67", "1c447b0dccbed0bd"),
@@ -477,7 +477,7 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("fr35-2014", "b6d21581c3d36d13"),
     ("ka100", "1bfbedc4e1f36514"),
     ("lamborghini-diablo-se30-jota", "c0d6f3bee26cb83c"),
-    ("lc-gt3", "2bfacb577746ead8"),
+    ("lc-gt3", "8ed86925e898f46d"),
     ("lc-lmdh", "2ab4079aee912c75"),
     ("lc25", "93ddf5a9b3cefbbf"),
     ("lc26", "150c4c762223a008"),
