@@ -23,6 +23,7 @@
  */
 import * as THREE from "three";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
+import type { V4FfbFrame } from "@/lib/input/v4-ffb";
 import type { SimulatorCar } from "../simulator-car";
 import { blankCarState, CarStateView } from "./car-state";
 import { CAR_CALLABLE, CAR_SETTABLE, type CarCallable, type CarSettable, type InlineFfbFrame, type PageRaceControl, type SimCommand, type SimEvent } from "./sim-protocol";
@@ -281,7 +282,15 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
   let heldFfbActive = false;
   let heldFfbRimDeg: number | null = null;
   let heldFfbScale: number | undefined = undefined;
+  let heldFfbV4: V4FfbFrame | undefined = undefined;
   let hasHeldFfb = false;
+  const MAX_FOLDED_V4_SAMPLES = 256;
+  const mergeV4Ffb = (prev: V4FfbFrame | undefined, next: V4FfbFrame): V4FfbFrame => {
+    if (!prev || prev.samples.length === 0) return next;
+    const combined = prev.samples.concat(next.samples);
+    const samples = combined.length > MAX_FOLDED_V4_SAMPLES ? combined.slice(combined.length - MAX_FOLDED_V4_SAMPLES) : combined;
+    return { samples, torque: next.torque, speedKmh: next.speedKmh, effects: next.effects };
+  };
   /** Preallocated scratch objects for zero-allocation SAB seqlock reads */
   const sabState = blankCarState();
   const sabMeta = createSharedStateMeta();
@@ -427,17 +436,20 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
           heldFfbActive = ffbFrame.active;
           heldFfbRimDeg = ffbFrame.rimDeg;
           heldFfbScale = ffbFrame.scale;
+          heldFfbV4 = ffbFrame.v4 ? mergeV4Ffb(heldFfbV4, ffbFrame.v4) : undefined;
           hasHeldFfb = true;
         }
         owePresses(inputs);
       } else if (heldFrames > 0 || owed > 0) {
         owePresses(inputs);
+        const mergedV4 = ffbFrame ? (ffbFrame.v4 ? mergeV4Ffb(heldFfbV4, ffbFrame.v4) : undefined) : heldFfbV4;
         const mergedFfb: InlineFfbFrame | null =
           ffbFrame || hasHeldFfb
             ? {
                 active: ffbFrame ? ffbFrame.active : heldFfbActive,
                 rimDeg: ffbFrame ? ffbFrame.rimDeg : heldFfbRimDeg,
                 dtS: Math.min(0.1, heldFfbDtS + (ffbFrame ? ffbFrame.dtS : 0)),
+                ...(mergedV4 ? { v4: mergedV4 } : {}),
                 scale: ffbFrame ? ffbFrame.scale : heldFfbScale,
               }
             : null;
@@ -445,6 +457,7 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
         heldS = 0;
         heldFrames = 0;
         heldFfbDtS = 0;
+        heldFfbV4 = undefined;
         hasHeldFfb = false;
       } else postFrame(inputs, dt, wallNowMs(), 0, ffbFrame);
     } else {
@@ -480,6 +493,7 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     heldFrames = 0;
     heldInputs = {};
     heldFfbDtS = 0;
+    heldFfbV4 = undefined;
     hasHeldFfb = false;
     for (const k of PRESS_KEYS) pressesOwed[k] = 0;
     gearsOwed.length = 0;
@@ -492,12 +506,19 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
   const sendHeld = () => {
     if (heldFrames === 0) return;
     const heldFfb: InlineFfbFrame | null = hasHeldFfb
-      ? { active: heldFfbActive, rimDeg: heldFfbRimDeg, dtS: Math.min(0.1, heldFfbDtS), scale: heldFfbScale }
+      ? {
+          active: heldFfbActive,
+          rimDeg: heldFfbRimDeg,
+          dtS: Math.min(0.1, heldFfbDtS),
+          ...(heldFfbV4 ? { v4: heldFfbV4 } : {}),
+          scale: heldFfbScale,
+        }
       : null;
     postFrame(withOwedPresses(heldInputs), heldS, heldWallMs, heldFrames - 1, heldFfb);
     heldS = 0;
     heldFrames = 0;
     heldFfbDtS = 0;
+    heldFfbV4 = undefined;
     hasHeldFfb = false;
   };
   const owePresses = (inputs: Partial<ControlInputs>) => {

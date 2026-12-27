@@ -338,6 +338,8 @@ export class WorkerFfb {
       case "stop":
         if (this.hidActive && !this.stopped) this.logHid(`stop${this.hidTest ? " (ends the direction test)" : ""}`);
         this.stopped = true;
+        this.v4 = null;
+        this.v4Used = false;
         this.resetShaping();
         this.cancelHidTest();
         this.hidStopPlayer();
@@ -347,6 +349,8 @@ export class WorkerFfb {
       case "emergencyStop":
         if (this.hidActive) this.logHid("emergency stop (page hidden or closing)");
         this.stopped = true;
+        this.v4 = null;
+        this.v4Used = false;
         this.resetShaping();
         this.cancelHidTest();
         this.hidStopPlayer();
@@ -465,10 +469,10 @@ export class WorkerFfb {
     t.tireSlipRatio = fx.tireSlipRatio;
     t.wheelSlipRatios = fx.wheelSlipRatios;
     t.wheelSlipAnglesDeg = fx.wheelSlipAnglesDeg;
-    // (what V4 does not publish: neutral, not the shadow's)
-    t.frontDownforceN = NaN;
-    t.wheelKerbHit = undefined;
-    t.kerbHitHz = undefined;
+    // V4's front aero downforce and physical kerb hits when published; neutral otherwise (never the shadow's)
+    t.frontDownforceN = Number.isFinite(fx.frontDownforceN) ? fx.frontDownforceN : NaN;
+    t.wheelKerbHit = fx.wheelKerbHit;
+    t.kerbHitHz = fx.kerbHitHz;
     const ch = this.v4Channels;
     ch.src = telemetry.f12026;
     ch.fx = fx;
