@@ -1162,6 +1162,8 @@ pub struct SteeringAssist {
     hands_off: f64,
     /// Normalised target and front travel, free speed share and stick alignment while catching a slide.
     counter_rim: Option<(f64, f64, f64, f64)>,
+    /// V4 pad demand while the rim follows the free wheel, before the rim speed limit.
+    counter_demand: Option<f64>,
     /// The rear axle's direction of travel on the last step (deg; `None`: none yet, or the keys steer) and its smoothed
     /// rate (deg/s)
     rear_last: Option<f64>,
@@ -1189,6 +1191,7 @@ impl Default for SteeringAssist {
             sliding: 0.0,
             hands_off: 0.0,
             counter_rim: None,
+            counter_demand: None,
             rear_last: None,
             rear_rate: 0.0,
             pedal_slide: 0.0,
@@ -1219,6 +1222,7 @@ impl SteeringAssist {
         self.sliding = 0.0;
         self.hands_off = 0.0;
         self.counter_rim = None;
+        self.counter_demand = None;
         self.rear_last = None;
         self.rear_rate = 0.0;
         self.pedal_slide = 0.0;
@@ -1238,6 +1242,7 @@ impl SteeringAssist {
         let source = self.pick_source(keys, inputs);
         self.source = Some(source);
         self.counter_rim = None;
+        self.counter_demand = None;
         if source == SteeringSource::Direct || (source == SteeringSource::Controller && !controller_assist) {
             self.engaged = false;
             self.hands_off = 0.0;
@@ -1441,8 +1446,17 @@ impl SteeringAssist {
             let held = (taken * travel + requested) / lock_deg + (1.0 - taken) * self_steer;
             assisted = lerp(assisted, held, follow);
         }
+        let mut steady = 0.0;
         if !keyboard_steers && controller.pad_yaw_steady > 0.0 {
-            assisted += self.yaw_steadying(car, assisted, controller.pad_yaw_steady, speed, lock_deg, abs_initial, dt);
+            steady = self.yaw_steadying(car, assisted, controller.pad_yaw_steady, speed, lock_deg, abs_initial, dt);
+            assisted += steady;
+        }
+        // In a V4 catch the rim already follows the free wheel. The stick can only add
+        // the angle left beyond it. Counting both in full makes half stick ask for more
+        // than full stick. Keep the ordinary request for the rim's blend out of the catch.
+        if car.rears_limit_keys && self.counter_rim.is_some() {
+            let catch = self_steer + initial * js::max(0.0, limit - self_steer.abs());
+            self.counter_demand = Some(lerp(initial, js::clamp(catch + steady, -1.0, 1.0), assist_fade_in));
         }
         let processed = js::clamp(assisted, -1.0, 1.0);
         js::clamp(lerp(initial, processed, assist_fade_in), -1.0, 1.0)
@@ -1655,7 +1669,8 @@ impl DriverAids {
         // taking hold mustn't pull the wheel short of where the tyres would put it.
         let dir = sign(target);
         let remaining = (target - current) * dir;
-        let demand = js::max(remaining, (want - current) * dir);
+        let request = self.assist.counter_demand.unwrap_or(want);
+        let demand = js::max(remaining, (request - current) * dir);
 
         // Alignment can only accelerate the catch up to the fronts' direction of travel.
         // Keep the ordinary hands-off rate for any yaw correction left after that,
@@ -2686,6 +2701,63 @@ mod tests {
         for bad in ["1.5", "-0.1", "\"on\""] {
             let json = format!(r#"{{"version":1,"steering":{{"controller":{{"pad_free_wheel":{bad}}}}}}}"#);
             assert!(DriverAidsConfig::from_json_str(&json).is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn more_v4_countersteer_never_requests_less_angle_during_a_catch() {
+        let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
+        let base = sliding_car();
+        let pad = |x| SteeringInputs { pad: Some(x), ..SteeringInputs::default() };
+        for dir in [-1.0, 1.0] {
+            let car = AssistCarState { rears_limit_keys: true, vy_ms: -dir * base.vy_ms, yaw_rate_rad_s: -dir * base.yaw_rate_rad_s, ..base };
+            for (share, damping) in [(0.5, 0.0), (1.0, 0.0), (1.0, 0.5)] {
+                let cfg = web_aids(&format!(r#","pad_free_wheel":{share},"damping_strength":{damping}"#));
+                let mut before = DriverAids::new(cfg, &mut v);
+                for _ in 0..500 {
+                    before.assist.steer(&pad(-dir), 0.0, true, &before.config, |_| car, 0.002);
+                }
+                // Branch the same held turn through the reversal and the next 140 ms.
+                let mut previous = [(0.0, 0.0); 70];
+                for step in 0..=20 {
+                    let stick = dir * f64::from(step) / 20.0;
+                    let mut branch = before.clone();
+                    for (tick, last) in previous.iter_mut().enumerate() {
+                        let want = branch.assist.steer(&pad(stick), 0.0, true, &branch.config, |_| car, 0.002);
+                        let demand = dir * branch.assist.counter_demand.unwrap_or(want);
+                        branch.steer_cmd = branch.turn_rim(want, 360.0, 0.002);
+                        let rim = dir * branch.steer_cmd;
+                        assert!(demand + 1e-12 >= last.0, "share {share}, stick {stick}, tick {tick}: {demand} after {}", last.0);
+                        // Past front travel the yaw correction runs at the ordinary, grip-dependent rate.
+                        if damping == 0.0 {
+                            assert!(rim + 1e-12 >= last.1, "share {share}, stick {stick}, tick {tick}: {rim} after {}", last.1);
+                        }
+                        if step == 20 && tick == 69 {
+                            assert!((demand - dir * want).abs() < 1e-12);
+                        }
+                        *last = (demand, rim);
+                    }
+                }
+                assert!(previous[69].0 > previous[0].0);
+            }
+        }
+    }
+
+    #[test]
+    fn v4_catch_demand_clears_on_release_or_raw_reversal_while_the_stick_smoother_lags() {
+        let cfg = web_aids(r#","pad_free_wheel":1"#);
+        let car = AssistCarState { rears_limit_keys: true, ..sliding_car() };
+        let mut assist = SteeringAssist::default();
+        let pad = |x| SteeringInputs { pad: Some(x), ..SteeringInputs::default() };
+        for _ in 0..500 {
+            assist.steer(&pad(-0.7), 0.0, true, &cfg, |_| car, 0.002);
+        }
+        assert!(assist.counter_demand.is_some());
+        for x in [0.0, 1.0] {
+            let mut branch = assist;
+            branch.steer(&pad(x), 0.0, true, &cfg, |_| car, 0.002);
+            assert!(branch.steering.state < 0.0);
+            assert!(branch.counter_demand.is_none());
         }
     }
 
