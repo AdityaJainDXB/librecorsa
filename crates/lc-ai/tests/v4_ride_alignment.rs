@@ -6,11 +6,12 @@
 //! [`AT_RIDE`] is each car's own geometry: `suspensions.ini`'s links solved as a rigid upright at the hub height the
 //! springs hold it at, with the tie rod at its set length and the axle at `STATIC_CAMBER` where the links are drawn. The
 //! cars are the fleet the generator exported (`$LC_SIM_ORACLE_DIR/fleet`, else `target/lc-sim-oracle/fleet`); without it
-//! the fleet's part skips, unless `LC_SIM_REQUIRE_FLEET` is set.
+//! the fleet's part skips, unless `LC_SIM_REQUIRE_FLEET` is set. A car a document aligns at rest ([`FROM_A_DOCUMENT`])
+//! stands at the document's camber and toe instead, on links that are still its data's.
 
 use std::path::PathBuf;
 
-use lc_ai::v4_calibration::{AppliedCalibration, front_hardpoints, rear_hardpoints, ride_offset_m, static_toe_deg};
+use lc_ai::v4_calibration::{AppliedCalibration, camber_trim_deg, front_hardpoints, rear_hardpoints, ride_offset_m, static_toe_deg};
 use lc_ai::{MAX_GRID_CARS, SimWorld};
 use lc_sim::PhysicsModel;
 use lc_sim::config::builtin::{VEHICLE_CODE_AMG_GT3, VEHICLE_CODE_LC26, builtin_car};
@@ -56,11 +57,22 @@ const AT_RIDE: [(&str, Ends, Ends, Ends); 28] = [
     ("nissan-r33-jgtc", [-3.70, -3.13], [0.22, 0.18], [33.0, -76.0]),
     ("oreca-07", [-3.01, -2.28], [-0.03, 0.15], [12.0, 73.0]),
     ("porsche-911-rsr", [-3.58, -3.09], [-0.08, 0.09], [54.0, 38.0]),
-    ("porsche-934-rsr", [-1.43, -2.67], [-0.15, 0.00], [97.0, 0.0]),
+    // The front's roll centre on the car's 1481 mm track (track_widths_m), 97.0 on its data's 1430
+    ("porsche-934-rsr", [-1.43, -2.67], [-0.15, 0.00], [100.5, 0.0]),
     ("vanwall-680", [-3.01, -2.33], [-0.09, 0.01], [47.0, 25.0]),
     // The rear on its droop stop; the front's toe is Volkswagen's setting, not the data's −0.69
     ("vw-scirocco-gtx", [0.28, -1.57], [-0.125, 0.09], [189.0, 35.0]),
     ("zonda-c12r", [-1.08, -1.21], [-0.39, 0.23], [6.0, 122.0]),
+];
+
+/// Cars a document aligns at rest, in place of their data's upright: camber and toe (°; + top out, + in), front and
+/// rear, held as near as any car's own. Their roll centres and links stay their data's ([`AT_RIDE`]).
+const FROM_A_DOCUMENT: [(&str, Ends, Ends); 1] = [
+    // Flis Performance, "ND2 Mazda MX-5 Cup User Guide" (15 January 2026), section 14, recommended settings: camber −2.8
+    // front, −3.0 rear ("a very good starting point"); toe 1.5 mm out a front wheel and 1 mm in a rear one. The guide
+    // gives no diameter for the millimetres: read at the tyre's 610 mm [guess]; at the 17 in rim they would be −0.199
+    // and +0.133, 0.06 and 0.04 more a wheel
+    ("mx5-cup", [-2.8, -3.0], [-0.141, 0.094]),
 ];
 
 /// An axle V4 holds more than [`NEAR_DEG`] or [`NEAR_MM`] from its data's own upright, by how much (camber and toe, °;
@@ -163,7 +175,9 @@ fn off(a: [f64; 2], b: [f64; 2]) -> f64 {
 fn every_ported_car_stands_on_its_own_geometry_at_the_ride_height() {
     let mut fails = Vec::new();
     let mut seen = 0;
-    for (id, camber, toe, roll_centre) in AT_RIDE {
+    for (id, data_camber, data_toe, roll_centre) in AT_RIDE {
+        let (camber, toe) = FROM_A_DOCUMENT.iter().find(|c| c.0 == id).map_or((data_camber, data_toe), |c| (c.1, c.2));
+        let trim = camber_trim_deg(id).unwrap_or_default();
         let Some(config) = fleet_config(id) else { continue };
         seen += 1;
         let garage = REGISTERED_TOE.iter().find(|c| c.0 == id).map_or(String::new(), |(_, [f, r])| format!(r#", "garage": {{"static_toe_deg": [{f}, {r}]}}"#));
@@ -191,8 +205,13 @@ fn every_ported_car_stands_on_its_own_geometry_at_the_ride_height() {
                         fails.push(format!("{id} {end} ({path}): {what} {got:.3} against its own {own} and {by} ({why})"));
                     }
                 }
-                // The wheel has the drawn position's setting and what the links gained since, each once
-                let (c, t) = (at.camber[axle] - own_camber[axle] - at.link_camber[axle], at.toe[axle] - static_toe[axle] - at.link_toe[axle]);
+                // Under a document's camber the links still give the data's own
+                let links = at.camber[axle] - trim[axle];
+                if trim[axle] != 0.0 && (links - data_camber[axle] - by[0]).abs() > NEAR_DEG {
+                    fails.push(format!("{id} {end} ({path}): camber {links:.3} without the trim against its data's {}", data_camber[axle]));
+                }
+                // The wheel has the drawn position's setting, its trim and what the links gained since, each once
+                let (c, t) = (at.camber[axle] - own_camber[axle] - trim[axle] - at.link_camber[axle], at.toe[axle] - static_toe[axle] - at.link_toe[axle]);
                 if c.abs() > 0.02 || t.abs() > 0.02 {
                     fails.push(format!("{id} {end} ({path}): {c:.3}° of camber and {t:.3}° of toe from neither its setting nor its links"));
                 }
@@ -256,7 +275,8 @@ fn what_the_links_gain_goes_under_the_garages_camber_once() {
     for (id, ..) in AT_RIDE {
         for set in [[-3.0, -2.0], [-3.6, -1.5]] {
             let (once, shown) = spawned(id, &[set]);
-            let gained = [once.camber[0] - set[0], once.camber[1] - set[1]];
+            let trim = camber_trim_deg(id).unwrap_or_default();
+            let gained = [once.camber[0] - set[0] - trim[0], once.camber[1] - set[1] - trim[1]];
             assert!(off(gained, once.link_camber) < 0.02, "{id} on {set:?}: gained {gained:?}, its links {:?}", once.link_camber);
             assert_eq!(shown, set, "{id}");
             // Loaded again, over another figure: the last one and the links' part once
@@ -426,7 +446,7 @@ fn the_amg_and_its_like_have_their_road_cars_caster_and_the_rest_of_their_front(
 #[test]
 fn only_the_ported_cars_have_one_and_only_on_v4() {
     for id in AS_THEY_ARE {
-        assert_eq!((ride_offset_m(id), rear_hardpoints(id)), (None, None), "{id}");
+        assert_eq!((ride_offset_m(id), rear_hardpoints(id), camber_trim_deg(id)), (None, None, None), "{id}");
     }
     let near = |a: [f64; 2], b: [f64; 2]| off(a, b) < 1e-12;
     let amg = builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json;
@@ -445,7 +465,7 @@ fn only_the_ported_cars_have_one_and_only_on_v4() {
         assert_eq!(json["rideOffsetM"][1].as_f64(), Some(ride[1]), "{id}");
         assert_eq!(json["rearHardpoints"].is_null(), id != "vw-scirocco-gtx", "{id}");
         let json = AppliedCalibration::of(Some(id), PhysicsModel::V3).to_json();
-        assert!(json["rideOffsetM"].is_null() && json["rearHardpoints"].is_null(), "{id}");
+        assert!(json["rideOffsetM"].is_null() && json["rearHardpoints"].is_null() && json["camberTrimDeg"].is_null(), "{id}");
         // V3: bit for bit a car without an entry
         let run = |id: &str| {
             let mut w = world(false, id, amg, "");

@@ -136,6 +136,7 @@ impl SettledCar {
         // car are built on the config
         if i.model == PhysicsModel::V4 && let Some(id) = i.car_id.as_deref() {
             crate::v4_calibration::apply_wheelbase(id, &mut config);
+            crate::v4_calibration::apply_track_widths(id, &mut config);
             crate::v4_calibration::apply_hardpoints(id, &mut config);
             crate::v4_calibration::apply_mass(id, &mut config);
             crate::v4_calibration::apply_grip_and_brakes(id, &mut config);
@@ -184,6 +185,7 @@ impl SettledCar {
                 v.set_v4_cure(compound, Some(cure));
             }
             v.set_v4_ride_offset_m(crate::v4_calibration::ride_offset_m(id).unwrap_or_default());
+            v.set_v4_camber_trim_deg(crate::v4_calibration::camber_trim_deg(id).unwrap_or_default());
             v.set_v4_solid_rear_axle(crate::v4_calibration::solid_rear_axle(id).map(|a| a.spring_base));
             v.set_v4_underside(crate::v4_underside::underside(id));
             v.set_v4_tyre_mass_kg(crate::v4_calibration::tyre_mass_kg(id));

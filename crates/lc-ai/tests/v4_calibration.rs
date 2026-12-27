@@ -2,7 +2,7 @@
 //! model id or a registration's `carId`. A car without an id, another compound, or a V3 world get nothing.
 
 use lc_ai::SimWorld;
-use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, cold_pressure_psi, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, static_toe_deg, throttle_map, wheelbase_m};
+use lc_ai::v4_calibration::{AeroKit, AppliedCalibration, GripScale, LoadCurve, RotatingInertia, TyreSize, aero_kit, aero_yaw_gain, brake_disc_material, brake_front_share, brake_torque_nm, cold_pressure_psi, relaxation_length_y, tyre_dx_curve, chassis_mass_kg, crank_torque_data, cure_laws, diff_coast_preload, diff_share, dirty_air, drag_scale, inerters_banned, fuel_flow, gear_ratios, lift_scale, grip_scale, gt_tyre, gt_tyre_scale, physics_model, power_scale, rotating_inertia, slick_peaks, steer_compliance_deg_per_kn, ts_parity, tyre_construction, tyre_load_curve, tyre_mass_kg, tyre_size, upshift_rpm, redline_rpm, coast_scale, static_toe_deg, throttle_map, wheelbase_m};
 use lc_ai::MAX_GRID_CARS;
 use lc_sim::vehicle::VehicleInputs;
 use lc_sim::config::{CarPhysicsConfig, PhysicsTyreCompound};
@@ -381,7 +381,7 @@ fn the_amg_runs_its_homologated_gears_on_v4_only() {
         Some((*w.cars()[0].vehicle.config).clone())
     };
     for (id, last) in [("amg-gt3", 3.1), ("bmw-m4-gt3", 3.1), ("lc-gt3", 3.1 * 8000.0 / 7450.0)] {
-        assert_eq!(gear_ratios(id).map(|g| (g.ratios, g.final_drive)), Some((listed, last)), "{id}");
+        assert_eq!(gear_ratios(id).map(|g| (g.ratios, g.final_drive, g.reverse)), Some((&listed[..], last, None)), "{id}");
         let (Some(c), Some(v3)) = (on(SimWorld::on_flat_ground(), id), on(SimWorld::on_flat_ground_v3(), id)) else {
             println!("SKIP  {id}'s own config: the fleet is not exported here");
             continue;
@@ -402,6 +402,28 @@ fn the_amg_runs_its_homologated_gears_on_v4_only() {
     let (a, l) = (gear_ratios("amg-gt3").unwrap(), gear_ratios("lc-gt3").unwrap());
     assert!((7450.0 / a.final_drive - 8000.0 / l.final_drive).abs() < 1e-9);
     assert_eq!(gear_ratios("bmw-m6-gt3"), None);
+}
+
+/// The 934 runs one of the manual sets on its homologation form (linked at the module's **Gears**), on the form's tallest
+/// final drive, with the form's reverse.
+#[test]
+fn the_934_runs_a_homologated_gear_set_on_v4_only() {
+    let listed = [1.6, 1.12, 0.929, 0.688];
+    assert_eq!(gear_ratios("porsche-934-rsr").map(|g| (g.ratios, g.final_drive, g.reverse)), Some((&listed[..], 4.0, Some(2.4375))));
+    let Some(json) = fleet_config("porsche-934-rsr") else {
+        println!("SKIP  the 934's own config: the fleet is not exported here");
+        return;
+    };
+    let on = |mut w: SimWorld, id: &str| {
+        w.register_car_config_json(70, &format!(r#"{{"config": {json}, "carId": "{id}"}}"#)).unwrap();
+        w.spawn_car(0, 70, 0.0, 0.0, 0.0, 0.0, 0.0).unwrap();
+        w.cars()[0].vehicle.config.gearbox.clone()
+    };
+    let g = on(SimWorld::on_flat_ground(), "porsche-934-rsr");
+    assert_eq!((g.ratios.as_slice(), g.reverse, g.final_drive), (listed.as_slice(), 2.4375, 4.0));
+    let v3 = on(SimWorld::on_flat_ground_v3(), "porsche-934-rsr");
+    let unlisted = on(SimWorld::on_flat_ground_v3(), "unlisted");
+    assert_eq!((v3.ratios, v3.reverse, v3.final_drive), (unlisted.ratios, unlisted.reverse, unlisted.final_drive));
 }
 
 #[test]
@@ -464,6 +486,23 @@ fn the_lmdh_runs_less_drag_on_v4_only() {
     assert_eq!((&a.cooling, a.tow_drag_mult, a.front_lift, a.rear_lift), (&b.cooling, b.tow_drag_mult, b.front_lift, b.rear_lift));
     // V3 keeps the config the TS sim has
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "lc-lmdh").0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero);
+}
+
+/// The MX-5 Cup's drag area is the road car's, from its maker's coast-down (linked at [`drag_scale`]'s arm): the body's drag
+/// and every wing's drag table × 0.91, the lift as it was.
+#[test]
+fn the_mx5_cup_runs_its_road_cars_drag_on_v4_only() {
+    assert_eq!(drag_scale("mx5-cup"), Some(0.91));
+    let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+    let (mx5, _) = spawned_config(SimWorld::on_flat_ground(), "mx5-cup");
+    let (a, b) = (&mx5.aero, &plain.aero);
+    assert_eq!(a.drag, b.drag * 0.91);
+    for (w, bw) in a.wings.iter().zip(&b.wings) {
+        let pts: Vec<[f64; 2]> = bw.lut_aoa_cd.iter().map(|p| [p[0], p[1] * 0.91]).collect();
+        assert_eq!((&w.lut_aoa_cd, &w.lut_aoa_cl), (&pts, &bw.lut_aoa_cl), "{:?}", w.name);
+    }
+    assert_eq!((a.front_lift, a.rear_lift), (b.front_lift, b.rear_lift));
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "mx5-cup").0.aero, spawned_config(SimWorld::on_flat_ground_v3(), "unlisted").0.aero);
 }
 
 #[test]
@@ -1082,8 +1121,10 @@ fn the_cat04_weighs_and_rolls_as_the_2011_car_on_v4_only() {
 #[test]
 fn the_oreca_and_the_kart_roll_on_their_real_tyre_sizes_on_v4_only() {
     // The Oreca's 30/68-18 front and 31/71-18 rear on 18" rims; the kart's Kenda K404 10x4.50-5 and 11x7.10-5, 267 and
-    // 290 mm across on 5" rims, at the data's tread widths
+    // 290 mm across on 5" rims, at the data's tread widths; the MX-5 Cup's 20/61-17 and the 934's 16" rims
     const CARS: &[(&str, [TyreSize; 2])] = &[
+        ("porsche-934-rsr", [TyreSize { width: 0.275, radius: 0.299, rim_radius: 0.2032 }, TyreSize { width: 0.38, radius: 0.31, rim_radius: 0.2032 }]),
+        ("mx5-cup", [TyreSize { width: 0.215, radius: 0.305, rim_radius: 0.2159 }; 2]),
         ("oreca-07", [TyreSize { width: 0.30, radius: 0.340, rim_radius: 0.2286 }, TyreSize { width: 0.31, radius: 0.355, rim_radius: 0.2286 }]),
         ("ka100", [TyreSize { width: 0.13, radius: 0.1335, rim_radius: 0.0635 }, TyreSize { width: 0.20, radius: 0.145, rim_radius: 0.0635 }]),
     ];
@@ -1109,6 +1150,46 @@ fn the_934_weighs_its_group_4_minimum_with_a_driver_on_v4_only() {
     let m = 1195.0 / plain.chassis.total_mass_kg;
     assert_eq!(c.chassis.total_mass_kg, 1195.0);
     assert_eq!([c.chassis.inertia.pitch, c.chassis.inertia.roll, c.chassis.inertia.yaw], [plain.chassis.inertia.pitch * m, plain.chassis.inertia.roll * m, plain.chassis.inertia.yaw * m]);
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "porsche-934-rsr"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
+}
+
+#[test]
+fn the_mx5_cup_weighs_its_series_minimum_with_a_driver_on_v4_only() {
+    let kg = 2475.0 * 0.453_592_37;
+    assert_eq!(chassis_mass_kg("mx5-cup"), Some(kg));
+    let (c, _) = spawned_config(SimWorld::on_flat_ground(), "mx5-cup");
+    assert_eq!(c.chassis.total_mass_kg, kg);
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "mx5-cup"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
+}
+
+#[test]
+fn the_934s_engine_makes_its_published_torque_and_power_on_v4_only() {
+    let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+    let (c, _) = spawned_config(SimWorld::on_flat_ground(), "porsche-934-rsr");
+    let at = |curve: &[[f64; 2]], rpm: f64| {
+        let i = curve.partition_point(|p| p[0] < rpm);
+        let ([x0, y0], [x1, y1]) = (curve[i.max(1) - 1], curve[i.min(curve.len() - 1)]);
+        if x1 == x0 { y0 } else { y0 + (y1 - y0) * (rpm - x0) / (x1 - x0) }
+    };
+    // Anchored on the AMG's curve here (the car's own is not in the tree): 588 Nm at 5400 and 357 kW at 7000
+    let nm = at(&c.engine.power_curve, 5400.0) * 30_000.0 / (5400.0 * core::f64::consts::PI);
+    assert!((nm - 588.0).abs() < 1e-9, "{nm}");
+    assert!((at(&c.engine.power_curve, 7000.0) - 357.0).abs() < 1e-9);
+    // Between and past them, the factor is straight between the two and held
+    let k = |rpm: f64| at(&c.engine.power_curve, rpm) / at(&plain.engine.power_curve, rpm);
+    for p in &plain.engine.power_curve {
+        let want = if p[0] <= 5400.0 { k(5400.0) } else if p[0] >= 7000.0 { k(7000.0) } else { k(5400.0) + (k(7000.0) - k(5400.0)) * (p[0] - 5400.0) / 1600.0 };
+        if p[1] > 0.0 {
+            assert!((k(p[0]) - want).abs() < 1e-9, "at {} rpm ×{}, not ×{want}", p[0], k(p[0]));
+        }
+    }
+    assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "porsche-934-rsr"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
+}
+
+#[test]
+fn the_934_runs_its_published_track_on_v4_only() {
+    let (c, _) = spawned_config(SimWorld::on_flat_ground(), "porsche-934-rsr");
+    assert_eq!((c.chassis.track_width_front, c.chassis.track_width_rear), (1.481, 1.506));
     assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), "porsche-934-rsr"), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"));
 }
 
@@ -1385,7 +1466,7 @@ fn standing(mut w: SimWorld, id: &str, cfg: &str) -> (CarPhysicsConfig, [f64; 2]
 #[test]
 fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
     let near = |a: f64, b: f64, tol: f64| (a - b).abs() < tol;
-    assert_eq!(V4_FLEET.iter().filter(|id| wheelbase_m(id).is_some()).collect::<Vec<_>>(), [&"nissan-gtr-gt1"]);
+    assert_eq!(V4_FLEET.iter().filter(|id| wheelbase_m(id).is_some()).collect::<Vec<_>>(), [&"nissan-gtr-gt1", &"porsche-934-rsr"]);
     assert_eq!(wheelbase_m("nissan-gtr-gt1"), Some(2.78));
     let json = AppliedCalibration::of(Some("nissan-gtr-gt1"), lc_sim::PhysicsModel::V4).to_json();
     assert_eq!((json["wheelbaseM"].as_f64(), json["calibrated"].as_bool()), (Some(2.78), Some(true)));
@@ -1424,6 +1505,74 @@ fn the_gtr_gt1_stands_on_its_published_wheelbase_on_v4_only() {
     assert!(near(downforce[1] / short_downforce[1], 1.0, 0.01), "{downforce:?} {short_downforce:?}");
     let share = |d: [f64; 2]| d[0] / d[1];
     assert!(near(share(downforce), share(short_downforce), 0.02), "{} {}", share(downforce), share(short_downforce));
+}
+
+#[test]
+fn the_934_stands_on_its_published_wheelbase_on_v4_only() {
+    let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+    assert_eq!(wheelbase_m("porsche-934-rsr"), Some(2.27));
+    let Some(cfg) = fleet_config("porsche-934-rsr") else {
+        println!("SKIP  the 934's own config: the fleet is not exported here");
+        return;
+    };
+    let given = CarPhysicsConfig::from_json_str(&cfg).unwrap();
+    assert_eq!(standing(SimWorld::on_flat_ground_v3(), "porsche-934-rsr", &cfg), standing(SimWorld::on_flat_ground_v3(), "unlisted", &cfg));
+
+    let (config, axles, ..) = standing(SimWorld::on_flat_ground(), "porsche-934-rsr", &cfg);
+    let (_, long_axles, ..) = standing(SimWorld::on_flat_ground(), "unlisted", &cfg);
+    // 26 mm shorter on the weight share it has: the front axle 15.6 mm further back, the rear 10.4 mm further forward
+    let (ahead, behind) = (axles[0] - long_axles[0], axles[1] - long_axles[1]);
+    assert!(near(ahead, -0.0156) && near(behind, 0.0104), "{ahead} {behind}");
+    assert_eq!(config.chassis.front_weight_fraction, given.chassis.front_weight_fraction);
+    // Its tank, in the nose, keeps its distance from the front axle
+    let (tank, tank_was) = (config.chassis.fuel_tank.as_ref().unwrap(), given.chassis.fuel_tank.as_ref().unwrap());
+    assert!(tank_was.z > 0.0 && near(tank.z, tank_was.z + ahead) && tank.y == tank_was.y);
+    let z: Vec<f64> = config.aero.wings.iter().map(|w| w.position_z).collect();
+    assert!(z.iter().zip([1.9 + ahead, -1.79482 + behind]).all(|(a, b)| near(*a, b)), "{z:?}");
+}
+
+#[test]
+fn the_934_revs_to_its_published_limiter_on_v4_only() {
+    let gears = |w| {
+        let g = spawned_config(w, "porsche-934-rsr").0.gearbox.gears;
+        (g.redline_rpm, g.upshift_rpm)
+    };
+    assert_eq!(gears(SimWorld::on_flat_ground()), (7000.0, 6900.0));
+    let config = CarPhysicsConfig::from_json_str(builtin_car(VEHICLE_CODE_AMG_GT3).unwrap().json).unwrap();
+    assert_eq!(gears(SimWorld::on_flat_ground_v3()), (config.gearbox.gears.redline_rpm, config.gearbox.gears.upshift_rpm));
+    assert_eq!(AppliedCalibration::of(Some("porsche-934-rsr"), lc_sim::PhysicsModel::V4).to_json()["redlineRpm"].as_f64(), Some(7000.0));
+    // The page's rev lights, beep and sound read the same figure
+    let page = include_str!("../../../src/lib/sim/v4-revs.ts");
+    for id in V4_FLEET {
+        match redline_rpm(id) {
+            Some(rpm) => assert!(page.contains(&format!("\"{id}\": {rpm},")), "{id}"),
+            None => assert!(!page.contains(&format!("\"{id}\":")), "{id}"),
+        }
+    }
+}
+
+#[test]
+fn a_coast_curve_above_its_engines_bound_is_scaled_down_on_v4_only() {
+    // The upper bound of the module's **Engine braking** (Nm) at 75 % of the redline
+    let bound = |litres: f64, stroke_mm: f64, rpm: f64, turbo_bar: f64| {
+        let friction = 0.40 + 0.25 * rpm * stroke_mm / 80_000.0;
+        7.958 * litres * (1.30 * friction + 1.05 + turbo_bar)
+    };
+    // (car, litres, stroke, 75 % of its redline, the turbine's bar, its data's curve there)
+    for (id, litres, stroke, rpm, turbo, data) in [
+        ("mx5-cup", 2.0, 91.2, 5625.0, 0.0, 90.0 * (5625.0 - 780.0) / (7500.0 - 780.0)),
+        ("porsche-934-rsr", 3.0, 70.4, 5250.0, 0.15, 120.0 * (5250.0 - 900.0) / (6000.0 - 900.0)),
+    ] {
+        let k = coast_scale(id).unwrap();
+        assert!((k - bound(litres, stroke, rpm, turbo) / data).abs() < 0.001, "{id}: {k}");
+        let (plain, _) = spawned_config(SimWorld::on_flat_ground(), "unlisted");
+        let (c, _) = spawned_config(SimWorld::on_flat_ground(), id);
+        assert_eq!(c.engine.coast_curve.len(), plain.engine.coast_curve.len());
+        for (a, b) in c.engine.coast_curve.iter().zip(&plain.engine.coast_curve) {
+            assert_eq!((a[0], a[1]), (b[0], b[1] * k), "{id}");
+        }
+        assert_eq!(spawned_config(SimWorld::on_flat_ground_v3(), id), spawned_config(SimWorld::on_flat_ground_v3(), "unlisted"), "{id}");
+    }
 }
 
 #[test]

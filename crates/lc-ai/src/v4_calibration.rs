@@ -113,6 +113,13 @@
 //! | homologated | 9.300 | 6.588 | 5.168 | 4.281 | 3.745 | 3.357 |
 //! | config's | 8.571 | 6.689 | 5.215 | 4.256 | 3.719 | 3.291 |
 //!
+//! The 934 ran on the 911 Turbo's Group 4 form, FIA no. 645 (page 5, linked at
+//! https://historicdb.fia.com/car/porsche-911-turbo-2993-1), which lists a road box, two further manual sets and final
+//! drives of 9/36, 9/38, 8/37 and 8/41. Its config's four, 1.833, 1.208, 0.893 and 0.733 on the road car's 4.222, were the
+//! first set's 1st, 2nd and 4th around the road box's 3rd. V4 runs the second set, 1.600, 1.120, 0.929 and 0.688, on 9/36
+//! (4.000): the taller of the two sets and the tallest final drive on the form, for a fast circuit [this model's choice;
+//! the form names no circuit]. Reverse is the form's, 2.4375.
+//!
 //! The LC-GT3 has the AMG's ratios on a final 8000/7450 as long, so both reach a gear's top speed at their own limiter
 //! [design, as its config]. Each car's low-drag set keeps what its config has it at over the first set; no ratios of one are
 //! listed.
@@ -184,6 +191,7 @@
 //! | cat04 | 304 | 319 |
 //! | porsche-934-rsr | 1195 | 1165 |
 //! | legends-car | 558 | 590 |
+//! | mx5-cup | 1122.6 (IMSA's 2,475 lb) | 1043 |
 //!
 //! The Porsche 911 RSR's 1325 kg is already its 2019 IMSA weight with the driver.
 //!
@@ -365,6 +373,7 @@
 //! | vw-scirocco-gtx | ×2.02 | 0.669 (body and its two small wings; the published 0.66–0.68), config's 0.331 |
 //! | zonda-c12r | ×1.049 | 0.906 (its wings and floor; the class analogue's, the module's **Zonda aero**), config's 0.864 |
 //! | legends-car | ×0.90 | 0.814 (the body; its two spoilers' drag is 0), config's 0.904 |
+//! | mx5-cup | ×0.91 [derived] | 0.77 (its floor's three parts; the road car's coast-down), config's 0.845 |
 //!
 //! **Lift** ([`lift_scale`], applied by [`apply_grip_and_brakes`]) over the config's: the body's `front_lift` and
 //! `rear_lift` and every wing's `lutAOA_CL`, so the balance between the axles stays the config's:
@@ -414,8 +423,9 @@
 //! front share is not published, so the Zonda keeps its data's 44.9 %. Both scales are one figure each across every
 //! element, the floor's included, so the data's balance, pitch response and wing clicks stay as they are.
 //!
-//! **Power and shift point** ([`crank_torque_data`] and [`power_scale`] on the engine's `powerCurve` and
-//! `outputPowerCap` curve, [`upshift_rpm`] on `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
+//! **Power and shift point** ([`crank_torque_data`], [`power_scale`] and [`torque_anchors`] on the engine's `powerCurve`
+//! (the first two on its `outputPowerCap` curve too), [`redline_rpm`] on `gearbox.gears.redline_rpm`, [`upshift_rpm`] on
+//! `gearbox.gears.upshift_rpm`, applied by [`apply_grip_and_brakes`]):
 //!
 //! | Car | Power | Peak (kW) | Upshift (rpm) | Config's |
 //! |---|---|---|---|---|
@@ -433,6 +443,18 @@
 //! | fr35-2014 | ×0.976 | 404.7 (the published 395 kW and 450 Nm disagree with the curve; split) | config's | 414.6 kW |
 //! | euronascar | ×1.064 | 298.5 (400 bhp, the series') | config's | 280.5 kW |
 //! | legends-car | ×0.937 | 100.7 (135 hp, the maker's) | config's | 107.5 kW |
+//! | porsche-934-rsr | 588 Nm at 5400, 487 Nm (357 kW) at 7000 ([`torque_anchors`]) | 357.0 | 6900 | 395.6 kW at 7000, 546 Nm at 5400, 7200 rpm |
+//!
+//! The Porsche 934 of 1976 made 485 PS (357 kW) at 7000 rpm (Porsche's press kit on its turbos,
+//! https://newsroom.porsche.com/en/press-kits/50-years-porsche-turbo/Porsche-and-turbo-technology-in-motorsport--from-pioneer-to-world-champion.html;
+//! the 7000 from Stuttcars, https://www.stuttcars.com/porsche-934/) and 588 Nm at 5400 rpm (Ultimate Car Page,
+//! https://www.ultimatecarpage.com/spec/1663/Porsche-934.html, and Stuttcars). No one factor meets both on its curve
+//! (×0.90 at 7000, ×1.08 at 5400), so the factor goes straight from one to the other between them and holds past
+//! each: below 5400 and past 7000 the curve keeps its data's shape, and the turbo its data's onset.
+//!
+//! Its redline was set at 7000 rpm (Stuttcars, the same page; [`redline_rpm`]), against its data's 8400, so the limiter
+//! cuts there, and the auto box shifts up at 6900 [derived: under that limiter, the power level from 6500], against its
+//! data's 7200. The game's rev lights, shift beep and limiter sound follow (`src/lib/sim/v4-revs.ts`). V3 keeps 8400.
 //!
 //! The Suzuki Liana's is **this model's own fit** (17 Dec 2026) to its published figures, the 1.6 sedan of 2004–07
 //! with the 5-speed manual: 78 kW, 0–100 km/h in 11.7 s, 175 km/h, kerb weight 1125 kg [cars-data.com, "Suzuki
@@ -455,6 +477,21 @@
 //! It then runs 0–100 km/h in 12.15 s and 175.2 km/h in 5th at 5566 rpm (ρ 1.20), against the published 11.7 s (the
 //! 2.6 % of power under the published) and 175 km/h in 5th. Before the crank torque (17 Dec), a fitted ×0.944 on the
 //! power and ×1.13 on the drag gave 11.65 s and 175.7 km/h.
+//!
+//! **Engine braking** ([`coast_scale`] on `engine.coastCurve`, applied by [`apply_grip_and_brakes`]): the data's coast
+//! curves have no source, and no motored torque is published for the engines here. Where a curve is above what a warm
+//! petrol engine of its size is estimated to motor at, the whole curve is scaled down to meet that upper bound at 75 % of
+//! the redline [derived]: 7.958 × L × (1.30 F + 1.05 bar, + 0.15 with a turbo) Nm, F = 0.40 + 0.25 q bar, q = rpm ×
+//! stroke (mm) / 80 000. F is a 1.6 l petrol four's friction, 0.80 bar at 1800 rpm and 1.30 at 3600 (MIT 2.61, lecture 19,
+//! Fig. 13-1,
+//! https://ocw.mit.edu/courses/2-61-internal-combustion-engines-spring-2017/ad971a51c4a7f2db8a20f9570c870f0d_MIT2_61S17_lec19.pdf),
+//! moved to other strokes by mean piston speed; 1.30 times it, 1.05 bar of pumping and the turbine's 0.15 bar are the
+//! top of an allowance [guess]. It bounds the figure; it is not the engine's own.
+//!
+//! | Car | Engine | At | Data | Upper bound | Factor |
+//! |---|---|---|---|---|---|
+//! | mx5-cup | 2.0 l four, 91.2 mm stroke | 5625 rpm | 64.9 Nm | 58.2 Nm | 0.896 |
+//! | porsche-934-rsr | 3.0 l turbo flat six, 70.4 mm stroke | 5250 rpm ([`redline_rpm`]) | 102.4 Nm | 76.9 Nm | 0.751 |
 //!
 //! **KA100** (ka100; [`power_scale`], [`rotating_inertia`]): against a real KA100's qualifying log (local only, not
 //! in the repo), its data's kart had half the drive and 25–30 % less lateral grip. The data's part, fixed here: the
@@ -604,6 +641,10 @@
 //! | treaded | vw-scirocco-gtx (185/60 R14), liana (a road car), legends-car (205/60 R13, treaded) |
 //! | radial slick | every other car (cat04: the 2011 car's 205/55 R13 radials), and a car not known |
 //!
+//! **Track** ([`track_widths_m`], applied by [`apply_track_widths`]) in place of the config's: the Porsche 934's 1481 and
+//! 1506 mm (Ultimate Car Page, https://www.ultimatecarpage.com/spec/1663/Porsche-934.html), against its data's 1430 and
+//! 1501 mm, whose front its data's own drawing stands 9 cm wider.
+//!
 //! **Wheelbase** ([`wheelbase_m`], applied by [`apply_wheelbase`]) in place of the config's: the Nissan GT-R GT1's is
 //! 2.780 m on Nissan's 2010 GT1 sheet (length 4730 mm, width 2040, wheelbase 2780, tracks 1675 / 1710; reproduced at
 //! https://motorward.com/?p=10262). The config has the sheet's width and tracks on a 2.590 m wheelbase, which passes 7 %
@@ -624,6 +665,10 @@
 //! the sheet's 4.73, and the game draws the car stretched as much on V4. The body's inertia was taken over the real 4.73 m
 //! already. The floor elements' tables lie on the body's whole pitch, rake at rest included, so they move by the change in
 //! that rake (−0.05°) and give at rest what they gave. V3 keeps 2.590 m.
+//!
+//! The Porsche 934's is 2.270 m (Ultimate Car Page, https://www.ultimatecarpage.com/spec/1663/Porsche-934.html; the
+//! German history gives 2.268, https://de.wikipedia.org/wiki/Porsche_934), against its data's 2.296, the same way: its
+//! tank, in the nose, moves with the front axle, and the game draws the car 1.1 % shorter on V4. V3 keeps 2.296 m.
 //!
 //! **Static toe** ([`static_toe_deg`], onto the garage tables' `static_toe_deg` in [`crate::SimWorld::spawn_car`], so the
 //! garage's toe changes add to it): how far each wheel is turned in with the steering straight, at the position the data
@@ -648,7 +693,7 @@
 //! | liana | 0.06, 135, −0.03 | Suzuki's 0.125 at rest, 0.03 (below) |
 //! | ligier-jsp4 | 0.10, 99, −0.06 | 0.50, −86, 0.33 |
 //! | mtr-496r | 0 | 0.70, −163, 0.25 |
-//! | mx5-cup | 0.28, 125, −0.14 | −0.26, 158, 0.10 |
+//! | mx5-cup | 0.28, 125, −0.14; the guide's −0.08 (**Ride height**) | −0.26, 158, 0.10; the guide's 0.27 |
 //! | mx5-gt4 | −0.20, 125, 0.10 | −0.30, 158, 0.11 |
 //! | nissan-r32-jtcc | −0.40, −116, −0.20 | −0.20, −162, −0.06 |
 //! | nissan-r33-jgtc | 0.50, −126, 0.23 | 0.50, −180, 0.16 |
@@ -766,6 +811,17 @@
 //! (ATTACH_REL_POS). At the wheels the springs held the body's roll 1.56 times as hard as the data's, and 30 % of
 //! the brake at four fifths of its cornering swung it 14° at 140 km/h, now 3°. No figure for the real car's is published.
 //!
+//! The MX-5 Cup stands on its series' set-up guide in place of its data's upright (Flis Performance, "ND2 Mazda MX-5
+//! Cup User Guide", 15 January 2026, section 14,
+//! https://flisperformance.com/wp-content/uploads/2026/01/ND.2-Flis-Performance-Mazda-MX-5-User-Guide-2026-01-15.pdf):
+//! its recommended toe, 1.5 mm out a front wheel and 1 mm in a rear one, and camber, −2.8° front and −3.0° rear, "a
+//! very good starting point". The guide gives the toe in millimetres and not the diameter it is measured at; read here
+//! at the tyre's 610 mm [guess], −0.141° and +0.094° (at its 17 in rim it would be −0.199° and +0.133°, 0.06° and
+//! 0.04° more a wheel). The links give it −0.29° and −1.02° of camber and −0.06° and −0.18° of toe at its ride height,
+//! so V4 adds +0.29° and +1.02° to the camber it is given ([`camber_trim_deg`]) and runs −0.08° and +0.27° of static
+//! toe. The figures hold at rest, with the driver and the default fuel; the garage's changes go on top. On its data's
+//! upright it stood at −3.07° and −4.01°, with 0.05° of rear toe-out.
+//!
 //! Two makers' figures bear the heights out: at rest the Liana's rear camber is 0.2° from Suzuki's +0.6° and the Scirocco's
 //! front at Volkswagen's +0.33° within 0.02°, where the data's own figures are 0.7° and 0.9° out. The cars whose points are
 //! no such data's (amg-gt3, bmw-m4-gt3, lc-gt3, lc-lmdh, lc25, lc26, f12026-car) have no `d`: theirs are drawn at the ride
@@ -880,6 +936,8 @@ pub struct AppliedCalibration {
     pub physics_model: Option<String>,
     /// `chassis.wheelbase` (m; [`wheelbase_m`]).
     pub wheelbase_m: Option<f64>,
+    /// `chassis.trackWidthFront`/`Rear` (m; [`track_widths_m`]).
+    pub track_widths_m: Option<[f64; 2]>,
     /// `chassis.totalMassKg`, with the driver and no fuel (kg).
     pub mass_kg: Option<f64>,
     /// `chassis.unsprungMassFront` and `Rear` (kg; [`unsprung_mass_kg`]).
@@ -954,8 +1012,14 @@ pub struct AppliedCalibration {
     pub tyre_construction: Option<lc_sim::v4::belt::TyreConstruction>,
     /// The first gear set's ratios and final drive ([`gear_ratios`]).
     pub gear_ratios: Option<GearRatios>,
+    /// The factor on `engine.coastCurve` ([`coast_scale`]).
+    pub coast_scale: Option<f64>,
+    /// `gearbox.gears.redline_rpm` ([`redline_rpm`]).
+    pub redline_rpm: Option<f64>,
     /// `gearbox.gears.upshift_rpm`.
     pub upshift_rpm: Option<f64>,
+    /// The torque the power curve passes through, (rpm, Nm) ([`torque_anchors`]).
+    pub torque_anchors: Option<&'static [[f64; 2]]>,
     /// `engine.throttleResponseCurve` ([`throttle_map`]).
     pub throttle_map: Option<LutPoints>,
     /// `brakes.discGeometry` ([`disc_geometry`]).
@@ -972,6 +1036,8 @@ pub struct AppliedCalibration {
     /// How far above its drawn position each axle stands at static ride (m; [`ride_offset_m`]). The car's own data, so no
     /// value applied.
     pub ride_offset_m: Option<[f64; 2]>,
+    /// Camber added at each axle, front and rear (°; [`camber_trim_deg`]).
+    pub camber_trim_deg: Option<[f64; 2]>,
     /// Its splitter, sills and tail meet the road ([`crate::v4_underside`]). The car's own model, so no value applied.
     pub underside: bool,
     /// The front suspension's points in place of the config's ([`front_hardpoints`]).
@@ -993,6 +1059,7 @@ impl AppliedCalibration {
             (Some(id), lc_sim::PhysicsModel::V4) => Self {
                 physics_model,
                 wheelbase_m: wheelbase_m(id),
+                track_widths_m: track_widths_m(id),
                 mass_kg: chassis_mass_kg(id),
                 unsprung_mass_kg: unsprung_mass_kg(id),
                 body_box_m: body_box_m(id),
@@ -1028,7 +1095,10 @@ impl AppliedCalibration {
                 tyre_mass_kg: tyre_mass_kg(id),
                 tyre_construction: Some(tyre_construction(id)),
                 gear_ratios: gear_ratios(id),
+                coast_scale: coast_scale(id),
+                redline_rpm: redline_rpm(id),
                 upshift_rpm: upshift_rpm(id),
+                torque_anchors: torque_anchors(id),
                 throttle_map: throttle_map(id),
                 disc_geometry: disc_geometry(id),
                 steer_compliance_deg_per_kn: steer_compliance_deg_per_kn(id),
@@ -1036,6 +1106,7 @@ impl AppliedCalibration {
                 aero_yaw_gain: aero_yaw_gain(id),
                 static_toe_deg: static_toe_deg(id),
                 ride_offset_m: ride_offset_m(id),
+                camber_trim_deg: camber_trim_deg(id),
                 underside: crate::v4_underside::underside(id).is_some(),
                 front_hardpoints: front_hardpoints(id),
                 rear_hardpoints: rear_hardpoints(id),
@@ -1049,7 +1120,7 @@ impl AppliedCalibration {
     /// Any value was applied.
     #[must_use]
     pub fn any(&self) -> bool {
-        self.wheelbase_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
+        self.wheelbase_m.is_some() || self.track_widths_m.is_some() || self.mass_kg.is_some() || self.grip.is_some() || self.gt_tyre.is_some() || self.slick_peaks.is_some() || self.load_curve.is_some() || self.brake_torque_nm.is_some() || self.brake_disc_material.is_some() || self.brake_front_share.is_some() || self.relaxation_length_y.is_some() || self.tyre_dx_curve || !self.cure_compounds.is_empty() || matches!(self.fuel_flow, Some(FuelFlow::Constant(_) | FuelFlow::PerRpm(_))) || self.lift_scale.is_some() || self.drag_scale.is_some()
             || self.aero_kit.is_some()
             || self.power_scale.is_some()
             || self.crank_torque_data
@@ -1065,6 +1136,8 @@ impl AppliedCalibration {
             || self.dirty_air.is_some()
             || self.fuel_tank_ahead_m.is_some()
             || self.gear_ratios.is_some()
+            || self.coast_scale.is_some()
+            || self.redline_rpm.is_some()
             || self.upshift_rpm.is_some()
             || self.upshift_clutch_nm.is_some()
             || self.upshift_clutch_s.is_some()
@@ -1075,6 +1148,8 @@ impl AppliedCalibration {
             || self.cold_pressure_psi.is_some()
             || self.aero_yaw_gain.is_some()
             || self.front_hardpoints.is_some()
+            || self.camber_trim_deg.is_some()
+            || self.torque_anchors.is_some()
     }
 
     /// As JSON: `{physicsModel, identified, calibrated, wheelbaseM, massKg, unsprungMassKg: [front, rear], bodyBoxM: [length, width, height], wholeCarInertiaKgM2: [pitch, yaw, roll], fuelTankAheadM, diffShare: [ramps, preload], engineSizeL, inertersBanned, dirtyAir: {loss10m, decayM}, massFigures: {balance, inertia}, lateral, longitudinal, loadCurve: {kneeN, exponent},
@@ -1086,7 +1161,7 @@ impl AppliedCalibration {
     /// staticToeDeg: [front, rear], rideOffsetM: [front, rear], underside, frontHardpoints and rearHardpoints: [[x, y, z], …],
     /// tsParity}`, a value not
     /// applied as `null`, `solidRearAxle: {arms: [[x, y, z], …], springBase}` (arms `null`: its config's) on a car with one,
-    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]` and `aeroYawGain` on a car with its own. `tsParity` is true for a
+    /// `gtTyre`, `slickPeaks: [[degrees, stiffness along], …]`, `gearRatios: {ratios, finalDrive}`, `diffCoastPreload: [coast, N·m]`, `throttleMap: [[pedal, throttle], …]`, `steerComplianceDegPerKN`, `coldPressurePsi: [front, rear]`, `aeroYawGain`, `camberTrimDeg: [front, rear]`, `torqueAnchors: [[rpm, Nm], …]` and `trackWidthsM: [front, rear]` on a car with its own. `tsParity` is true for a
     /// car checked at the TS model's pace with nothing applied, so `calibrated: false` there is a result.
     #[must_use]
     pub fn to_json(&self) -> lc_sim::serde_json::Value {
@@ -1145,6 +1220,12 @@ impl AppliedCalibration {
         // Set apart: one more key in the macro above passes its recursion limit
         json["upshiftClutchS"] = lc_sim::serde_json::json!(self.upshift_clutch_s);
         json["upshiftRampS"] = lc_sim::serde_json::json!(self.upshift_ramp_s);
+        if let Some(k) = self.coast_scale {
+            json["coastScale"] = lc_sim::serde_json::json!(k);
+        }
+        if let Some(rpm) = self.redline_rpm {
+            json["redlineRpm"] = lc_sim::serde_json::json!(rpm);
+        }
         if let Some(a) = self.solid_rear_axle {
             json["solidRearAxle"] = lc_sim::serde_json::json!({"arms": a.arms, "springBase": a.spring_base});
         }
@@ -1174,6 +1255,15 @@ impl AppliedCalibration {
         }
         if let Some(g) = self.aero_yaw_gain {
             json["aeroYawGain"] = lc_sim::serde_json::json!(g);
+        }
+        if let Some(t) = self.track_widths_m {
+            json["trackWidthsM"] = lc_sim::serde_json::json!(t);
+        }
+        if let Some(a) = self.torque_anchors {
+            json["torqueAnchors"] = lc_sim::serde_json::json!(a);
+        }
+        if let Some(c) = self.camber_trim_deg {
+            json["camberTrimDeg"] = lc_sim::serde_json::json!(c);
         }
         json
     }
@@ -1700,7 +1790,29 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
         // (2023 rulebook, Legend Cars rule 73, https://www.inexseries.com/documents/2023-inex-rulebook.pdf); the config's
         // 590 is the 1300 lb of the older 1200 and 1250 engines on dirt tyres
         "legends-car" => Some(558.0),
+        // IMSA's minimum for the car with its driver and no fuel or ballast, 2,475 lb (Whelen Mazda MX-5 Cup technical
+        // regulations, §3.13.1, 2026, https://www.imsa.com/wp-content/uploads/sites/32/2026/01/14/TR-MX5-2026-Technical-Regulations-Redline-011426.pdf,
+        // and the same in 2022's; read as a search engine quotes them, the documents themselves not opened). The series'
+        // set-up guide prints "2450 lbs. or 1095 kg", which don't agree, and refers to the series' regulations. The
+        // config's 1043 is 80 kg under it
+        "mx5-cup" => Some(2475.0 * 0.453_592_37),
         _ => None,
+    }
+}
+
+/// Car `car_id`'s track widths on V4, front and rear (m), in place of its config's (the module's **Track**).
+#[must_use]
+pub fn track_widths_m(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "porsche-934-rsr" => Some([1.481, 1.506]),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s V4 track widths on `config` ([`track_widths_m`]).
+pub fn apply_track_widths(car_id: &str, config: &mut CarPhysicsConfig) {
+    if let Some([front, rear]) = track_widths_m(car_id) {
+        (config.chassis.track_width_front, config.chassis.track_width_rear) = (front, rear);
     }
 }
 
@@ -1709,6 +1821,7 @@ pub fn chassis_mass_kg(car_id: &str) -> Option<f64> {
 pub fn wheelbase_m(car_id: &str) -> Option<f64> {
     match physics_model(car_id) {
         "nissan-gtr-gt1" => Some(2.78),
+        "porsche-934-rsr" => Some(2.27),
         _ => None,
     }
 }
@@ -1723,8 +1836,13 @@ pub fn apply_wheelbase(car_id: &str, config: &mut CarPhysicsConfig) {
     let front = (l - was) * (1.0 - ch.front_weight_fraction);
     let rear = -(l - was) * ch.front_weight_fraction;
     ch.wheelbase = l;
+    // The tank with the axle it lies toward (the GT-R's behind, the 934's in its nose); one at the centre of gravity stays
     if let Some(tank) = ch.fuel_tank.as_mut() {
-        tank.z += rear;
+        tank.z += match tank.z {
+            z if z > 0.0 => front,
+            z if z < 0.0 => rear,
+            _ => 0.0,
+        };
     }
     for p in ch.body_plan.iter_mut().flatten() {
         p[1] *= l / was;
@@ -2065,6 +2183,15 @@ pub fn drag_scale(car_id: &str) -> Option<f64> {
         // 175 km/h in 5th, its published top speed, at its crank torque's power ([`crank_torque_data`]); no Cd is
         // published. Part of its fit (the module's **Power and shift point**); this model's own
         "liana" => Some(1.09),
+        // [derived] CdA 0.77 m², from the road car's own coast-down: the Cup is its body with no splitter, spoiler or wing
+        // added (the Cup's homologation, Flis Performance, 2025,
+        // https://flisperformance.com/wp-content/uploads/2025/01/2025-ND.2-Mazda-MX-5-Cup-Homologation-Document-Version-18.pdf).
+        // Mazda's road load for the 2.0 manual ND (EPA test car list, 2019, vehicle 9EBPEPU31-018,
+        // https://www.epa.gov/compliance-and-fuel-economy-data/data-cars-used-testing-fuel-economy): 31.795 lbf +
+        // 0.23925 lbf/mph + 0.017549 lbf/mph², 625 N at 115 km/h, the top of a coast-down's speeds, in ρ 1.197 air. The
+        // config's 0.845 made 672 N there on this model's rolling resistance; ×0.91 makes it 625. No Cd or frontal area
+        // is published, and what the cage, ducting and ride height change isn't known
+        "mx5-cup" => Some(0.91),
         // 207 km/h, the maker's top speed (ADAC Autokatalog, VW Scirocco 1.8 16V GTX 08/85–12/88,
         // https://www.adac.de/rund-ums-fahrzeug/autokatalog/marken-modelle/vw/scirocco/ii/251956), in 5th at its real power,
         // weight and tyre size, would take CdA 0.76; the published 0.66–0.68 (Katz, *Race Car Aerodynamics*, the module's
@@ -2159,6 +2286,42 @@ pub fn power_scale(car_id: &str) -> Option<f64> {
     }
 }
 
+/// Car `car_id`'s full-throttle crank torque at some engine speeds, (rpm, Nm), from its figures: V4 runs its power curve
+/// through them ([`apply_torque_anchors`]).
+#[must_use]
+pub fn torque_anchors(car_id: &str) -> Option<&'static [[f64; 2]]> {
+    match physics_model(car_id) {
+        // 588 Nm at 5400 rpm, and 357 kW (485 PS) at 7000 rpm, 487 Nm (the module's **Power and shift point**)
+        "porsche-934-rsr" => Some(&[[5400.0, 588.0], [7000.0, 357_000.0 * 30.0 / (core::f64::consts::PI * 7000.0)]]),
+        _ => None,
+    }
+}
+
+/// `points`' value at `x`, straight between points and held past either end.
+fn value_at(points: &[[f64; 2]], x: f64) -> f64 {
+    let i = points.partition_point(|p| p[0] < x);
+    match (i.checked_sub(1).map(|j| points[j]), points.get(i)) {
+        (Some([x0, y0]), Some(&[x1, y1])) => y0 + (y1 - y0) * (x - x0) / (x1 - x0),
+        (Some([_, y]), None) | (None, Some(&[_, y])) => y,
+        (None, None) => 0.0,
+    }
+}
+
+/// Car `car_id`'s V4 power curve through its [`torque_anchors`]: each point, and one at each anchor's rpm, times a factor
+/// that is the anchor's over the curve's own at each anchor, straight between them and held past the first and the last.
+fn apply_torque_anchors(car_id: &str, config: &mut CarPhysicsConfig) {
+    let Some(anchors) = torque_anchors(car_id) else { return };
+    let curve = &config.engine.power_curve;
+    let factors: Vec<[f64; 2]> = anchors.iter().map(|&[rpm, nm]| [rpm, nm * rpm * core::f64::consts::PI / 30_000.0 / value_at(curve, rpm)]).collect();
+    let mut points = curve.clone();
+    points.extend(anchors.iter().filter(|a| !curve.iter().any(|p| p[0] == a[0])).map(|a| [a[0], value_at(curve, a[0])]));
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    for p in &mut points {
+        p[1] *= value_at(&factors, p[0]);
+    }
+    config.engine.power_curve = points;
+}
+
 /// Car `car_id`'s brake discs on V4 (`brakes.discGeometry`, which V3 and the TS physics do not read), where its data
 /// has none (see the module's **Brake discs**).
 #[must_use]
@@ -2196,40 +2359,63 @@ pub fn disc_geometry(car_id: &str) -> Option<BrakeDiscGeometry> {
     }
 }
 
-/// A gearbox's six forward ratios and its final drive.
+/// A gearbox's forward ratios and its final drive.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GearRatios {
-    pub ratios: [f64; 6],
+    pub ratios: &'static [f64],
     pub final_drive: f64,
+    /// Reverse's ratio in this gearbox; `None` keeps the config's overall ratio.
+    pub reverse: Option<f64>,
 }
 
 /// Car `car_id`'s gears on V4, its first gear set's, in place of its config's (the module's **Gears**).
 #[must_use]
 pub fn gear_ratios(car_id: &str) -> Option<GearRatios> {
-    let on = |final_drive: f64| Some(GearRatios { ratios: [3.0, 2.125, 1.667, 1.381, 1.208, 1.083], final_drive });
+    let on = |final_drive: f64| Some(GearRatios { ratios: &[3.0, 2.125, 1.667, 1.381, 1.208, 1.083], final_drive, reverse: None });
     match physics_model(car_id) {
         "amg-gt3" => on(3.1),
         "lc-gt3" => on(3.1 * 8000.0 / 7450.0),
+        "porsche-934-rsr" => Some(GearRatios { ratios: &[1.6, 1.12, 0.929, 0.688], final_drive: 4.0, reverse: Some(2.4375) }),
         _ => None,
     }
 }
 
 /// Car `car_id`'s V4 gears on `config` ([`gear_ratios`]): its gearbox, and every set the garage picks from at what the config
-/// has it at over the gearbox. Reverse keeps its overall ratio.
+/// has it at over the gearbox. Reverse keeps its overall ratio where the gearbox's own isn't known.
 fn apply_gear_ratios(car_id: &str, config: &mut CarPhysicsConfig) {
     let Some(own) = gear_ratios(car_id) else { return };
-    let was = (config.gearbox.ratios.clone(), config.gearbox.final_drive);
+    let was = (config.gearbox.ratios.clone(), config.gearbox.reverse, config.gearbox.final_drive);
     let regear = |ratios: &mut Vec<f64>, reverse: &mut f64, final_drive: &mut f64| {
         for ((r, w), o) in ratios.iter_mut().zip(&was.0).zip(own.ratios) {
             *r = o * (*r / w);
         }
-        *reverse *= was.1 / own.final_drive;
-        *final_drive = own.final_drive * (*final_drive / was.1);
+        *reverse = own.reverse.map_or(*reverse * (was.2 / own.final_drive), |o| o * (*reverse / was.1));
+        *final_drive = own.final_drive * (*final_drive / was.2);
     };
     let g = &mut config.gearbox;
     regear(&mut g.ratios, &mut g.reverse, &mut g.final_drive);
     for set in config.gear_sets.iter_mut().flatten() {
         regear(&mut set.ratios, &mut set.reverse, &mut set.final_drive);
+    }
+}
+
+/// The factor on car `car_id`'s V4 engine braking (`engine.coastCurve`; the module's **Engine braking**).
+#[must_use]
+pub fn coast_scale(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "mx5-cup" => Some(0.896),
+        "porsche-934-rsr" => Some(0.751),
+        _ => None,
+    }
+}
+
+/// Car `car_id`'s V4 rev limiter (rpm; `gearbox.gears.redline_rpm`), in place of its config's. The page shows the same
+/// figure (`src/lib/sim/v4-revs.ts`).
+#[must_use]
+pub fn redline_rpm(car_id: &str) -> Option<f64> {
+    match physics_model(car_id) {
+        "porsche-934-rsr" => Some(7000.0),
+        _ => None,
     }
 }
 
@@ -2240,6 +2426,8 @@ pub fn upshift_rpm(car_id: &str) -> Option<f64> {
         // From 6500: at its fitted drag the car never reached 6500 in 4th and topped out there, 8 % under the power 5th
         // gives at the same speed. This model's own fit (the module's **Power and shift point**)
         "liana" => Some(6200.0),
+        // Under its 7000 rpm limiter ([`redline_rpm`]; the module's **Power and shift point**)
+        "porsche-934-rsr" => Some(6900.0),
         _ => None,
     }
 }
@@ -2331,6 +2519,16 @@ pub fn tyre_size(car_id: &str) -> Option<[TyreSize; 2]> {
         // 330/700 R15 at both ends on 10.5 × 15 wheels, the series' figure (linked at [`power_scale`]); the data's tyre on a
         // 16" rim
         "euronascar" => Some([TyreSize { width: 0.33, radius: 0.35, rim_radius: 0.1905 }; 2]),
+        // 20/61-17 at both ends, the Michelin its series requires (Flis Performance, technical service bulletin
+        // 2024-01-15, https://flisperformance.com/wp-content/uploads/2024/10/ND2-TSB-2024-01-15-Michelin-Pilot-Sport-Competition-Tire-Required.pdf):
+        // 610 mm across, as the data's, on a 17" rim (0.2159 m) where the data has an 18"; its tread width stays
+        "mx5-cup" => Some([TyreSize { width: 0.215, radius: 0.305, rim_radius: 0.2159 }; 2]),
+        // 10.5 × 16 front and 12.5 × 16 rear wheels (Ultimate Car Page, linked at [`torque_anchors`]'s section), 0.2032 m
+        // of rim radius against the data's 0.24 (18.9 in); the data's tyre widths and radii stay
+        "porsche-934-rsr" => Some([
+            TyreSize { width: 0.275, radius: 0.299, rim_radius: 0.2032 },
+            TyreSize { width: 0.38, radius: 0.31, rim_radius: 0.2032 },
+        ]),
         _ => None,
     }
 }
@@ -2482,7 +2680,8 @@ pub fn static_toe_deg(car_id: &str) -> Option<[f64; 2]> {
         // With what the links add, the front stands at Volkswagen's, out 15′ over both wheels
         "vw-scirocco-gtx" => [0.075, 0.06],
         "zonda-c12r" => [-0.23, 0.22],
-        "mx5-cup" => [-0.14, 0.10],
+        // The series' set-up guide's, at rest, with what the links add there (the module's **Ride height**)
+        "mx5-cup" => [-0.077, 0.271],
         "euronascar" => [-0.10, 0.0],
         // Their profiles' own
         "audi-r8-hit" => [-0.04, 0.06],
@@ -2550,6 +2749,16 @@ pub fn front_hardpoints(car_id: &str) -> Option<[[f64; 3]; 8]> {
             [0.447, -0.1560, 0.1243],
             [0.097, -0.112, 0.1151],
         ]),
+        _ => None,
+    }
+}
+
+/// Camber added to what car `car_id`'s wheels are given on V4, front and rear (°, + top out), so that it stands at a
+/// document's camber rather than its data's (the module's **Ride height**); `None` for a car that stands at its data's.
+#[must_use]
+pub fn camber_trim_deg(car_id: &str) -> Option<[f64; 2]> {
+    match physics_model(car_id) {
+        "mx5-cup" => Some([0.293, 1.017]),
         _ => None,
     }
 }
@@ -2691,9 +2900,9 @@ fn apply_drag(car_id: &str, config: &mut CarPhysicsConfig) {
 /// point on `config`: every dry compound's curve past its knee ([`tyre_load_curve`]), each compound's friction across and
 /// along and the peak slip that goes with it (front, and the rear override's own; the rain tyres' as the starting slick's),
 /// the slicks' cold pressures ([`cold_pressure_psi`]), the FFB reference with the lateral, the lift ([`lift_scale`]), its loss
-/// with yaw ([`aero_yaw_gain`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`]), the gears
-/// ([`gear_ratios`]), the upshift ([`upshift_rpm`]), the pedal's map ([`throttle_map`]) and the steering's stiffness
-/// ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
+/// with yaw ([`aero_yaw_gain`]), the drag ([`drag_scale`]), the kit ([`aero_kit`]), the power ([`power_scale`] and
+/// [`torque_anchors`]), the gears ([`gear_ratios`]), the limiter ([`redline_rpm`]), the upshift ([`upshift_rpm`]), the pedal's
+/// map ([`throttle_map`]) and the steering's stiffness ([`steer_compliance_deg_per_kn`]). A car not listed is left as it is.
 pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
     apply_load_curve(car_id, config);
     apply_relaxation(car_id, config);
@@ -2755,7 +2964,16 @@ pub fn apply_grip_and_brakes(car_id: &str, config: &mut CarPhysicsConfig) {
             p[1] *= k;
         }
     }
+    apply_torque_anchors(car_id, config);
+    if let Some(k) = coast_scale(car_id) {
+        for p in &mut config.engine.coast_curve {
+            p[1] *= k;
+        }
+    }
     apply_gear_ratios(car_id, config);
+    if let Some(rpm) = redline_rpm(car_id) {
+        config.gearbox.gears.redline_rpm = rpm;
+    }
     if let Some(rpm) = upshift_rpm(car_id) {
         config.gearbox.gears.upshift_rpm = rpm;
     }

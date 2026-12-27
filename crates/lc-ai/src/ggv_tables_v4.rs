@@ -41,6 +41,10 @@ pub fn measured_on(car: &VehiclePhysics, car_id: &str) -> String {
     if car.v4_ride_offset_m != [0.0; 2] {
         h.update(format!("|{:?}", car.v4_ride_offset_m).as_bytes());
     }
+    // And one aligned to a document's camber
+    if car.v4_camber_trim_deg != [0.0; 2] {
+        h.update(format!("|camber trim {:?}", car.v4_camber_trim_deg).as_bytes());
+    }
     // And one whose rear wheels are sprung on their own
     if let Some(spring_base) = car.v4_solid_rear_axle {
         h.update(format!("|solid rear axle {spring_base:?}").as_bytes());
@@ -326,9 +330,9 @@ pub const GGV4_MTR_496R: GgvTable = GgvTable {
 /// `mx5-cup` on V4, on the GT3 hard.
 pub const GGV4_MX5_CUP: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[1.091, 1.143, 1.151, 1.158, 1.163, 1.167, 1.168, 1.186],
-    brake_g: &[1.332, 1.358, 1.378, 1.406, 1.446, 1.495, 1.556, 1.619],
-    accel_g: &[0.378, 0.325, 0.22, 0.098, 0.034, -0.044, -0.11, -0.393],
+    lat_g: &[1.066, 1.124, 1.126, 1.131, 1.136, 1.141, 1.142, 1.177],
+    brake_g: &[1.297, 1.34, 1.36, 1.382, 1.416, 1.457, 1.51, 1.567],
+    accel_g: &[0.356, 0.307, 0.209, 0.098, 0.041, -0.028, -0.086, -0.342],
     compression_gain: 1.0,
     lock_road_deg: 486.0 / 15.5,
     wheelbase_m: 2.31,
@@ -403,12 +407,12 @@ pub const GGV4_PORSCHE_911_RSR: GgvTable = GgvTable {
 /// `porsche-934-rsr` on V4, on the GT3 soft.
 pub const GGV4_PORSCHE_934_RSR: GgvTable = GgvTable {
     speeds_ms: &[15.0, 25.0, 35.0, 45.0, 55.0, 65.0, 75.0, 85.0],
-    lat_g: &[0.894, 0.914, 0.93, 0.917, 0.906, 0.894, 0.882, 0.898],
-    brake_g: &[1.055, 1.063, 1.076, 1.101, 1.144, 1.188, 1.237, 1.287],
-    accel_g: &[0.42, 0.395, 0.359, 0.155, 0.238, 0.161, 0.12, -0.009],
+    lat_g: &[0.902, 0.946, 0.939, 0.926, 0.915, 0.889, 0.888, 0.899],
+    brake_g: &[1.06, 1.07, 1.079, 1.107, 1.146, 1.19, 1.238, 1.285],
+    accel_g: &[0.37, 0.463, 0.316, 0.289, 0.228, 0.119, 0.081, -0.055],
     compression_gain: 1.0,
     lock_road_deg: 540.0 / 16.9,
-    wheelbase_m: 2.296,
+    wheelbase_m: 2.27,
 };
 
 /// `vanwall-680` on V4, on the prototype medium.
@@ -482,14 +486,14 @@ const MEASURED_ON: &[(&str, &str)] = &[
     ("ligier-jsp4", "667c2bee188a651e"),
     ("mclaren-mp4-13", "c7e0dc172bbf2935"),
     ("mtr-496r", "48fb04386908365c"),
-    ("mx5-cup", "9c18108fbb1e73ec"),
+    ("mx5-cup", "538d3676fcf7bd14"),
     ("mx5-gt4", "0b719015010249cd"),
     ("nissan-gtr-gt1", "1a3cd02c14229888"),
     ("nissan-r32-jtcc", "084fc870d20e0001"),
     ("nissan-r33-jgtc", "c9ee12c9a2fc864c"),
     ("oreca-07", "0b7bf676a25c6498"),
     ("porsche-911-rsr", "26f2b21975a481f5"),
-    ("porsche-934-rsr", "7e859fe841dba18e"),
+    ("porsche-934-rsr", "d5d4043f2cc7be55"),
     ("vanwall-680", "7e616a410cc026ba"),
     ("vw-scirocco-gtx", "1bdae9dad92053b5"),
     ("zonda-c12r", "2b9962b4706e1dd4"),
