@@ -1665,16 +1665,25 @@ impl VehiclePhysics {
     #[allow(clippy::too_many_arguments)]
     fn solve_driveline_v4(&mut self, h: f64, ratio: f64, clutch_cap: f64, t_eng: f64, tyre_torque: &[f64; 4], w_w: &[f64; 4], iw: &[f64; 4], coeff: [f64; 2]) {
         let [dl, dr] = self.driven_wheels;
-        let params = if let Some(p) = self.v4_drive.params {
+        let whole = |i: usize| self.axles[if self.wheels[i].is_front { 0 } else { 1 }].wheel_inertia;
+        // Bound the flange share by physical rim inertia (excluding step rim damping) so both driven wheels keep a
+        // positive remainder with `wheel_inertia[d] + i_flange == iw[d]` and normal wheels stay unchanged.
+        let max_flange = 0.5 * js::min(whole(dl) - self.v4.belt_spin_inertia[dl], whole(dr) - self.v4.belt_spin_inertia[dr]);
+        let mut params = if let Some(p) = self.v4_drive.params {
             p
         } else {
             let shaft = self.config.differential.halfshaft.as_ref().map(|s| (s.stiffness_nm_per_rad, s.damping_nms_per_rad));
             // On the whole wheel's inertia (the config's), not the step's
-            let whole = |i: usize| self.axles[if self.wheels[i].is_front { 0 } else { 1 }].wheel_inertia;
-            let p = DrivelineV4Params::for_car(self.config.engine.inertia, self.total_mass_kg, 0.5 * (whole(dl) + whole(dr)), shaft);
+            let mut p = DrivelineV4Params::for_car(self.config.engine.inertia, self.total_mass_kg, 0.5 * (whole(dl) + whole(dr)), shaft);
+            if max_flange > 0.0 {
+                p.i_flange = js::min(p.i_flange, max_flange);
+            }
             self.v4_drive.params = Some(p);
             p
         };
+        if max_flange > 0.0 {
+            params.i_flange = js::min(params.i_flange, max_flange);
+        }
         let ds = &self.config.differential.settings;
         let delta = self.v4_drive.ramp_delta_deg;
         let preload = ds.preload * self.v4_diff_share[1];
@@ -1687,11 +1696,9 @@ impl VehiclePhysics {
             wheel_omega[i] = self.wheels[i].omega;
             brake_nm[i] = self.wheels[i].brake_torque_nm;
         }
-        // The driven wheels turn without their flanges; keep a positive share of `iw[d]` so an ultra-light wheel
-        // whose rim inertia approaches or falls below `FLANGE_INERTIA_MIN` never sees a tiny or non-positive inertia.
+        // The driven wheels turn without their flanges
         for d in [dl, dr] {
-            let floor = js::max(0.5 * iw[d], 1e-4);
-            wheel_inertia[d] = js::max(iw[d] - params.i_flange, floor);
+            wheel_inertia[d] = iw[d] - params.i_flange;
             wheel_free[d] = wheel_omega[d] + (tyre_torque[d] / wheel_inertia[d]) * h;
         }
         let inp = DrivelineV4Input {
