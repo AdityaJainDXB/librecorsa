@@ -14,7 +14,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "aston-vantage-gte": { free: 0.49, from: 0.881, lock: 0.96, bias: 0.66, front: 0.646, rear: 0.418 },
   "audi-r8-hit": { free: 0.317, from: 0.732, lock: 0.94, bias: 0.61, front: 0.553, rear: 0.389 },
   "bmw-m1-procar": { free: 0.241, from: 0.769, lock: 0.955, bias: 0.66, front: 0.574, rear: 0.403 },
-  "bmw-m6-gt3": { free: 0.451, from: 0.813, lock: 0.97, bias: 0.6608, front: 0.627, rear: 0.366 },
+  "bmw-m6-gt3": { free: 0.451, from: 0.813, lock: 0.972, bias: 0.6608, front: 0.628, rear: 0.368 },
   "cat04": { free: 0.608, from: 0.879, lock: 0.909, bias: 0.62, front: 0.624, rear: null },
   "chaparral-2d": { free: 0.392, from: 0.794, lock: 0.884, bias: 0.63, front: 0.55, rear: 0.434 },
   "chaparral-2d-67": { free: 0.368, from: 0.793, lock: 0.87, bias: 0.63, front: 0.54, rear: null },
