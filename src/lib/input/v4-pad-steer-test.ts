@@ -1,7 +1,8 @@
 /**
  * How a controller steers under V4 (v4-pad-steer.ts), headlessly:
  *
- *  1. Every player has `f`. `?padsteer=` reads `a` to `g` (any case, spaces around them) and nothing else; a test build's
+ *  1. Every player gets `null` (no `pad_free_wheel: 1`, letting V4 run its upstream-style AGA pad limits).
+ *     `?padsteer=` reads `a` to `g` (any case, spaces around them) as opt-in trials and nothing else; a test build's
  *     own variant stands when the address names none, and only there `?padsteer=today` turns it off.
  *  2. Without a variant, no argument and null give the same driver-aids JSON, byte for byte, for every car on every
  *     assist preset.
@@ -49,10 +50,10 @@ function check(name: string, ok: boolean, detail = ""): void {
 }
 
 // 1. The address
-check("no address: f, as every player has it", V4_PAD_STEER_DEFAULT === "f" && [null, "", undefined].every((q) => v4PadSteerVariant(q, null) === "f"));
+check("no address: null (upstream-style AGA default, no pad_free_wheel: 1)", V4_PAD_STEER_DEFAULT === null && [null, "", undefined].every((q) => v4PadSteerVariant(q, null) === null));
 check(
-  "a build without NEXT_PUBLIC_V4_PAD_STEER, as the game's: f, and ?padsteer=today too",
-  process.env.NEXT_PUBLIC_V4_PAD_STEER === undefined && v4PadSteerVariant("?sim=v4") === "f" && v4PadSteerVariant("?padsteer=today") === "f"
+  "a build without NEXT_PUBLIC_V4_PAD_STEER, as the game's: null, and ?padsteer=today too",
+  process.env.NEXT_PUBLIC_V4_PAD_STEER === undefined && v4PadSteerVariant("?sim=v4") === null && v4PadSteerVariant("?padsteer=today") === null
 );
 check("?padsteer=a", v4PadSteerVariant("?sim=v4&padsteer=a") === "a");
 check("?padsteer=B (any case)", v4PadSteerVariant("?padsteer=B") === "b");
@@ -68,7 +69,7 @@ check(
     v4PadSteerVariant(new URLSearchParams("padsteer=g")) === "g"
 );
 check(
-  "anything else or malformed, `today` too in the game's own build: f (never opts into g)",
+  "anything else or malformed, `today` too in the game's own build: null (never opts into f or g)",
   [
     "?padsteer=",
     "?padsteer=h",
@@ -84,7 +85,7 @@ check(
     "?padsteer=cd",
     "?padsteer=default",
     "?sim=v4",
-  ].every((q) => v4PadSteerVariant(q, null) === "f")
+  ].every((q) => v4PadSteerVariant(q, null) === null)
 );
 check("a test build's variant stands when the address names none", v4PadSteerVariant("?sim=v4", "c") === "c" && v4PadSteerVariant("", "c") === "c" && v4PadSteerVariant(null, "c") === "c");
 check("the address overrides it, and there ?padsteer=today turns it off", v4PadSteerVariant("?padsteer=c", "f") === "c" && v4PadSteerVariant("?padsteer=g", "f") === "g" && v4PadSteerVariant("?padsteer=Today", "f") === null);
@@ -150,7 +151,8 @@ check("c, d or e add the pad's steadying fields (1; 0.5; 1 with return ratio 1.5
   const zeroSelfSteer = { ...DEFAULT_PLAYER_SETTINGS, padTuning: { ...DEFAULT_PLAYER_SETTINGS.padTuning, selfSteerStrength: 0 } };
   const fZero = (JSON.parse(serializeDriverAidsJson(vehicles[0], zeroSelfSteer, levels, true, false, "f")) as DriverAidsJson).steering.controller;
   const gZero = (JSON.parse(serializeDriverAidsJson(vehicles[0], zeroSelfSteer, levels, true, false, "g")) as DriverAidsJson).steering.controller;
-  check("today's pad settings have none of the fields", ![V4_PAD_STEADY_FIELD, V4_PAD_RETURN_FIELD, V4_PAD_FREE_WHEEL_FIELD, V4_PAD_TARGET_SLIP_FIELD].some((k) => k in today));
+  const defJson = (JSON.parse(serializeDriverAidsJson(vehicles[0], DEFAULT_PLAYER_SETTINGS, levels, true, false, v4PadSteerVariant("?sim=v4"))) as DriverAidsJson).steering.controller;
+  check("today's pad settings and the new default have none of the fields", ![V4_PAD_STEADY_FIELD, V4_PAD_RETURN_FIELD, V4_PAD_FREE_WHEEL_FIELD, V4_PAD_TARGET_SLIP_FIELD].some((k) => k in today || k in defJson));
   check(
     "f keeps default target_slip (0.85) with no pad_target_slip; g keeps keyboard, target_slip (0.85), gamepadAssist=false, and selfSteer=0 free-wheel scaling intact",
     f.controller.target_slip === 0.85 &&

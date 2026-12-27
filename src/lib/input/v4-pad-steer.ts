@@ -1,6 +1,8 @@
 /**
- * How a controller steers under V4. Every player has `f`; the others are trials, opt-in by address only (`?padsteer=a`
- * to `e`, or `g`), each a change to "today's" steering, the one V4 had before `f` (or to `f` itself for `g`). `a` and `b` change only how quickly V4's stick
+ * How a controller steers under V4. By default (`null`), the driver-aids JSON leaves `pad_free_wheel` unset so V4 runs
+ * its upstream-style AGA pad limits (`target_slip = 0.95`, 900 deg/s rim cap, no yaw guard, no rear limit, no held-stick
+ * override). Variants `a` to `g` are opt-in trials by address only (`?padsteer=a` to `g`), each a change to that default
+ * (or to `f` itself for `g`). `a` and `b` change only how quickly V4's stick
  * smoother (lc-ai `driver_aids.rs` `SmoothTowards`, scaled by `steering_rate_mult`) follows the stick, through the two
  * numbers of the controller's resolved settings that set it: `steering_rate` and `rate_increase_with_speed`. Both scale the
  * player's own pad tuning rather than replace it, so the steering-rate and speed-sensitivity sliders keep working. Under
@@ -38,7 +40,7 @@
  *   trial controller front peak-slip target of 0.95 (`pad_target_slip` 0.95, absent for every other variant so the
  *   normal 0.85 default and 0.88 clamp stay untouched).
  *
- * A test build can have another of them on for everybody: `NEXT_PUBLIC_V4_PAD_STEER` names it (`f` too), and only there
+ * A test build can have one of them on for everybody: `NEXT_PUBLIC_V4_PAD_STEER` names it (`f` too), and only there
  * `?padsteer=today` turns it off, to drive the two against each other. The game's own builds leave it unset.
  *
  * Worker-safe: no DOM, no three.js.
@@ -80,14 +82,14 @@ function asVariant(v: string | null | undefined): V4PadSteerVariant | null {
   return q === "a" || q === "b" || q === "c" || q === "d" || q === "e" || q === "f" || q === "g" ? q : null;
 }
 
-/** What every player drives with */
-export const V4_PAD_STEER_DEFAULT: V4PadSteerVariant = "f";
+/** Default V4 pad steering: `null` (no `pad_free_wheel`, so V4 runs its upstream-style AGA pad limits) */
+export const V4_PAD_STEER_DEFAULT: V4PadSteerVariant | null = null;
 /** The variant a test build drives with when its address names none; null in the game's own builds */
 const TEST_BUILD_VARIANT = asVariant(process.env.NEXT_PUBLIC_V4_PAD_STEER);
 
 /**
- * `?padsteer=a` to `g` (any case); anything else, or none: the test build's own, or [`V4_PAD_STEER_DEFAULT`] in the
- * game's. `?padsteer=today`: null (the steering before `f`), in a test build only
+ * `?padsteer=a` to `g` (any case); anything else, or none: the test build's own, or [`V4_PAD_STEER_DEFAULT`] (`null`)
+ * in the game's. `?padsteer=today`: null (upstream-style default), in a test build only
  */
 export function v4PadSteerVariant(search: string | URLSearchParams | null | undefined, testBuild: V4PadSteerVariant | null = TEST_BUILD_VARIANT): V4PadSteerVariant | null {
   const q = (typeof search === "string" ? new URLSearchParams(search) : search)?.get("padsteer");
