@@ -27,7 +27,7 @@ struct Slide {
 /// after the rears are 3 degrees further out
 fn throttle_slide(kmh: f64, then: f64) -> Slide {
     let mut w = SimWorld::on_flat_ground();
-    let aids = r#"{"version": 1, "auto_shift": true, "levels": {"tc": 0, "abs": 0}, "steering": {"gamepad_assist": true, "controller": {"steering_rate": 0.5, "pad_free_wheel": 1}}, "car": {"pad_rear_limit": false}}"#;
+    let aids = r#"{"version": 1, "auto_shift": true, "levels": {"tc": 0, "abs": 0}, "steering": {"gamepad_assist": true, "controller": {"steering_rate": 0.5, "pad_free_wheel": 1}}}"#;
     w.set_driver_aids(0, aids).unwrap();
     w.spawn_car(0, VEHICLE_CODE_AMG_GT3, 0.0, 0.0, 0.0, 0.0, kmh / 3.6).unwrap();
     w.start_race(1, 1);

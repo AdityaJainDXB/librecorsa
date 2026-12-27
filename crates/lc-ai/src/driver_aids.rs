@@ -17,10 +17,10 @@
 //!   `steering` or `car`; it is on unless it says `"enabled": false`. `levels {tc, tc2, tc_slip_angle, abs}`,
 //!   `auto_shift`, `auto_clutch`, `steering {gamepad_assist, rim_speed_deg_s, steer_ratio, controller {...},
 //!   keyboard {...}, keyboard_steer {low_speed_rate, high_speed_rate, return_rate} | null}`, `car {factory_tc,
-//!   factory_abs, endurance_abs_maps, tc_slip_angle_dial, pad_lateral_mu, pad_rear_limit, assist_dials {pro {tc_level,
+//!   factory_abs, endurance_abs_maps, tc_slip_angle_dial, pad_lateral_mu, assist_dials {pro {tc_level,
 //!   abs_level}}, electronics {...}}`. `controller` and `keyboard` are the resolved settings (`SteeringAssistSettings`).
 //! - The flat form: `enabled` (default false), `steering_assist_enabled`, `tc_level`, `tc2_level`,
-//!   `tc_slip_angle_level`, `abs_level`, `auto_shift`, `auto_clutch`, `rim_lock_deg`, `pad_lateral_mu`, `pad_rear_limit`,
+//!   `tc_slip_angle_level`, `abs_level`, `auto_shift`, `auto_clutch`, `rim_lock_deg`, `pad_lateral_mu`,
 //!   `is_non_factory_tc`, `is_non_factory_abs`, `tc_slip_angle_dial`, `tc_style_road`, `tc_levels`, `abs_levels`,
 //!   `tc_lateral_tightening {gain, exponent, floor}`, `tc_steer_tightening {floor, full_at_rim_deg}`,
 //!   `tc_dry_rear_slide {gain, from}`, `keyboard_steer {base_rise_s, base_return_s, curve {low_speed_rate,
@@ -105,9 +105,9 @@ const PAD_FREE_WHEEL_RATE: f64 = 4.0;
 /// The speeds (m/s) a stick held into a slide stops reaching full lock over: a donut is driven below them. Above them the
 /// fronts' limit stays, as in any turn; without it they'd jump to full lock as soon as the rears step out
 const PAD_FULL_LOCK_SPEED: [f64; 2] = [7.5, 17.5];
-/// A stick held into a turn, with the free wheel, in a car with [`DriverAidsConfig::pad_rear_limit`]. The rears' slip
-/// angle over their own peak from which the fronts give way to them, and where the fronts are left at no slip: a car
-/// whose rears go first cannot use more front grip than they can follow, and more only turns it round
+/// A stick held into a turn, with the free wheel. The rears' slip angle over their own peak from which the fronts give
+/// way to them, and where the fronts are left at no slip: a car whose rears go first cannot use more front grip than
+/// they can follow, and more only turns it round
 const PAD_REAR_LIMIT: [f64; 2] = [0.8, 1.5];
 /// ... and from which the fronts are held to their own best slip at all, wherever the car has turned under them (the
 /// dynamic limit stops short of that)
@@ -122,6 +122,18 @@ const PAD_LET_GO_LEAD_S: f64 = 0.2;
 const PAD_REAR_RATE_S: f64 = 0.1;
 /// The speeds (m/s) the rears' part fades in over: a donut is driven below them
 const PAD_REAR_LIMIT_SPEED: [f64; 2] = [6.0, 14.0];
+/// ... but a slide the pedals start is the driver's to catch, and there the stick steers as without the rears' limit. It is
+/// one while less than this of the rears' slip is sideways (all the limit's, none of it), the rest being wheelspin or
+/// locking, until the rears hold again and [`PAD_PEDAL_SLIDE_HOLD_S`] after
+const PAD_PEDAL_SLIDE: [f64; 2] = [0.95, 0.8];
+/// The rears' slip over its peak that share is read from: under it the least throttle would be most of it
+const PAD_PEDAL_SLIDE_SLIP: f64 = 0.5;
+const PAD_PEDAL_SLIDE_HOLD_S: f64 = 0.3;
+/// V4's keys have the same limit in every car. A key is on in full at once and cannot be eased, so the fronts are held,
+/// and give way, sooner than to a stick, and the rears are read further ahead
+const KEY_REAR_LIMIT: [f64; 2] = [0.7, 1.3];
+const KEY_FRONT_HOLD: f64 = 0.4;
+const KEY_REAR_LIMIT_LEAD_S: f64 = 0.4;
 /// How fast the tyres spin a wheel nobody holds (deg/s at the rim). A free rim on V4's own rack (0.045 kg m², 0.6 N m of
 /// rub) reaches 900-2,600 in slides that grow at 0.4-2 rad/s; hands hold it to [`DRIVER_RIM_SPEED_DEG_S`]
 const FREE_RIM_SPEED_DEG_S: f64 = 2500.0;
@@ -131,6 +143,14 @@ pub const TC_LEVEL_PEAK_SHARE: [f64; 12] = [2.0, 1.3, 0.88, 0.81, 0.75, 0.69, 0.
 const TC_WET_RELEASE_SHARE: f64 = 1.0 / 3.0;
 const TC_BLEND_MS: f64 = 40.0 / 3.6;
 const TC_SLIDE_FULL_FROM_LEVEL: f64 = 3.0;
+/// V4's TC holds its target: a cut in proportion to the slip over it settles well above it, so more torque is taken for
+/// as long as the slip stays over, this share of it a second for each whole peak of slip over (at a TC2 of 12).
+const TC_V4_HOLD_RATE: f64 = 14.0;
+/// V4's TC 1 share, in place of the table's 2.0. A corner takes less off a level's target the lower the level, so at 2.0
+/// the driven tyres kept nearly twice their peak slip mid-corner and TC 1 did not stop a spin: on a floored exit from
+/// 0.9 to 1.15 g the GT cars slid 25 degrees in the median (most 76), against 5 at TC 2. At 1.4 it is 7 (most 28, and
+/// back).
+const TC_V4_LEVEL_1_PEAK_SHARE: f64 = 1.4;
 /// `ABS_LEVEL_PEAK_SHARE`, levels 1 to 12; a non-factory ABS's dry ladder is its [`NonFactoryAbsDry::peak_share`].
 pub const ABS_LEVEL_PEAK_SHARE: [f64; 12] = [1.6, 1.2, 0.98, 0.93, 0.88, 0.84, 0.8, 0.76, 0.72, 0.68, 0.64, 0.6];
 const ENDURANCE_ABS_MAPS: [[f64; 3]; 12] = [
@@ -453,6 +473,8 @@ pub struct AidControl {
     /// `{gain, from}`.
     pub tc_wet_slide: [f64; 2],
     pub abs_gain: f64,
+    /// The least pressure the valve leaves a wheel: low enough that the lightest wheel can be let back to its peak (the
+    /// AI's ABS has its own, for the same reason). Scaled down by grip in the wet
     pub abs_floor: f64,
     pub abs_apply_share: f64,
     pub abs_release_share: f64,
@@ -545,10 +567,6 @@ pub struct DriverAidsConfig {
     pub steer_ratio: f64,
     pub rim_lock_deg: Option<f64>,
     pub pad_lateral_mu: f64,
-    /// With the pad's free wheel, a stick held into a turn gives way to the rears as those near their best
-    /// ([`PAD_REAR_LIMIT`]), for a car they let go of first; `false`: only the fronts' own limit holds it. True where the
-    /// JSON does not say.
-    pub pad_rear_limit: bool,
     /// The real car races on TC / ABS of its own (`assistDials.pro.tcLevel > 0`, `.absLevel > 0`).
     pub factory_tc: bool,
     pub factory_abs: bool,
@@ -581,7 +599,6 @@ impl Default for DriverAidsConfig {
             steer_ratio: DEFAULT_RIM_STEER_RATIO,
             rim_lock_deg: None,
             pad_lateral_mu: DEFAULT_PAD_LATERAL_MU,
-            pad_rear_limit: true,
             factory_tc: true,
             factory_abs: true,
             endurance_abs_maps: false,
@@ -845,7 +862,6 @@ impl DriverAidsConfig {
             self.endurance_abs_maps = car.flag("endurance_abs_maps")?.unwrap_or(false);
             self.tc_slip_angle_dial = car.flag("tc_slip_angle_dial")?.unwrap_or(false);
             self.pad_lateral_mu = car.num_or("pad_lateral_mu", self.pad_lateral_mu)?;
-            self.pad_rear_limit = car.flag("pad_rear_limit")?.unwrap_or(self.pad_rear_limit);
             // The real car's own aids: its Pro preset's dials, or the flags the serializer writes
             if let Some(pro) = car.obj("assist_dials")?.map(|d| d.obj("pro")).transpose()?.flatten() {
                 if let Some(tc) = pro.num("tc_level")? {
@@ -877,7 +893,6 @@ impl DriverAidsConfig {
         self.steer_ratio = top.num_or("steer_ratio", self.steer_ratio)?;
         self.rim_speed_deg_s = top.num_or("rim_speed_deg_s", self.rim_speed_deg_s)?;
         self.pad_lateral_mu = top.num_or("pad_lateral_mu", self.pad_lateral_mu)?;
-        self.pad_rear_limit = top.flag("pad_rear_limit")?.unwrap_or(self.pad_rear_limit);
         self.factory_tc = !top.flag("is_non_factory_tc")?.unwrap_or(false);
         self.factory_abs = !top.flag("is_non_factory_abs")?.unwrap_or(false);
         self.tc_slip_angle_dial = top.flag("tc_slip_angle_dial")?.unwrap_or(false);
@@ -1105,6 +1120,8 @@ pub struct AssistCarState {
     pub max_lateral_accel: f64,
     pub slip: AxleSlip,
     pub front_compliance_rad: f64,
+    /// V4's car: a held key gives way to the rears ([`KEY_REAR_LIMIT`]).
+    pub rears_limit_keys: bool,
 }
 
 /// `steeringRateMult`.
@@ -1147,6 +1164,8 @@ pub struct SteeringAssist {
     /// rate (deg/s)
     rear_last: Option<f64>,
     rear_rate: f64,
+    /// How far a slide is the pedals' own (0..1)
+    pedal_slide: f64,
 }
 
 impl Default for SteeringAssist {
@@ -1169,6 +1188,7 @@ impl Default for SteeringAssist {
             hands_off: 0.0,
             rear_last: None,
             rear_rate: 0.0,
+            pedal_slide: 0.0,
         }
     }
 }
@@ -1197,6 +1217,7 @@ impl SteeringAssist {
         self.hands_off = 0.0;
         self.rear_last = None;
         self.rear_rate = 0.0;
+        self.pedal_slide = 0.0;
     }
 
     /// `steer`: the player's steering for one step (−1..1, + right).
@@ -1328,9 +1349,13 @@ impl SteeringAssist {
         let self_steer = own_steer * self_steer_strength;
 
         let rear_peak_deg = if car.slip.rear_peak_deg > 0.0 { car.slip.rear_peak_deg } else { peak_deg };
-        let rears = !keyboard_steers && cfg.pad_rear_limit && controller.pad_free_wheel > 0.0;
-        let (front_hold, rear_limited, slides) = self.rear_limit(-input_sign, rear_angle, speed, rear_peak_deg, rears, dt);
-        let let_go = if cfg.pad_rear_limit { slides } else { past_peak } * (1.0 - lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]));
+        let rears = if keyboard_steers { car.rears_limit_keys } else { controller.pad_free_wheel > 0.0 };
+        let (front_hold, rear_limited, slides) = self.rear_limit(-input_sign, rear_angle, speed, rear_peak_deg, keyboard_steers, rears, dt);
+        // A slide the pedals start is the driver's, stick or keys; full lock in a slide is a stick's alone
+        let pedals = self.pedal_slide(rear_angle.abs() / js::max(1.0, rear_peak_deg), car.slip.rear_nd_slip, dt);
+        let front_hold = front_hold * (1.0 - pedals);
+        let held_in = if keyboard_steers { 0.0 } else { lerp(slides, past_peak, pedals) };
+        let let_go = held_in * (1.0 - lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]));
 
         // The limit that keeps the fronts under their peak slip
         let target_slip_deg = peak_deg * js::clamp(active.target_slip, MIN_ASSIST_TARGET_SLIP, MAX_ASSIST_TARGET_SLIP);
@@ -1395,10 +1420,11 @@ impl SteeringAssist {
 }
 
 impl SteeringAssist {
-    /// The rear axle's part in the limit of a stick held into the turn (0..1 each): how firmly the fronts are held to
+    /// The rear axle's part in the limit of a stick or a key held into the turn (0..1 each): how firmly the fronts are held to
     /// their slip, how much of that slip the rears take away, and how much of a slide the turn has become. `outward` is
     /// the direction the rears go out of the turn in (+ = right), `rear_angle` the axle's direction of travel (deg)
-    fn rear_limit(&mut self, outward: f64, rear_angle: f64, speed: f64, peak_deg: f64, on: bool, dt: f64) -> (f64, f64, f64) {
+    #[allow(clippy::too_many_arguments)]
+    fn rear_limit(&mut self, outward: f64, rear_angle: f64, speed: f64, peak_deg: f64, keys: bool, on: bool, dt: f64) -> (f64, f64, f64) {
         if !on {
             (self.rear_last, self.rear_rate) = (None, 0.0);
             return (0.0, 0.0, 0.0);
@@ -1410,9 +1436,20 @@ impl SteeringAssist {
         // only a growing one is read ahead
         let past = lerp_inv_sat(share, PAD_FREE_WHEEL_SLIDE[0], PAD_FREE_WHEEL_SLIDE[1]);
         let slides = js::min(past, lerp_inv_sat(share + PAD_LET_GO_LEAD_S * js::max(0.0, rate), PAD_LET_GO[0], PAD_LET_GO[1]));
-        let ahead = share + PAD_REAR_LIMIT_LEAD_S * rate;
+        let (hold, [from, none], lead) =
+            if keys { (KEY_FRONT_HOLD, KEY_REAR_LIMIT, KEY_REAR_LIMIT_LEAD_S) } else { (PAD_FRONT_HOLD, PAD_REAR_LIMIT, PAD_REAR_LIMIT_LEAD_S) };
+        let ahead = share + lead * rate;
         let fast = lerp_inv_sat(speed, PAD_REAR_LIMIT_SPEED[0], PAD_REAR_LIMIT_SPEED[1]);
-        (lerp_inv_sat(ahead, PAD_FRONT_HOLD, PAD_REAR_LIMIT[0]) * fast, lerp_inv_sat(ahead, PAD_REAR_LIMIT[0], PAD_REAR_LIMIT[1]), slides)
+        (lerp_inv_sat(ahead, hold, from) * fast, lerp_inv_sat(ahead, from, none), slides)
+    }
+
+    /// How far the slide is the pedals' (0..1, [`PAD_PEDAL_SLIDE`]): `sideways` is the rears' slip angle over its peak,
+    /// `slip` their whole slip over its own
+    fn pedal_slide(&mut self, sideways: f64, slip: f64, dt: f64) -> f64 {
+        let now = if slip > PAD_PEDAL_SLIDE_SLIP { lerp_inv_sat(js::min(1.0, sideways / slip), PAD_PEDAL_SLIDE[0], PAD_PEDAL_SLIDE[1]) } else { 0.0 };
+        let kept = if sideways < PAD_REAR_LIMIT[0] { js::max(0.0, self.pedal_slide - dt / PAD_PEDAL_SLIDE_HOLD_S) } else { self.pedal_slide };
+        self.pedal_slide = js::max(now, kept);
+        self.pedal_slide
     }
 
     /// The pad's yaw steadying (share of lock, + right) on top of the assisted steer `steer` (share of lock): a
@@ -1471,6 +1508,8 @@ pub struct DriverAids {
     assist: SteeringAssist,
     steer_cmd: f64,
     tc_cut: f64,
+    /// V4: the share of the torque the TC has taken for the slip staying over its target.
+    tc_trim: f64,
     abs_cut: f64,
     abs_wheel_cut: [f64; 4],
     abs_wheel_out_cut: [f64; 4],
@@ -1503,6 +1542,7 @@ impl DriverAids {
             assist: SteeringAssist::default(),
             steer_cmd: 0.0,
             tc_cut: 1.0,
+            tc_trim: 0.0,
             abs_cut: 1.0,
             abs_wheel_cut: [1.0; 4],
             abs_wheel_out_cut: [1.0; 4],
@@ -1526,6 +1566,7 @@ impl DriverAids {
         self.assist.reset();
         self.steer_cmd = 0.0;
         self.tc_cut = 1.0;
+        self.tc_trim = 0.0;
         self.abs_cut = 1.0;
         self.abs_wheel_cut = [1.0; 4];
         self.abs_wheel_out_cut = [1.0; 4];
@@ -1600,6 +1641,7 @@ impl DriverAids {
             max_lateral_accel: pad_lateral_mu * wet_mu * (G + v.telemetry.downforce_n / v.total_mass_kg),
             slip: axle_slip(v),
             front_compliance_rad: -least_bent,
+            rears_limit_keys: v.model == PhysicsModel::V4,
         }
     }
 
@@ -1726,12 +1768,17 @@ impl DriverAids {
         }
         let [dl, dr] = v.driven_wheels;
         let peak = 0.5 * (v.wheels[dl].nominal_peak_drive_slip + v.wheels[dr].nominal_peak_drive_slip);
-        js::round(self.tc_share(level) * peak * 1000.0) / 1000.0
+        js::round(self.tc_share(level, v.model) * peak * 1000.0) / 1000.0
     }
 
-    /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip.
-    fn tc_share(&self, level: usize) -> f64 {
-        if level == 1 { self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]) } else { TC_LEVEL_PEAK_SHARE[level - 1] }
+    /// `level`'s (1..12) slip target as a share of the tyre's peak drive slip. V4 has one share a level for every car; V3's
+    /// TC 1 is the car's own.
+    fn tc_share(&self, level: usize, model: PhysicsModel) -> f64 {
+        match (level, model) {
+            (1, PhysicsModel::V4) => TC_V4_LEVEL_1_PEAK_SHARE,
+            (1, _) => self.config.electronics.tc1_peak_share.unwrap_or(TC_LEVEL_PEAK_SHARE[0]),
+            _ => TC_LEVEL_PEAK_SHARE[level - 1],
+        }
     }
 
     /// `electronicAids` at the driver's dials: the throttle, the ignition cut and the four brake pressure shares.
@@ -1797,13 +1844,14 @@ impl DriverAids {
             let mut stage_a_slip = ctl.tc_stage_a_slip;
             let mut release_share = ctl.tc_release_share;
             let non_factory = !cfg.factory_tc && !elec.tc_style_road;
-            let nf = if non_factory && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
-            tc_eff_target *= nf;
             let v4 = v.model == PhysicsModel::V4;
+            // V4 aims every car's TC at the level's one share; V3's add-on TC aims lower
+            let nf = if non_factory && !v4 && light_tc > 0.0 { 1.0 - light_tc * (1.0 - NF_TC_TARGET_SCALE) } else { 1.0 };
+            tc_eff_target *= nf;
             let driver_wet = js::clamp(v.wetness, 0.0, 1.0);
             if v4 || driver_wet > 0.0 {
                 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-                let share = self.tc_share(tc_lv as usize);
+                let share = self.tc_share(tc_lv as usize, v.model);
                 let live = peak_out.peak_drive_slip;
                 let low_grip = low_grip_slip_scale(js::min(w[dl].grip_state, w[dr].grip_state));
                 let lateral = js::min(1.0, js::max(0.0, sa_driven));
@@ -1823,7 +1871,10 @@ impl DriverAids {
             }
             if non_factory {
                 stage_a_slip *= NF_TC_STAGE_A_SLIP_SCALE;
-                release_share *= NF_TC_RELEASE_SCALE;
+                // V3's add-on TC is slow to give the torque back: on V4 that held a shift's spike for half a second
+                if !v4 {
+                    release_share *= NF_TC_RELEASE_SCALE;
+                }
             }
             // The driven axle's weighted slip (slip speed under `TC_BLEND_MS`)
             let low_speed = speed < TC_BLEND_MS;
@@ -1855,15 +1906,22 @@ impl DriverAids {
                 self.tc_cut += (want - self.tc_cut) * js::min(1.0, rate * h);
                 throttle = throttle_in * self.tc_cut;
             } else {
-                let want = if e_tc > 0.0 { js::max(min_throttle_share, 1.0 - stage_a_cut - stage_b_cut) } else { 1.0 };
+                let mut want = if e_tc > 0.0 { js::max(min_throttle_share, 1.0 - stage_a_cut - stage_b_cut) } else { 1.0 };
+                if v4 {
+                    // A shift's spike is short and tall: it counts for no more than half a peak over
+                    let over = js::clamp((k_driven - tc_eff_target) / peak, -1.0, 0.5);
+                    self.tc_trim = js::clamp(self.tc_trim + TC_V4_HOLD_RATE * (0.55 + 0.45 * tc2_norm) * over * h, 0.0, 1.0 - min_throttle_share);
+                    want = js::max(min_throttle_share, want - self.tc_trim);
+                }
                 let tc_rate = elec.tc_rate_hz;
-                let release_rate = if non_factory { js::min(NF_TC_MAX_RELEASE_HZ, tc_rate * release_share) } else { tc_rate * release_share };
+                let release_rate = if non_factory && !v4 { js::min(NF_TC_MAX_RELEASE_HZ, tc_rate * release_share) } else { tc_rate * release_share };
                 let rate = if want < self.tc_cut { tc_rate } else { release_rate };
                 self.tc_cut += (want - self.tc_cut) * js::min(1.0, rate * h);
                 ignition_cut = self.tc_cut;
             }
         } else {
             self.tc_cut = 1.0;
+            self.tc_trim = 0.0;
         }
 
         // ---- 4-channel ABS on each tyre's live peak
@@ -1906,6 +1964,9 @@ impl DriverAids {
             let vent_depth = vent_depth_dry * (1.0 - wet_blend);
             let in_vent_window = pulse_hz > 0.0 && vent_depth > 0.0 && self.abs_cut < 0.995 && self.abs_pulse_phase < vent_duty;
             let mut min_cut = 1.0;
+            // V4: the most pressure a rear gets, what its slip angle leaves of its share. The valve alone cuts in
+            // proportion to the slip over its target, so where a corner leaves little it let most of the pedal through
+            let mut rear_cap = [1.0; 4];
             let mut step_out = AbsChannelStepOut::default();
             for (i, wi) in w.iter().enumerate() {
                 let wheel_accel = (wi.omega - self.prev_wheel_omega[i]) / js::max(1e-4, h);
@@ -1917,6 +1978,7 @@ impl DriverAids {
                 if v4 && i >= 2 && wi.peak_slip_angle_rad > 0.0 {
                     let lateral = js::min(1.0, wi.slip_angle_rad.abs() / wi.peak_slip_angle_rad);
                     rear_lat_guard = js::min(rear_lat_guard, tc_combined_share(share, lateral));
+                    rear_cap[i] = js::max(ctl.abs_floor, rear_lat_guard);
                 }
                 let eff_target = compute_abs_wheel_target(&AbsTargetInput {
                     peak_brake_slip: wi.peak_brake_slip_ratio,
@@ -1969,6 +2031,10 @@ impl DriverAids {
                 min_out = js::min(min_out, self.abs_wheel_out_cut[i]);
             }
             self.abs_cut = min_out;
+            // Not in `abs_cut`: a cap a corner sets is not the ABS stepping in
+            for i in 2..4 {
+                self.abs_wheel_out_cut[i] = js::min(self.abs_wheel_out_cut[i], rear_cap[i]);
+            }
         } else {
             self.abs_cut = 1.0;
             self.abs_wheel_cut = [1.0; 4];
@@ -2076,6 +2142,7 @@ mod tests {
             max_lateral_accel: 20.0,
             slip: AxleSlip { front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            rears_limit_keys: false,
         };
         let run = |key: f64| {
             let mut a = SteeringAssist::default();
@@ -2128,6 +2195,7 @@ mod tests {
                 max_lateral_accel: 18.0,
                 slip: AxleSlip { front_slip_deg: nd * 7.0, front_nd_slip: nd, rear_nd_slip: 0.8 * nd, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
                 front_compliance_rad: 0.004,
+                rears_limit_keys: false,
             };
             let s = a.steer(&inputs, 0.0, true, cfg, |_| car, 0.002);
             // A lightly damped yaw mode at 2.2 Hz under the steer
@@ -2214,6 +2282,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { front_nd_slip: 0.3, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            rears_limit_keys: false,
         };
         let lock_deg = car.max_steer_angle_rad * RAD2DEG;
         let kick = |stick: f64, nd: f64| {
@@ -2246,6 +2315,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { front_nd_slip: 0.4, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.004,
+            rears_limit_keys: false,
         };
         let inputs = SteeringInputs { pad: Some(0.3), keys: Some(0.0), ..SteeringInputs::default() };
         let (mut a, mut b) = (SteeringAssist::default(), SteeringAssist::default());
@@ -2272,6 +2342,7 @@ mod tests {
             max_lateral_accel: 14.0,
             slip: AxleSlip { front_nd_slip: 1.0, rear_nd_slip: 3.0, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            rears_limit_keys: false,
         }
     }
 
@@ -2285,6 +2356,21 @@ mod tests {
             t += 0.002;
         }
         (out * car.max_steer_angle_rad * RAD2DEG, a.hands_off)
+    }
+
+    #[test]
+    fn a_held_key_gives_way_to_the_rears_and_leaves_a_slide_the_pedals_start_to_the_driver() {
+        let key = SteeringInputs { keys: Some(1.0), pad: Some(0.0), ..SteeringInputs::default() };
+        let base = AssistCarState { slip: AxleSlip { rear_peak_deg: 6.0, front_on_road: false, ..sliding_car().slip }, ..sliding_car() };
+        // A right turn at 30 m/s with the rears 8 degrees out, their whole slip `rear_nd_slip` of its peak
+        let steers = |rear_nd_slip: f64, rears_limit_keys: bool| {
+            let vy_ms = 30.0 * det64::tan(8.0 * DEG2RAD) - base.yaw_rate_rad_s * base.cg_to_rear_axle_m;
+            let slip = AxleSlip { rear_nd_slip, ..base.slip };
+            settled_deg(&web_aids(""), &key, AssistCarState { vx_ms: 30.0, vy_ms, slip, rears_limit_keys, ..base }, 2.0).0
+        };
+        // Sideways: the fronts give way. Spinning: they stay where the driver puts them
+        assert!(steers(1.35, true) < steers(1.35, false) - 1.0, "{} {}", steers(1.35, true), steers(1.35, false));
+        assert_eq!(steers(10.0, true).to_bits(), steers(10.0, false).to_bits());
     }
 
     #[test]
@@ -2319,20 +2405,20 @@ mod tests {
         }
     }
 
-    /// [`web_aids`] for a car without the rear limit
-    fn no_rear_limit(controller_extra: &str) -> DriverAidsConfig {
-        DriverAidsConfig { pad_rear_limit: false, ..web_aids(controller_extra) }
+    /// `car` with its rears spinning: a slide the pedals started, which the rears' limit leaves to the driver
+    fn spinning(car: AssistCarState) -> AssistCarState {
+        AssistCarState { slip: AxleSlip { rear_nd_slip: 10.0, ..car.slip }, ..car }
     }
 
     #[test]
     fn the_pad_held_into_a_donut_reaches_full_lock_and_into_a_slide_at_speed_does_not() {
-        let (today, on) = (no_rear_limit(""), no_rear_limit(r#","pad_free_wheel":1"#));
+        let (today, on) = (web_aids(""), web_aids(r#","pad_free_wheel":1"#));
         let full = SteeringInputs { pad: Some(1.0), keys: Some(0.0), ..SteeringInputs::default() };
-        let slide = |speed: f64| AssistCarState { vx_ms: speed * det64::cos(20.0 * DEG2RAD), vy_ms: speed * det64::sin(20.0 * DEG2RAD), yaw_rate_rad_s: 9.0 / speed, ..sliding_car() };
+        let slide = |speed: f64| AssistCarState { vx_ms: speed * det64::cos(20.0 * DEG2RAD), vy_ms: speed * det64::sin(20.0 * DEG2RAD), yaw_rate_rad_s: 9.0 / speed, ..spinning(sliding_car()) };
         let lock_deg = sliding_car().max_steer_angle_rad * RAD2DEG;
         for speed in [5.0, 7.0] {
-            for cfg in [&on, &web_aids(r#","pad_free_wheel":1"#)] {
-                let (deg, let_go) = settled_deg(cfg, &full, slide(speed), 1.0);
+            for car in [slide(speed), AssistCarState { slip: sliding_car().slip, ..slide(speed) }] {
+                let (deg, let_go) = settled_deg(&on, &full, car, 1.0);
                 assert!((deg - lock_deg).abs() < 1e-9 && let_go == 0.0, "{deg} of {lock_deg} at {speed} m/s");
             }
         }
@@ -2352,8 +2438,8 @@ mod tests {
 
     #[test]
     fn a_thumb_that_only_rests_on_the_stick_leaves_the_free_wheel_most_of_its_way() {
-        let on = no_rear_limit(r#","pad_free_wheel":1,"damping_strength":0"#);
-        let at = |x: f64| settled_deg(&on, &SteeringInputs { pad: Some(x), keys: Some(0.0), ..SteeringInputs::default() }, sliding_car(), 1.0).0;
+        let on = web_aids(r#","pad_free_wheel":1,"damping_strength":0"#);
+        let at = |x: f64| settled_deg(&on, &SteeringInputs { pad: Some(x), keys: Some(0.0), ..SteeringInputs::default() }, spinning(sliding_car()), 1.0).0;
         let (free, held) = (at(1e-9), at(1.0));
         for x in [0.1, 0.3, 0.6, 0.9] {
             assert!((at(x) - (free * (1.0 - x * x) + held * x)).abs() < 1e-6, "{} at {x}, {free} let go, {held} held in", at(x));
@@ -2370,11 +2456,13 @@ mod tests {
     fn a_stick_held_into_a_turn_gives_way_to_the_rears_without_a_jump() {
         let on = web_aids(r#","pad_free_wheel":1"#);
         let full = SteeringInputs { pad: Some(1.0), keys: Some(0.0), ..SteeringInputs::default() };
-        let base = AssistCarState { yaw_rate_rad_s: 0.35, slip: AxleSlip { rear_peak_deg: 6.0, ..sliding_car().slip }, ..sliding_car() };
+        let base = AssistCarState { yaw_rate_rad_s: 0.35, slip: AxleSlip { rear_peak_deg: 6.0, front_on_road: false, ..sliding_car().slip }, ..sliding_car() };
         // A steady turn at 50 m/s, the rears' slip at `share` of their peak: the fronts' slip at a stick held full in
+        // (off the road, where the fronts' peak is not learned)
         let front_slip = |share: f64| {
             let vx = 50.0;
-            let car = AssistCarState { vx_ms: vx, vy_ms: vx * det64::tan(share * 6.0 * DEG2RAD) - base.yaw_rate_rad_s * base.cg_to_rear_axle_m, ..base };
+            let slip = AxleSlip { rear_nd_slip: share, ..base.slip };
+            let car = AssistCarState { vx_ms: vx, vy_ms: vx * det64::tan(share * 6.0 * DEG2RAD) - base.yaw_rate_rad_s * base.cg_to_rear_axle_m, slip, ..base };
             let travel = det64::atan2(-car.vy_ms + car.yaw_rate_rad_s * car.cg_to_front_axle_m, vx) * RAD2DEG;
             settled_deg(&on, &full, car, 2.0).0 - travel
         };
@@ -2384,14 +2472,22 @@ mod tests {
         assert!(slips.iter().all(|&s| s < best + 1e-6) && slips[..=10].iter().all(|&s| s > 0.9 * best), "{best} {slips:?}");
         assert!(slips[10..].windows(2).all(|w| w[1] < w[0]) && slips[45].abs() < 0.01 * best, "{best} {slips:?}");
         assert!(slips.windows(2).all(|w| (w[0] - w[1]).abs() < 0.05 * best), "{best} {slips:?}");
-        // Off, the fronts' own limit alone decides
+        // The rears spinning more and more at one slip angle: from the rears' limit to the fronts' own, no jump either
+        let spun = |part: f64| {
+            let vx = 50.0;
+            let slip = AxleSlip { rear_nd_slip: 1.2 / part, ..base.slip };
+            settled_deg(&on, &full, AssistCarState { vx_ms: vx, vy_ms: vx * det64::tan(7.2 * DEG2RAD) - base.yaw_rate_rad_s * base.cg_to_rear_axle_m, slip, ..base }, 2.0).0
+        };
+        let opens: Vec<f64> = (0..=30).map(|k| spun(1.0 - 0.01 * f64::from(k))).collect();
+        assert!(opens.windows(2).all(|w| w[1] >= w[0] - 1e-9 && w[1] - w[0] < 0.1 * best) && opens[30] - opens[0] > 0.5 * best, "{best} {opens:?}");
+        // Without the free wheel the fronts' own limit alone decides
         let off = web_aids("");
         assert!(settled_deg(&off, &full, sliding_car(), 1.0).0 < 0.15 * sliding_car().max_steer_angle_rad * RAD2DEG);
     }
 
     /// Three slides out of a right-hand turn at `speed`, each further than the last (8, 25 and 72 degrees), and back, on a
-    /// pad whose stick is held in, let go in the slides, or turned against them
-    fn slide_trace(cfg: &DriverAidsConfig, speed: f64, stick: &str) -> Vec<f64> {
+    /// pad whose stick is held in, let go in the slides, or turned against them; `spin`: with the rears spinning
+    fn slide_trace(cfg: &DriverAidsConfig, speed: f64, stick: &str, spin: bool) -> Vec<f64> {
         let mut a = SteeringAssist::default();
         (0..3000)
             .map(|k| {
@@ -2404,11 +2500,17 @@ mod tests {
                     _ => js::min(1.0, 4.0 * t),
                 };
                 let base = sliding_car();
+                // (on the same side of the bounds the fronts' peak is learned between, so only the rears' limit can tell)
+                let rear_nd_slip = match slide / 6.0 {
+                    nd if !spin || nd <= 0.1 => nd,
+                    nd if nd < 1.5 => js::min(1.49, 3.0 * nd),
+                    _ => 30.0,
+                };
                 let car = AssistCarState {
                     vx_ms: speed * det64::cos(slide * DEG2RAD),
                     vy_ms: speed * det64::sin(slide * DEG2RAD),
                     yaw_rate_rad_s: 0.35 * js::min(1.0, t),
-                    slip: AxleSlip { front_nd_slip: 0.9, rear_nd_slip: slide / 6.0, ..base.slip },
+                    slip: AxleSlip { front_nd_slip: 0.9, rear_nd_slip, ..base.slip },
                     ..base
                 };
                 a.steer(&SteeringInputs { pad: Some(pad), keys: Some(0.0), ..SteeringInputs::default() }, 0.0, true, cfg, |_| car, 0.002)
@@ -2417,7 +2519,7 @@ mod tests {
     }
 
     #[test]
-    fn without_the_rear_limit_a_pad_steers_as_before_it_bit_for_bit() {
+    fn in_a_slide_the_pedals_start_a_pad_steers_as_before_the_rear_limit_bit_for_bit() {
         // Recorded with this same test where the slides began to steer by the sliders (issue #702), with the rear limit's
         // own terms taken out of `update`
         const BEFORE: [(&str, f64, u64); 9] = [
@@ -2431,19 +2533,13 @@ mod tests {
             ("against", 30.0, 0x4c34_1a1a_8d17_0da4),
             ("against", 60.0, 0xc513_ffeb_450a_48f7),
         ];
-        let aids = |rear_limit: bool| {
-            DriverAidsConfig::from_json_str(&format!(
-                r#"{{"version":1,"steering":{{"gamepad_assist":true,"controller":{{"steering_rate":1,"pad_free_wheel":1}}}},"car":{{"pad_rear_limit":{rear_limit}}}}}"#
-            ))
-            .unwrap()
-        };
-        let now = |rear_limit: bool| BEFORE.map(|(stick, speed, _)| (stick, speed, trace_fingerprint(&slide_trace(&aids(rear_limit), speed, stick))));
-        assert_eq!(now(false), BEFORE);
-        // With it a stick held in or turned against the slide steers otherwise, and a config that does not say has it
-        for ((stick, speed, with), (_, _, before)) in now(true).into_iter().zip(BEFORE) {
+        let aids = web_aids(r#","pad_free_wheel":1"#);
+        let now = |spin: bool| BEFORE.map(|(stick, speed, _)| (stick, speed, trace_fingerprint(&slide_trace(&aids, speed, stick, spin))));
+        assert_eq!(now(true), BEFORE);
+        // In one the tyres' side force lets go of, a stick held in or turned against the slide steers otherwise
+        for ((stick, speed, with), (_, _, before)) in now(false).into_iter().zip(BEFORE) {
             assert_ne!(with, before, "{stick} at {speed} m/s");
         }
-        assert!(DriverAidsConfig::default().pad_rear_limit);
     }
 
     #[test]
