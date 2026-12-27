@@ -10,11 +10,11 @@ import type { V4BrakeWindow } from "./v4-brake-map";
 export const V4_BRAKE_TABLE_REVISION = 8;
 
 export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
-  "amg-gt3": { free: 0.43, from: 0.831, lock: 0.962, bias: 0.64, front: 0.604, rear: 0.381 },
+  "amg-gt3": { free: 0.463, from: 0.833, lock: 0.965, bias: 0.64, front: 0.606, rear: 0.383 },
   "aston-vantage-gte": { free: 0.49, from: 0.881, lock: 0.96, bias: 0.66, front: 0.646, rear: 0.418 },
   "audi-r8-hit": { free: 0.317, from: 0.732, lock: 0.94, bias: 0.61, front: 0.553, rear: 0.389 },
   "bmw-m1-procar": { free: 0.241, from: 0.769, lock: 0.955, bias: 0.66, front: 0.574, rear: 0.403 },
-  "bmw-m6-gt3": { free: 0.427, from: 0.81, lock: 0.968, bias: 0.6608, front: 0.625, rear: 0.365 },
+  "bmw-m6-gt3": { free: 0.451, from: 0.813, lock: 0.97, bias: 0.6608, front: 0.627, rear: 0.366 },
   "cat04": { free: 0.608, from: 0.879, lock: 0.909, bias: 0.62, front: 0.624, rear: null },
   "chaparral-2d": { free: 0.392, from: 0.794, lock: 0.884, bias: 0.63, front: 0.55, rear: 0.434 },
   "chaparral-2d-67": { free: 0.368, from: 0.793, lock: 0.87, bias: 0.63, front: 0.54, rear: null },
@@ -26,7 +26,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "fr35-2014": { free: 0.193, from: 0.404, lock: 0.752, bias: 0.57, front: 0.313, rear: 0.243 },
   "ka100": { free: 0.819, from: 0.887, lock: 0.973, bias: 0.001, front: null, rear: 0.972 },
   "lamborghini-diablo-se30-jota": { free: 0.69, from: 0.904, lock: 0.995, bias: 0.628, front: 0.627, rear: 0.481 },
-  "lc-gt3": { free: 0.429, from: 0.828, lock: 0.961, bias: 0.635, front: 0.598, rear: 0.387 },
+  "lc-gt3": { free: 0.46, from: 0.831, lock: 0.963, bias: 0.635, front: 0.599, rear: 0.389 },
   "lc-lmdh": { free: 0.253, from: 0.512, lock: 0.831, bias: 0.58, front: 0.373, rear: 0.321 },
   "lc25": { free: 0.241, from: 0.424, lock: 0.8, bias: 0.58, front: 0.332, rear: 0.293 },
   "lc26": { free: 0.246, from: 0.449, lock: 0.85, bias: 0.56, front: 0.342, rear: 0.33 },
