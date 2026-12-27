@@ -32,26 +32,26 @@ fn aids(level: u32, table_scale: f64) -> String {
     format!(r#"{{"enabled": true, "tc_level": {level}, "tc2_level": 6, "abs_level": 3, "auto_shift": true, "auto_clutch": true, "tc_levels": {t:?}}}"#)
 }
 
-/// Flat out for 3 s from 60 km/h at `steer`: the state's digest, and over the steps the TC cuts, the mean of the driven
-/// wheels' slip over its peak and of their combined slip over its peak.
+/// Flat out for 3 s from 60 km/h at `steer`: the state's digest, and over the whole run the mean of the driven wheels'
+/// slip over its peak and the mean share of the torque the TC takes. Every step counts: a mean over only the steps a
+/// level cuts sets different steps against each other (TC 2 cuts nearly twice as many as TC 1).
 fn drive(model: PhysicsModel, aids: &str, steer: f64) -> (String, f64, f64) {
     let mut w = world(model, aids, 60.0 / 3.6);
     let mut inputs = std::array::from_fn(|_| VehicleInputs::default());
     inputs[0].throttle = 1.0;
     inputs[0].steer = steer;
-    let (mut drive, mut combined, mut n) = (0.0, 0.0, 0.0);
+    let (mut slip, mut taken, mut cutting) = (0.0, 0.0, 0);
     for _ in 0..1500 {
         w.step_500hz(&inputs);
         let c = &w.cars()[0];
-        if c.aids.as_ref().unwrap().activity().tc_cut < 0.98 {
-            let [l, r] = c.vehicle.driven_wheels.map(|i| &c.vehicle.wheels[i]);
-            drive += 0.5 * (l.slip_ratio / l.peak_drive_slip_ratio + r.slip_ratio / r.peak_drive_slip_ratio);
-            combined += 0.5 * (l.slip_of_peak + r.slip_of_peak);
-            n += 1.0;
-        }
+        let tc_cut = c.aids.as_ref().unwrap().activity().tc_cut;
+        taken += 1.0 - tc_cut;
+        cutting += u32::from(tc_cut < 0.98);
+        let [l, r] = c.vehicle.driven_wheels.map(|i| &c.vehicle.wheels[i]);
+        slip += 0.5 * (l.slip_ratio / l.peak_drive_slip_ratio + r.slip_ratio / r.peak_drive_slip_ratio);
     }
-    assert!(n >= 50.0, "the TC must work for 0.1 s to prove anything ({n} steps)");
-    (w.state_sha256_hex(), drive / n, combined / n)
+    assert!(cutting >= 50, "the TC must work for 0.1 s to prove anything ({cutting} steps)");
+    (w.state_sha256_hex(), slip / 1500.0, taken / 1500.0)
 }
 
 #[test]
@@ -64,9 +64,19 @@ fn the_sent_table_does_not_move_a_dry_v4_car() {
 #[test]
 fn each_level_lets_the_wheels_slip_less_and_off_is_off() {
     for steer in [0.0, 0.12] {
-        let slip: Vec<f64> = [1, 2, 3, 5, 8, 12].iter().map(|&l| drive(PhysicsModel::V4, &aids(l, 1.0), steer).1).collect();
-        println!("steer {steer}: {slip:.2?} of the peak drive slip at TC 1, 2, 3, 5, 8, 12");
-        assert!(slip.windows(2).all(|p| p[1] < p[0]), "steer {steer}: {slip:?}");
+        let (slip, taken): (Vec<f64>, Vec<f64>) = [1, 2, 3, 5, 8, 12]
+            .iter()
+            .map(|&l| {
+                let (_, slip, taken) = drive(PhysicsModel::V4, &aids(l, 1.0), steer);
+                (slip, taken)
+            })
+            .unzip();
+        println!("steer {steer} at TC 1, 2, 3, 5, 8, 12: {slip:.3?} of the peak drive slip, {taken:.3?} of the torque taken");
+        assert!(slip.windows(2).all(|p| p[1] < p[0]), "steer {steer}, slip: {slip:?}");
+        // Not held straight ahead: there TC 1 lets the first spin run, so it cuts later and longer, and takes more than TC 2
+        if steer != 0.0 {
+            assert!(taken.windows(2).all(|p| p[1] > p[0]), "steer {steer}, torque taken: {taken:?}");
+        }
     }
     let mut w = world(PhysicsModel::V4, &aids(0, 1.0), 60.0 / 3.6);
     let mut inputs = std::array::from_fn(|_| VehicleInputs::default());
