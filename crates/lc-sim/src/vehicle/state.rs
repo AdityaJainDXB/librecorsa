@@ -851,12 +851,23 @@ fn lut(points: &[[f64; 2]]) -> Lut {
 }
 
 /// A compound's runtimes, front and rear. V4 puts the tyre's peak at the slip its data gives for it: it reads no
-/// `curve_fullness`, which would move the peak short of that; V3 keeps it, as the TS car.
+/// `curve_fullness`, which would move the peak short of that; V3 keeps it, as the TS car. When a compound authors a
+/// valid V4-only single-law thermal curve (`v4_thermal_performance_curve`), V4 reads it in place of
+/// `thermal_performance_curve` while V3 ignores it; an empty or invalid optional curve falls back to the base curve.
 fn tyre_pair_of(data: &TyresCompoundData, model: PhysicsModel) -> [TyreRuntime; 2] {
     let mut pair = [create_tyre_runtime(data, false), create_tyre_runtime(data, true)];
     if model == PhysicsModel::V4 {
-        for brush in pair.iter_mut().filter_map(|t| t.brush.as_mut()) {
-            brush.fullness = 0.0;
+        for rt in &mut pair {
+            if let Some(brush) = rt.brush.as_mut() {
+                brush.fullness = 0.0;
+            }
+            if let Some(curve) = rt.data.thermal_data.v4_thermal_performance_curve.as_deref()
+                && curve.iter().all(|p| p[0].is_finite() && p[1].is_finite() && p[1] > 0.0)
+                && let Ok(thermal) = Lut::new(curve)
+            {
+                rt.thermal = thermal;
+                rt.peak_window_c = grip_curve_peak_window_c(curve);
+            }
         }
     }
     pair
