@@ -84,6 +84,8 @@ export interface V4VisualBase {
   maxSteerAngleRad: number;
   /** The wheels the engine drives (sim order: 0/1 the front pair, 2/3 the rear); the rear pair when not given */
   drivenWheels?: readonly [number, number];
+  /** Race control's live Low Grip Conditions (overrides stale `telemetry.lowGrip` when the TS shadow step is skipped) */
+  lowGrip?: boolean;
 }
 
 /**
@@ -619,7 +621,7 @@ export class V4VisualBridge {
     if (hud) this.hudLapAndTyres(t, hud, base.pageLapClock ? null : raw ?? null);
     this.wallTime(t, raw ?? null);
     if (raw) this.simTimeMs = raw.simTimeS * 1000;
-    this.overtakeLamp(t, base.telemetry, raw ?? null);
+    this.overtakeLamp(t, base.telemetry, raw ?? null, base.lowGrip);
     this.neutral(t, base, pose, hud ?? null, raw ?? null);
     return tyres;
   }
@@ -628,10 +630,11 @@ export class V4VisualBridge {
    * The Overtake lamp as V4 grants it (`overtake_state`), never the TS car's: that car judges its own copy of the drive,
    * somewhere else on the lap. Off in Low Grip, where V4 gives none. No state (not the 2026 rules): the TS car's
    */
-  private overtakeLamp(t: CarTelemetry, baseTel: CarTelemetry, raw: V4HudRaw | null): void {
+  private overtakeLamp(t: CarTelemetry, baseTel: CarTelemetry, raw: V4HudRaw | null, liveLowGrip?: boolean): void {
     const state = raw?.overtakeState ?? HUD_OVERTAKE_STATE.NONE;
     const v4 = state !== HUD_OVERTAKE_STATE.NONE;
-    t.overtakeAvailable = v4 ? state !== HUD_OVERTAKE_STATE.UNAVAILABLE && baseTel.lowGrip !== true : baseTel.overtakeAvailable;
+    const lowGrip = liveLowGrip ?? baseTel.lowGrip;
+    t.overtakeAvailable = v4 ? state !== HUD_OVERTAKE_STATE.UNAVAILABLE && lowGrip !== true : baseTel.overtakeAvailable;
     t.overtakeInUse = v4 ? state === HUD_OVERTAKE_STATE.IN_USE : baseTel.overtakeInUse;
   }
 

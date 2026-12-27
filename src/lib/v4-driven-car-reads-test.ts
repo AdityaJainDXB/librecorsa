@@ -69,6 +69,28 @@ function check(name: string, ok: boolean, detail = ""): void {
     "the rolling start's speeding judges V4's speed",
     /rollingSpeedWatch\.update\(\s*simDtS,\s*Boolean\(rfNow\),\s*(\/\/[^\n]*\n\s*)?v4Reads\(\) \? Math\.abs\(v4CarTel!\.speedMs\) \* 3\.6 : physics\.telemetry\.speedKmh,/.test(page)
   );
+  check(
+    "the TS shadow physics step is skipped when V4 owns car 0",
+    /const skipTsStep = v4Reads\(\) && !raceInWorker && v4Play !== null && v4Play\.failed === null && !v4Hold;/.test(page) &&
+      /if \(!skipTsStep && \(raceInWorker \|\| carStepped\)\) physics\.step\(/.test(page)
+  );
+  check(
+    "wheel FFB does not queue onto an unstepped worker command when skipTsStep is active",
+    /if \(simHost && simHost\.remote && \(raceInWorker \|\| carStepped\) && !skipTsStep\)/.test(page) &&
+      /!skipTsStep && simHost !== null && simHost\.lockstep && simHost\.droveLastFrame/.test(page)
+  );
+  check(
+    "autopilot target speed check and steer source handle skipTsStep",
+    /if \(!physics\.aiAutopilot\) t\.targetCornerSpeedKmh =/.test(page) &&
+      /const steerSource = skipTsStep \? lastSteerSource : physics\.steeringAssist\.source;/.test(page) &&
+      /settings\.mouseSteer && \(skipTsStep \? lastSteerSource : physics\.steeringAssist\.source\) === "keyboard"/.test(page)
+  );
+  const bridgeSrc = readFileSync(new URL("./v4-visual-bridge.ts", import.meta.url), "utf8");
+  check(
+    "v4-visual-bridge overtakeLamp prefers live lowGrip over stale baseTel.lowGrip",
+    /const lowGrip = liveLowGrip \?\? baseTel\.lowGrip;/.test(bridgeSrc) &&
+      /lowGrip !== true/.test(bridgeSrc)
+  );
 }
 
 console.log(`\n${checks - failures}/${checks} passed`);

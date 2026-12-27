@@ -272,6 +272,8 @@ import { prepareCarSurfaceNow, resetCarSurface, setCarSurfaceRain, updateCarSurf
 import { circuitWaterCount, resetCircuitWater, setCircuitWater } from "@/lib/render/circuit-water";
 import {
   isRearFlapAllowedInWet,
+  WET_TYRE_TRAITS,
+  wetGripFactor,
   wetnessFromWater,
 } from "@/lib/sim/wet-tyres";
 import type { WeatherHudState } from "@/components/hud/WeatherBadge";
@@ -399,7 +401,7 @@ import { createSimHost } from "@/lib/sim/runtime/sim-host";
 import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
-import { steeringAssistSettings } from "@/lib/sim/steering-assist";
+import { steeringAssistSettings, type SteeringSource } from "@/lib/sim/steering-assist";
 import { effectiveChassisSetup, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures, v4SetupMode, type V4SetupMode } from "@/lib/v4-aids-serializer";
 import { v4BodyLength, v4RigConfig } from "@/lib/sim/v4-wheelbase";
 import { activeGridCap, realismInForce, v4FieldRequested, v4LapMark, v4PhysicsRequested, v4ReportedGridCap } from "@/lib/sim/v4-realism";
@@ -2550,6 +2552,8 @@ export class DriveSession {
      * listeners of the drawn car (engine and kerb audio, pad rumble, DualSense, the UDP feed, the camera) read this one
      */
     let v4CarTel: CarTelemetry | null = null;
+    /** Active steering device when the TS shadow physics step is skipped under V4 */
+    let lastSteerSource: SteeringSource | null = null;
     /** V4 drew the player's car last frame (its laps are not the TS car's to record) */
     let v4DrewCar = false;
     /**
@@ -10057,6 +10061,8 @@ export class DriveSession {
       const aiField = aiFieldOf(raceNow());
       /** The race runs in the worker, the player's car with it: this page only sends the controls and draws it */
       const raceInWorker = aiField?.worker !== undefined;
+      /** Rust V4 owns car 0 live on this frame: skip the redundant TS shadow physics step */
+      const skipTsStep = v4Reads() && !raceInWorker && v4Play !== null && v4Play.failed === null && !v4Hold;
       if (physics.steeringAssist.settings !== assistSettings) {
         physics.steeringAssist.settings = assistSettings;
       }
@@ -10336,7 +10342,7 @@ export class DriveSession {
           simHost.raceControl =
             mpRace && physics.overtakingRules ? { racing, earned: racing && mpRace.detectionEarnedFor(physics), aidsLocked: false } : null;
         }
-        if (simHost && simHost.remote && (raceInWorker || carStepped)) {
+        if (simHost && simHost.remote && (raceInWorker || carStepped) && !skipTsStep) {
           // Coalesce FFB frame metadata onto the `inputs` command so wheel driving posts 1 message per frame instead of 2
           simHost.ffbFrame = wheelFfb.prepareStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel" && !leadIn.active, vehicleNow, v4FfbRoute ? v4Ffb.frame(v4CarTel!) : undefined);
         } else {
@@ -10415,7 +10421,19 @@ export class DriveSession {
         }
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
-        if (raceInWorker || carStepped) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
+        if (skipTsStep) {
+          lastSteerSource =
+            directSteer !== undefined
+              ? "direct"
+              : kbSteerDir !== 0
+                ? "keyboard"
+                : padStick !== undefined
+                  ? "controller"
+                  : (lastSteerSource ?? physics.steeringAssist.source);
+        } else {
+          lastSteerSource = physics.steeringAssist.source;
+        }
+        if (!skipTsStep && (raceInWorker || carStepped)) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
@@ -10533,7 +10551,7 @@ export class DriveSession {
         driving && carStepped && settingsNow.device === "wheel" && !leadIn.active,
         vehicleNow,
         // (the worker worked this frame's force out itself, and sent it)
-        simHost !== null && simHost.lockstep && simHost.droveLastFrame
+        !skipTsStep && simHost !== null && simHost.lockstep && simHost.droveLastFrame
       );
       // An AI race's standing, with the player's own pit stops on their line (the crew is the page's); an online race's,
       // with the start's watches on it, from the car as the frame's step left it (`afterStep`)
@@ -11164,10 +11182,27 @@ export class DriveSession {
         const t = physics.telemetry;
         const own = physics.brakingGuide ?? null;
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
-        // the planned car's; on a wet road the weather is the same for both, and that is most of the reading)
-        const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : t.guideGrip;
+        // the planned car's; on a wet road read live weather at V4's place when the TS shadow step is skipped)
+        const guideEnv = getTrackEnv();
+        let guideGrip = t.guideGrip;
+        if (v4Reads()) {
+          if (!(guideEnv.weather.waterMm > 0)) guideGrip = 1;
+          else if (skipTsStep) {
+            const ws = guideEnv.weatherSampleFor(physics);
+            const waterMm = ws ? ws.waterMm : guideEnv.weather.waterMm;
+            const traits = WET_TYRE_TRAITS[physics.tireCompound];
+            guideGrip = traits
+              ? traits.dryGrip * wetGripFactor(traits, waterMm, Math.max(25, Math.abs(v4CarTel!.speedMs)), guideEnv.simRealism.wetSeverity, 0)
+              : 1;
+          }
+        }
+        const contactMassKg = physics.contactMassKg;
+        const guideMassKg =
+          skipTsStep && contactMassKg !== undefined && Number.isFinite(v4CarTel?.fuelKg) && Number.isFinite(contactMassKg) && Number.isFinite(t.fuelKg)
+            ? Math.max(0, contactMassKg - t.fuelKg) + v4CarTel!.fuelKg
+            : t.guideMassKg;
         const drawn = own && shownGuideOf(track, own);
-        const reading = { grip: guideGrip, massKg: t.guideMassKg };
+        const reading = { grip: guideGrip, massKg: guideMassKg };
         const { followsGrip } = settingsNow.racingLineStyle;
         shownGuide = liveGuide.update(drawn, reading, dtSeconds, followsGrip);
         autoBrakeGuide = drawn === own ? shownGuide : liveOwnGuide.update(own, reading, dtSeconds, followsGrip);
@@ -11175,7 +11210,7 @@ export class DriveSession {
           const L = track.totalLengthM;
           const s = playerLapS();
           t.brakingUrgency = evaluateDynamicBrakingUrgency(track, s, drivenSpeedMs(), (s + 25) % L, shownGuide);
-          if (!t.aiAutopilot) t.targetCornerSpeedKmh = Math.round(sampleProfile(shownGuide.speedMs, s, L) * 3.6);
+          if (!physics.aiAutopilot) t.targetCornerSpeedKmh = Math.round(sampleProfile(shownGuide.speedMs, s, L) * 3.6);
         }
       }
 
@@ -11967,7 +12002,7 @@ export class DriveSession {
 
       // While the keys steer, the mouse follows the steering, so it takes over (once the keys' ramp is at centre)
       // where the steering is instead of where the mouse was
-      if (settings.mouseSteer && physics.steeringAssist.source === "keyboard") {
+      if (settings.mouseSteer && (skipTsStep ? lastSteerSource : physics.steeringAssist.source) === "keyboard") {
         mouseSteerValue = v4Reads() ? v4CarTel!.steering : physics.steerAngleNorm;
         mouseShare = null;
       }
@@ -12106,7 +12141,7 @@ export class DriveSession {
           v4PitLane.follow(pitStop.lane, v4Pos.x, v4Pos.z, v4OnLap.s, v4OnLap.lateralOffset, v4OnLap.sample.width, physics.telemetry.pitLane != null);
         } else v4OnLapHint = NaN;
         // V4's own tyres (its hubs at its pose) and telemetry for the rig, when V4 draws the car
-        const v4Vis = v4Drawn && v4Play ? v4Play.drawnVisuals(v4Pos, v4Quat, physics, physics.groundQuery ?? null, drawDtS) : null;
+        const v4Vis = v4Drawn && v4Play ? v4Play.drawnVisuals(v4Pos, v4Quat, physics, physics.groundQuery ?? null, drawDtS, trackEnv.lowGrip) : null;
         v4SpinDrawn = v4Vis !== null;
         // (the rigs' order is FR, FL, RR, RL; the packet's FL, FR, RL, RR)
         if (v4Vis) for (let i = 0; i < 4; i++) v4SpinRadS[i] = v4Vis.tyres[i ^ 1]?.spinVelRadS ?? 0;
@@ -13558,7 +13593,7 @@ export class DriveSession {
       if (nowMs - lastHudSyncMs > hudIntervalMs) {
         lastHudSyncMs = nowMs;
         // What the player steered with against what the wheels did, for the input trace
-        const steerSource = physics.steeringAssist.source;
+        const steerSource = skipTsStep ? lastSteerSource : physics.steeringAssist.source;
         const steerInput = !driving
           ? undefined
           : steerSource === "keyboard"

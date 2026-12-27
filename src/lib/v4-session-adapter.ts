@@ -471,7 +471,14 @@ export class V4PlaySession {
   private fxReady = false;
   private drawnTel: V4VisualBase["telemetry"] | null = null;
   /** What `drawnVisuals` hands the bridge: the TS car's corners and telemetry, the driven wheels of the car V4 runs */
-  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; pageLapClock?: boolean } = {
+  private readonly visualBase: {
+    telemetry: V4VisualBase["telemetry"];
+    tyreVisuals?: V4VisualBase["tyreVisuals"];
+    maxSteerAngleRad: number;
+    drivenWheels: readonly [number, number];
+    pageLapClock?: boolean;
+    lowGrip?: boolean;
+  } = {
     telemetry: null as unknown as V4VisualBase["telemetry"],
     tyreVisuals: undefined,
     maxSteerAngleRad: 0,
@@ -1199,7 +1206,7 @@ export class V4PlaySession {
    * its telemetry (v4-visual-bridge.ts), or null when the TS car gives no corner mounting points (the rig then seats
    * the wheels on the road as before). Call only after `drawnPose()` gave true
    */
-  drawnVisuals(pos: Vec3Like, quat: QuatLike, base: V4VisualBase, ground: GroundQuery | null, dtS: number): V4VisualBridge | null {
+  drawnVisuals(pos: Vec3Like, quat: QuatLike, base: V4VisualBase, ground: GroundQuery | null, dtS: number, lowGrip?: boolean): V4VisualBridge | null {
     const p = this.pose;
     this.drawnTel = null;
     this.fxReady = false;
@@ -1211,6 +1218,7 @@ export class V4PlaySession {
     vb.drivenWheels = this.spawnedConfig?.drivenAxle === "front" ? DRIVEN_FRONT : DRIVEN_REAR;
     // With the page's lap clock, the sectors are that clock's too (never the sim's beside the page's lap time)
     vb.pageLapClock = this.drive.sabHud?.hasLapClock === true;
+    vb.lowGrip = lowGrip;
     const tyres = this.visual.update(p, pos, quat, vb, ground, dtS, this.hudReadings(), this.drive.sabHud?.raw ?? null);
     this.drawnTel = this.visual.telemetry;
     if (this.drawnTel) this.hudTold?.setBrakeSlip(worstBrakingSlip(this.drawnTel, V4_BRAKE_PEAKS));
