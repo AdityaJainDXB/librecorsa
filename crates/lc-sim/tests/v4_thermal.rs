@@ -528,6 +528,57 @@ fn flat_spot_64bin_vibration_and_relock() {
     assert!(all_finite(&again));
 }
 
+#[test]
+fn flat_spot_v4_respects_wear_scale_and_actual_patch_work() {
+    let ground = FlatGroundQuery::new(0.0);
+    let env = VehicleEnv::ground(&ground);
+    let run_lock = |wear_scale: f64, water_mm: f64| {
+        let mut c = car(CarPhysicsConfig::amg_gt3(), 50.0, &ground);
+        c.realism.tyre_wear_scale = wear_scale;
+        c.water_mm = water_mm;
+        for _ in 0..100 {
+            c.step(DT, &VehicleInputs::default(), &env);
+        }
+        let mut locked_steps = 0usize;
+        for _ in 0..1500 {
+            c.step(DT, &fl_brake(1.0), &env);
+            if fl_locked(&c) {
+                locked_steps += 1;
+                if locked_steps >= 400 {
+                    break;
+                }
+            }
+        }
+        assert_eq!(locked_steps, 400, "wear_scale {wear_scale} water {water_mm}: FL should lock for 0.8 s");
+        (c.v4_heat.flat[FL], c.wheels[FL].flat_spot_severity, c.wheels[FL].flat_spot_radius_drop_m)
+    };
+
+    let (flat_zero, sev_zero, drop_zero) = run_lock(0.0, 0.0);
+    let (flat_half, sev_half, _) = run_lock(0.5, 0.0);
+    let (flat_full, sev_full, _) = run_lock(1.0, 0.0);
+    let (flat_wet, sev_wet, _) = run_lock(1.0, 2.5);
+    println!(
+        "  0.80 s FL lockup @ 50 m/s: wear_scale 0.0 -> {:.3} mm (sev {:.4}), 0.5 -> {:.3} mm (sev {:.4}), 1.0 dry -> {:.3} mm (sev {:.4}), 1.0 wet (2.5 mm) -> {:.3} mm (sev {:.4})",
+        flat_zero.max_drop_m * 1e3,
+        sev_zero,
+        flat_half.max_drop_m * 1e3,
+        sev_half,
+        flat_full.max_drop_m * 1e3,
+        sev_full,
+        flat_wet.max_drop_m * 1e3,
+        sev_wet
+    );
+    assert_eq!(flat_zero, lc_sim::v4::flat_spot_v4::FlatSpotV4::default());
+    assert_eq!(sev_zero, 0.0);
+    assert_eq!(drop_zero, 0.0);
+    assert!(flat_half.max_drop_m > 0.0 && flat_half.max_drop_m < flat_full.max_drop_m);
+    let ratio = flat_half.max_drop_m / flat_full.max_drop_m;
+    assert!((0.45..=0.65).contains(&ratio), "half/full lockup drop ratio {ratio:.3}");
+    assert!(flat_full.max_drop_m > 0.5e-3 && flat_full.max_drop_m < 1.2e-3, "full dry drop {:.3} mm", flat_full.max_drop_m * 1e3);
+    // Standing water reduces actual patch traction (aquaplaning + film grip), so wet lockup scrubs far less than dry
+    assert!(flat_wet.max_drop_m < 0.4 * flat_full.max_drop_m, "wet {:.3} mm vs dry {:.3} mm", flat_wet.max_drop_m * 1e3, flat_full.max_drop_m * 1e3);
+}
+
 // ---- 5. water
 
 #[test]

@@ -792,8 +792,9 @@ impl VehiclePhysics {
             let mut fy = 0.0;
             // V4: the water under each strip
             let mut wv4: Option<WetV4Output> = None;
-            // V4: the brush's longitudinal and cornering slip stiffness this sub-step
+            // V4: the brush's longitudinal and cornering slip stiffness this sub-step, and total patch sliding power
             let mut v4_stiffness = [0.0f64; 2];
+            let mut v4_patch_power_w = 0.0;
             // The driver's share of this wheel's steer angle (the rest is toe and compliance)
             let cmd_steer_rad = if w.is_front { -inp.steer * self.max_steer_rad } else { 0.0 };
             if fz > 0.0 {
@@ -958,9 +959,10 @@ impl VehiclePhysics {
                         surface_ms: rim,
                     };
                     brush_v4_curve(&bp, Some(bt), &bi, &mut v4o);
-                    // The strips' sliding work, for the heat step
+                    // The strips' sliding work, for the heat step and lockup flat-spot abrasion
                     for st in 0..3 {
                         self.v4.strip_energy_j[i][st] += v4o.strip_power_w[st] * h;
+                        v4_patch_power_w += v4o.strip_power_w[st];
                     }
                     fx = v4o.fx;
                     fy = v4o.fy;
@@ -1244,8 +1246,19 @@ impl VehiclePhysics {
             let hub_mass = belt.as_ref().map_or(unsprung_mass, |(bp, _)| unsprung_mass - bp.mass_kg);
             if v4 {
                 self.v4.strip_time_s[i] += h;
-                // A locked wheel scrubs the tread under its patch
-                self.v4_heat.flat[i].abrade(w.rotation_rad, w.omega, w.rolling_radius, vx, w.slip_ratio, fz, w.mu_x, w.patch_half_length_m, h);
+                // A locked wheel scrubs the tread under its patch: r0 matches sample(), hub vx preserves lock
+                // detection, v4_patch_power_w uses actual sliding patch force and slip velocity, gated by wear scale.
+                self.v4_heat.flat[i].abrade(
+                    w.rotation_rad,
+                    w.omega,
+                    r0,
+                    vx,
+                    w.slip_ratio,
+                    v4_patch_power_w,
+                    w.patch_half_length_m,
+                    self.realism.tyre_wear_scale,
+                    h,
+                );
             }
             if v4_hubs {
                 v4_hub_loads[i] = [fz_hub, link, hub_mass];
