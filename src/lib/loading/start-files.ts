@@ -2,7 +2,7 @@ import { withBasePath } from "@/lib/base-path";
 import { carById, portedSkinFor } from "@/lib/cars/car-registry";
 import { carSkinFor } from "@/lib/cars/car-skins";
 import { hasDriveLink } from "@/lib/home/drive-link";
-import { ktx2HiresModelUrl, ktx2ModelUrl, ktx2SceneryUrl } from "@/lib/ktx2-models";
+import { ktx2HiresModelUrl, ktx2ModelUrl, ktx2SceneryUrl, phoneSceneryUrl } from "@/lib/ktx2-models";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
 import { fetchEarly } from "@/lib/loading/early-files";
 import { modelBuildUrl } from "@/lib/model-builds";
@@ -13,6 +13,7 @@ import { roadBakeUrl } from "@/lib/road-bakes";
 import { ACTIVE_TRACK_ID, getActiveTrackMetadata } from "@/lib/track-data";
 import { isFreeRoamMap } from "@/lib/track-registry";
 import { venueModelFiles } from "@/lib/venue-models";
+import { mobileClassGpu } from "@/lib/vr/headset";
 
 /** The file the player's car comes in (drive-session.ts createCarRig), or null for a body drawn without one */
 function carFile(): string | null {
@@ -31,7 +32,7 @@ function circuitFiles(): string[] {
   const quality = loadPlayerSettings().graphics.quality;
   const split = venueModelFiles(ACTIVE_TRACK_ID);
   const ktx2 = ktx2Expected();
-  const scenery = (mesh?.scenery ?? []).map((file) => (ktx2 ? ktx2SceneryUrl(file) : undefined) ?? file);
+  const scenery = (mesh?.scenery ?? []).map((file) => (ktx2 ? ((mobileClassGpu() ? phoneSceneryUrl(file) : undefined) ?? ktx2SceneryUrl(file)) : undefined) ?? file);
   const road = roadBakeUrl(ACTIVE_TRACK_ID);
   if (road) scenery.push(road);
   if (ktx2) {

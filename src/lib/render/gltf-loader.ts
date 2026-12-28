@@ -153,7 +153,11 @@ class SealedGltfLoader extends GLTFLoader {
 export function letGoOfModelFile(gltf: GLTF): void {
   const { parser } = gltf;
   const binary = parser.extensions.KHR_binary_glTF as { body: ArrayBuffer | null } | undefined;
-  if (binary) binary.body = null;
+  if (binary) {
+    // (freed here, not at some later garbage collection: every mesh and image has its own copy of its bytes)
+    (binary.body as (ArrayBuffer & { transfer?: (length: number) => ArrayBuffer }) | null)?.transfer?.(0);
+    binary.body = null;
+  }
   (parser as unknown as { cache: { removeAll(): void } }).cache.removeAll();
 }
 
