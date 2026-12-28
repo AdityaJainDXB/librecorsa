@@ -6,6 +6,10 @@
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts record <dir> [--races=a,b] [--ai=9] [--seed=7]
  *   node --import tsx scripts/physics/v4-race-record.ts compare <reference dir> <dir>
+ *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts check <circuit>:<car>:<laps> ... [--ai=11] [--stops=0]
+ *
+ * `check` races any pair over any distance and writes nothing down but one line of its result per race: who finished,
+ * who was out or a lap down, the most worn tyre and the contacts (a pair for the longer online races, series-rotation.ts).
  *
  * The page's session (`V4PlaySession`), field link (`V4FieldLink`), field (`V4AiField`) and sim worker run; the frame
  * loop round them is this script's, in drive-session.ts's order, with the player's car on the Autopilot. The page's
@@ -20,10 +24,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { MessageChannel } from "node:worker_threads";
 import { gunzipSync, gzipSync } from "node:zlib";
+import type { CarId } from "../../src/lib/cars/car-registry";
 
 const [mode, ...rest] = process.argv.slice(2);
 const args = rest.filter((a) => !a.startsWith("--"));
 const option = (name: string) => rest.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+/** `check`: the races named on the command line */
+const checked = mode === "check" ? args.map((a) => ({ name: a, track: a.split(":")[0], car: a.split(":")[1] as CarId, weather: "clear" as const, laps: Number(a.split(":")[2]) })) : null;
+const stopsRequired = checked ? Number(option("stops") ?? 0) : 1;
 
 const RACES = [
   { name: "rise-dry", track: "rwanda_official_short", car: "lc26", weather: "clear", laps: 4 },
@@ -35,7 +44,7 @@ const FRAME_S = 1 / 60;
 /** A standings row is written this often */
 const STANDINGS_FRAMES = 600;
 /** A race that has not closed by then is cut off here */
-const MAX_FRAMES = 60 * 60 * 20;
+const MAX_FRAMES = 60 * 60 * (checked ? 70 : 20);
 
 const sha = (data: string | Uint8Array) => createHash("sha256").update(data).digest("hex").slice(0, 20);
 
@@ -70,7 +79,7 @@ function compare(refDir: string, newDir: string): void {
   process.exit(names.length > 0 && different === 0 ? 0 : 1);
 }
 
-async function record(outDir: string): Promise<void> {
+async function record(outDir: string | null): Promise<void> {
   // The page's clock and dice, fixed
   let clockMs = 1000;
   let ticks = 0;
@@ -137,9 +146,9 @@ async function record(outDir: string): Promise<void> {
   const seed = Number(option("seed") ?? 7);
   const aiCount = Number(option("ai") ?? 9);
   const wanted = option("races")?.split(",");
-  mkdirSync(outDir, { recursive: true });
+  if (outDir) mkdirSync(outDir, { recursive: true });
 
-  for (const race of RACES.filter((r) => !wanted || wanted.includes(r.name))) {
+  for (const race of checked ?? RACES.filter((r) => !wanted || wanted.includes(r.name))) {
     const started = Date.now();
     clockMs = 1000;
     ticks = 0;
@@ -180,7 +189,9 @@ async function record(outDir: string): Promise<void> {
     let caps_ = createHash("sha256");
     let fieldCommands = 0;
     let cappedCommands = 0;
-    const note = (what: string, value: unknown) => out.push(JSON.stringify([frame, what, value]));
+    const note = (what: string, value: unknown) => {
+      if (outDir) out.push(JSON.stringify([frame, what, value]));
+    };
     const channel = new MessageChannel();
     createWasmWorkerCore(channel.port2 as unknown as CoreArgs[0], {
       loadOptions: {
@@ -287,7 +298,7 @@ async function record(outDir: string): Promise<void> {
     field.gridOrder = "pace";
     field.playerGrid = "back";
     field.raceLaps = race.laps;
-    field.pitStopsRequired = 1;
+    field.pitStopsRequired = stopsRequired;
     field.damageLevel = "reduced";
 
     const clock = new V4SimClock(0.25);
@@ -344,7 +355,36 @@ async function record(outDir: string): Promise<void> {
     const state = await transport.stateHash();
     barrier = false;
     note("state", state);
-    writeFileSync(path.join(outDir, `${race.name}.jsonl.gz`), gzipSync(out.join("\n") + "\n"));
+    if (outDir) writeFileSync(path.join(outDir, `${race.name}.jsonl.gz`), gzipSync(out.join("\n") + "\n"));
+    if (checked) {
+      const ai = status.standings.filter((r) => !r.isPlayer);
+      const lead = Math.max(...status.standings.map((r) => r.raceDistM ?? 0));
+      const worn = Math.max(...cars.map((c) => c.tyreWearToCliff()));
+      const best = Math.min(...ai.map((r) => r.bestLapMs ?? Infinity));
+      const check = (field as unknown as { contactCheck: Record<string, unknown> }).contactCheck;
+      console.log(
+        JSON.stringify({
+          race: race.name,
+          final: status.resultsFinal,
+          raceMin: Math.round((raced * FRAME_S) / 6) / 10,
+          ai: ai.length,
+          finished: ai.filter((r) => r.finished).length,
+          out: ai.filter((r) => r.retired).map((r) => r.dnfReason ?? "?"),
+          lapped: ai.filter((r) => !r.retired && lead - (r.raceDistM ?? 0) > track.totalLengthM).length,
+          lastGapS: Math.round(Math.max(...ai.filter((r) => !r.retired).map((r) => r.gapToLeaderS))),
+          bestS: Math.round(best / 10) / 100,
+          stops: ai.map((r) => r.pitStops ?? 0).join(""),
+          tyreToCliff: Math.round(worn * 100) / 100,
+          contacts: Object.fromEntries(Object.entries(check).filter(([, v]) => typeof v === "number")),
+          tookS: Math.round((Date.now() - started) / 1000),
+        }),
+      );
+      field.dispose();
+      await play.dispose();
+      channel.port1.close();
+      channel.port2.close();
+      continue;
+    }
     const order = status.standings.map((r) => `${r.driverCode}${r.pitStops ? `(${r.pitStops} ${r.compound})` : ""}${r.retired ? " out" : ""}`);
     console.log(
       `${race.name}: ${raced} frames, ${race.laps} laps, final ${status.resultsFinal}, ${fieldCommands} field commands (${cappedCommands} with a cap, ${caps_.digest("hex").slice(0, 12)}), ` +
@@ -358,8 +398,8 @@ async function record(outDir: string): Promise<void> {
 }
 
 if (mode === "compare" && args.length === 2) compare(args[0], args[1]);
-else if (mode === "record" && args.length === 1) {
-  record(args[0]).then(
+else if ((mode === "record" && args.length === 1) || checked?.length) {
+  record(checked ? null : args[0]).then(
     () => process.exit(0),
     (err) => {
       console.error(err);
