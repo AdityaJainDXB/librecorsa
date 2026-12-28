@@ -6,7 +6,7 @@
  *                                    (at most MAX_BADGE_NAMES names; more are refused)
  * and, for the owner (admin.ts, behind the admin key), the badges given by hand: list, grant, revoke.
  *
- * The weekly podiums. Each weekly challenge has its own board per physics revision (board.ts); its podium is the first
+ * The weekly podiums. Each of a week's time trials has its own board per physics revision (board.ts); its podium is the first
  * three drivers in the board's order (time, then who set it first). A week driven under both Physics V1 and V2 has a
  * podium under each, and both are kept: the Hall of Fame groups by week and named physics version ("v1", "v2",
  * lap-types.ts PHYSICS_VERSIONS). Should one version have more than one board in a week (a circuit restarted mid-week),
@@ -17,6 +17,8 @@
  *
  * The badges (src/lib/net/awards.ts lists them for the game):
  *   weekly_gold/silver/bronze  the podiums above, finished weeks only, every week and version counted
+ *   cup_gold/silver/bronze     the three highest totals of a finished week's championship over Race A, B and C
+ *                              (championship.ts gives them; stored since migration 0030)
  *   track_record               holds P1 on a contested open board (at least MIN_RECORD_DRIVERS unique drivers): a
  *                              circuit in this build's list (public/tracks/index.json) and a car on its shipping
  *                              physics revision there (excluding the hidden legacy LC26 classic engine)
@@ -62,7 +64,8 @@ import type {
   RecordBoard,
   RecordHolder,
 } from "../../src/lib/net/awards";
-import { driverNameKey, EVENT_ID_RE, missingKeptOrder } from "./board";
+import { driverNameKey, isWeekTrialId, missingKeptOrder } from "./board";
+import { CUP_MEDALS } from "./championship";
 import { missingAccountsSchema } from "./name-proof";
 import { forgetSharedRows, sharedRows } from "./shared-answers";
 import { supporterNames } from "./support";
@@ -72,7 +75,7 @@ type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
 /** The same lists as src/lib/net/awards.ts (imported there as types only, so the Worker carries no client code) */
-export const BADGE_TYPES: readonly BadgeType[] = ["creator", "goat", "circuit_creator", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"];
+export const BADGE_TYPES: readonly BadgeType[] = ["creator", "goat", "circuit_creator", "stig", "cup_gold", "cup_silver", "cup_bronze", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"];
 export const MANUAL_BADGE_TYPES: readonly ManualBadgeType[] = ["bulb", "circuit_creator", "og", "track_record"];
 export const MAX_BADGE_NAMES = 64;
 /** Minimum distinct drivers on an open board before its P1 earns a Fastest Lap badge / Hall of Fame record */
@@ -288,8 +291,8 @@ export interface PodiumRow {
 /** A podium worked out from the laps, with the board revision it was read from */
 export type LiveEvent = HallOfFameEvent & { revision: number };
 
-/** A week is finished once another has started: an id before the week running now */
-export const weekFinished = (event: string, nowMs: number): boolean => event < challengeAt(nowMs).id;
+/** A week is finished once another has started: an id before the week running now (its side trials' ids sort after its own, before the next week's) */
+export const weekFinished = (event: string, nowMs: number): boolean => event.slice(0, 8) < challengeAt(nowMs).id;
 
 /**
  * The podiums of the weekly boards: per week and board revision, each driver once (their fastest lap), in the board's
@@ -299,7 +302,7 @@ export const weekFinished = (event: string, nowMs: number): boolean => event < c
 export function rankPodiums(rows: readonly PodiumRow[], nowMs: number): LiveEvent[] {
   const boards = new Map<string, PodiumRow[]>();
   for (const r of rows) {
-    if (!EVENT_ID_RE.test(r.event) || !Number.isFinite(r.lap_time_ms)) continue;
+    if (!isWeekTrialId(r.event) || !Number.isFinite(r.lap_time_ms)) continue;
     const k = `${r.event}|${r.physics}`;
     const list = boards.get(k);
     if (list) list.push(r);
@@ -423,7 +426,7 @@ function weeklyPodiumRows(db: D1Database, nowMs: number): Promise<PodiumRow[]> {
     try {
       const boards = (
         await db.prepare(WEEKLY_BOARDS_SUMMARY_SQL).all<{ track_id: string; vehicle: string; physics: number; event: string }>()
-      ).results.filter((b) => EVENT_ID_RE.test(b.event));
+      ).results.filter((b) => isWeekTrialId(b.event));
       if (boards.length === 0) return [];
       const reads = await db.batch(boards.map((b) => db.prepare(WEEKLY_PODIUM_BOARD_SQL).bind(b.track_id, b.vehicle, b.physics, b.event)));
       return reads.flatMap((r) => r.results as unknown as PodiumRow[]);
@@ -608,7 +611,7 @@ export async function badgesOf(
     contestedRecords(db, nowMs),
     ogDriverNames(db, keys, marks),
     orNull(async () =>
-      (await db.prepare(`SELECT * FROM driver_awards WHERE awarded_by != 'auto' AND name_key IN (${marks}) ORDER BY awarded_at DESC, id DESC`).bind(...keys).all<AwardRow>()).results,
+      (await db.prepare(`SELECT * FROM driver_awards WHERE (awarded_by != 'auto' OR badge_type IN ('${CUP_MEDALS.join("', '")}')) AND name_key IN (${marks}) ORDER BY awarded_at DESC, id DESC`).bind(...keys).all<AwardRow>()).results,
     ),
     creatorNames(db, keys, creatorKeyHashes),
     db
@@ -670,6 +673,12 @@ export async function badgesOf(
     if (r.monthly === 1) b.monthly = true;
   }
   for (const r of manual ?? []) {
+    if (wanted.has(r.name_key) && (CUP_MEDALS as readonly string[]).includes(r.badge_type)) {
+      const b = add(r.name_key, r.badge_type);
+      b.count++;
+      (b.events ??= []).push({ event: r.event_id, physics: r.physics });
+      continue;
+    }
     if (!wanted.has(r.name_key) || !(MANUAL_BADGE_TYPES as readonly string[]).includes(r.badge_type)) continue;
     const b = add(r.name_key, r.badge_type);
     if (r.badge_type === "og") b.count = 1;
@@ -791,7 +800,7 @@ export async function invalidateAutoWeeklyAwards(
 ): Promise<number> {
   const buckets = new Map<string, { event: string; physics: string; removed: Set<string> | null }>();
   for (const t of targets) {
-    if (!EVENT_ID_RE.test(t.event)) continue;
+    if (!isWeekTrialId(t.event)) continue;
     const physics = typeof t.physics === "number" ? physicsIdOf(t.physics) : t.physics.trim().toLowerCase();
     if (!physics) continue;
     const k = `${t.event}|${physics}`;

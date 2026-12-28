@@ -107,7 +107,8 @@
       "og": "OG",
       "goat": "GOAT",
       "circuitCreator": "TRACK",
-      "stig": "S.T.I.G."
+      "stig": "S.T.I.G.",
+      "cup": "CUP P{place}"
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
     "flClassCompact": "{count, plural, =1 {FL·{class}} other {FL·{class}×#}}",
@@ -134,6 +135,9 @@
     "legend": {
       "key": "Badge key",
       "weekly": "{medals, select, gold {Weekly 1st} silver {Weekly 2nd} bronze {Weekly 3rd} goldSilver {Weekly 1st–2nd} silverBronze {Weekly 2nd–3rd} goldBronze {Weekly 1st, 3rd} other {Weekly 1st–3rd}}",
+      "cupGold": "Weekly championship 1st",
+      "cupSilver": "Weekly championship 2nd",
+      "cupBronze": "Weekly championship 3rd",
       "trackRecord": "Fastest lap",
       "og": "Physics V1",
       "bulb": "Contributed an idea",

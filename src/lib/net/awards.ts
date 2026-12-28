@@ -7,6 +7,8 @@
  * The badges:
  *   weekly_gold / weekly_silver / weekly_bronze   first, second or third on a finished week's board, under a physics
  *                                                 version (a week driven on V1 and V2 has a podium on each)
+ *   cup_gold / cup_silver / cup_bronze            first, second or third in a finished week's championship over Race A,
+ *                                                 B and C (championship.ts)
  *   track_record (Fastest Lap, FL)                holds the fastest lap on an open board laps go on now (a circuit in
  *                                                 the game, a car on its current physics)
  *   og                                            has a lap on a Physics V1 board: drove LibreCorsa before Physics V2
@@ -35,7 +37,7 @@ import {
   type VehicleClassId,
 } from "@/lib/cars/vehicle-class";
 
-const TYPES = ["creator", "goat", "circuit_creator", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
+const TYPES = ["creator", "goat", "circuit_creator", "stig", "cup_gold", "cup_silver", "cup_bronze", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
 export type BadgeType = (typeof TYPES)[number];
 /** In the order they are shown (ORDER below) */
 export const BADGE_TYPES: readonly BadgeType[] = TYPES;
@@ -169,13 +171,16 @@ export interface HallOfFameAnswer {
 }
 
 /** The badge order everywhere, as BADGE_TYPES: the Creator (who the driver is) first, the GOAT, the Circuit creator, The Stig, then medals, best first */
-const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, circuit_creator: 2, stig: 3, weekly_gold: 4, weekly_silver: 5, weekly_bronze: 6, track_record: 7, og: 8, bulb: 9, supporter: 10 };
+const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, circuit_creator: 2, stig: 3, cup_gold: 4, cup_silver: 5, cup_bronze: 6, weekly_gold: 7, weekly_silver: 8, weekly_bronze: 9, track_record: 10, og: 11, bulb: 12, supporter: 13 };
 export const sortBadges = (badges: readonly DriverBadge[]): DriverBadge[] => [...badges].sort((a, b) => ORDER[a.type] - ORDER[b.type]);
 
 const BADGE_NAME: Record<BadgeType, string> = {
   get weekly_gold() { return t("game.badges.weeklyGold"); },
   get weekly_silver() { return t("game.badges.weeklySilver"); },
   get weekly_bronze() { return t("game.badges.weeklyBronze"); },
+  get cup_gold() { return t("game.badges.cupGold"); },
+  get cup_silver() { return t("game.badges.cupSilver"); },
+  get cup_bronze() { return t("game.badges.cupBronze"); },
   get track_record() { return t("game.badges.fastestLap"); },
   get og() { return t("game.badges.og"); },
   get bulb() { return t("game.badges.bulb"); },
@@ -276,18 +281,35 @@ export const roomNameBadges = (badges: readonly DriverBadge[]): DriverBadge[] =>
 /** Whether these driver badges include the Supporter badge */
 export const hasSupporterBadge = (badges: readonly DriverBadge[]): boolean => badges.some((b) => b.type === "supporter");
 
+const PLACE_WORD: Partial<Record<BadgeType, "first" | "second" | "third">> = {
+  weekly_gold: "first",
+  weekly_silver: "second",
+  weekly_bronze: "third",
+  cup_gold: "first",
+  cup_silver: "second",
+  cup_bronze: "third",
+};
+
+/** The first weeks of a medal's list ("2026-W47 V2, 2026-W48 V2…"); a championship's has no physics version */
+const weeksWon = (b: DriverBadge, cup: boolean): string => {
+  const weeks = (b.events ?? []).slice(0, 4).map((e) => (cup ? e.event : `${e.event.slice(0, 8)} ${physicsName(e.physics)}`));
+  return `${weeks.join(", ")}${(b.events?.length ?? 0) > weeks.length ? "…" : ""}`;
+};
+
 /** A longer line for a tooltip: what the badge means and where it was won */
 export function badgeDetail(b: DriverBadge): string {
   switch (b.type) {
     case "weekly_gold":
     case "weekly_silver":
     case "weekly_bronze": {
-      const place = b.type === "weekly_gold" ? "first" : b.type === "weekly_silver" ? "second" : "third";
-      const weeks = (b.events ?? []).slice(0, 4).map((e) => `${e.event} ${physicsName(e.physics)}`);
-      return weeks.length
-        ? t("game.badges.medalDetailWeeks", { place, weeks: `${weeks.join(", ")}${(b.events?.length ?? 0) > weeks.length ? "…" : ""}` })
-        : t("game.badges.medalDetail", { place });
+      const place = PLACE_WORD[b.type]!;
+      const weeks = weeksWon(b, false);
+      return weeks ? t("game.badges.medalDetailWeeks", { place, weeks }) : t("game.badges.medalDetail", { place });
     }
+    case "cup_gold":
+    case "cup_silver":
+    case "cup_bronze":
+      return t("game.badges.cupDetail", { place: PLACE_WORD[b.type]!, weeks: weeksWon(b, true) });
     case "track_record": {
       const groups = groupBoardsByVehicle(b.boards);
       if (groups.length === 0) {
@@ -336,7 +358,8 @@ export function addCircuits(held: string, more: string): string {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 const str = (v: unknown, max: number): string | null => (typeof v === "string" && v.length <= max ? v : null);
 const PHYSICS_RE = /^[a-z0-9]{1,12}$/;
-const EVENT_RE = /^\d{4}-W\d{2}$/;
+/** A week ("2026-W47"), or one of its side trials ("2027-W01-classic", "2027-W01-stage") */
+const EVENT_RE = /^\d{4}-W\d{2}(-(classic|stage))?$/;
 
 function parseRecordBoard(raw: unknown): RecordBoard | null {
   if (!isRecord(raw)) return null;
