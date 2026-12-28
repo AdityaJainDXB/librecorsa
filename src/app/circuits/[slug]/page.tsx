@@ -11,7 +11,7 @@ import { homeQualityText } from "@/lib/home/quality";
 import { trackModelSource } from "@/lib/model-source";
 import { SHARE_IMAGE } from "@/lib/seo/share-image";
 import { DOCS_FAQ_URL, SITE_NAME, SITE_URL } from "@/lib/site";
-import { CIRCUIT_TYPE_LABELS, CIRCUIT_VENUES, circuitType, type CircuitVenue } from "@/lib/track-registry";
+import { CIRCUIT_TYPE_LABELS, CIRCUIT_VENUES, circuitType, groupVenues, isFreeRoam, LISTED_TRACKS, type CircuitVenue } from "@/lib/track-registry";
 
 export const dynamicParams = false;
 
@@ -88,7 +88,8 @@ export default async function CircuitDetailPage({
   const kinds = [...new Set(venue.layouts.map((t) => CIRCUIT_TYPE_LABELS[circuitType(t)]))];
   const source = trackModelSource(primary);
   const popularCars = pickPopularCars();
-  const otherVenues: CircuitVenue[] = CIRCUIT_VENUES.filter((v) => v.id !== venue.id).slice(0, 8);
+  // The first eight of the circuit list's own order, which starts with the main ones (CIRCUIT_VENUES is from A to Z)
+  const otherVenues: CircuitVenue[] = groupVenues(LISTED_TRACKS.filter((t) => !isFreeRoam(t))).filter((v) => v.id !== venue.id).slice(0, 8);
 
   const faqs = [
     {
