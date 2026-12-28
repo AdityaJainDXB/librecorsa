@@ -1351,11 +1351,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleSelectTurn = useCallback(
     (turnNumber: number) => {
       session?.unlockAudio();
-      if (!session || session.race.kind === "mp") return;
-      session.resetRun("teleport");
-      // Corner practice leaves the race: the field would otherwise lose track of the player's distance
-      if (session.race.kind === "ai") session.setRace({ kind: "practice" });
-      session.car.teleportToTurn(turnNumber);
+      session?.practiseCorner(turnNumber);
     },
     [session]
   );

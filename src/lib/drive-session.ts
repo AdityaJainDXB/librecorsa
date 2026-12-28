@@ -1374,6 +1374,8 @@ export class DriveSession {
   readonly setTimeTrial: (rules: TimeTrialRules | null) => void;
   /** Outside a race: the run starts over on a flying lap, under the time trial's conditions when one is driven */
   readonly restartFlyingLap: () => void;
+  /** Corner practice, never in an online race: the car comes rolling to turn `turnNumber` after a 3, 2, 1; ends an AI race */
+  readonly practiseCorner: (turnNumber: number) => void;
   /**
    * A room's qualifying starts: the car stands in its own pit box (`slot` of the room's `count` drivers, as a race's grid
    * gives the boxes out), or with no pit lane on its own grid slot, not every car on the first slot at speed. Through the
@@ -1641,10 +1643,11 @@ export class DriveSession {
      */
     const leadHolds = (): boolean => leadIn.active && (v4Play === null || v4Play.carPoseLive);
     /**
-     * No lead-in on a point-to-point road (a standing start) or in an online room (the others would see the car held
-     * on the road)
+     * No lead-in in an online room (the others would see the car held on the road), or on a point-to-point road from
+     * nearer its start than the car is drawn coming from (`backM`)
      */
-    const leadInWanted = (): boolean => !track.pointToPoint && !isInOnlineRoom(multiplayerSync.status, peersOnTrack);
+    const leadInWanted = (backM: number): boolean =>
+      !(track.pointToPoint && backM >= physics.sMeters) && !isInOnlineRoom(multiplayerSync.status, peersOnTrack);
     /** The car is the driver's now: GO, or anything that moved it */
     const endLeadIn = () => {
       leadIn.reset();
@@ -1656,10 +1659,17 @@ export class DriveSession {
      */
     const putDownFlying = (fair: boolean) => {
       physics.resetToStartGrid(true, 0, undefined, false, fair);
+      startLeadIn();
+    };
+    /** The countdown for the car just put down rolling */
+    const startLeadIn = () => {
       endLeadIn();
-      if (!leadInWanted()) return;
+      const speedMs = Math.abs(physics.telemetry.speedMs);
+      const runUp = leadInRunUp(track, physics.sMeters, speedMs);
+      // (a point-to-point road's flying lap is a standing start)
+      if (!(speedMs > 0) || !leadInWanted(runUp[runUp.length - 1])) return;
       leadIn.start();
-      leadInTable = leadInRunUp(track, physics.sMeters, Math.abs(physics.telemetry.speedMs));
+      leadInTable = runUp;
       leadInPose.begin(track, physics.sMeters, physics.racingLineId ?? "f1");
       leadInOnV4 = false;
       cameraRig.reset();
@@ -5551,6 +5561,14 @@ export class DriveSession {
       // (a free-roam map has no lap to start: back to where the drive began, at a standstill)
       if (freeRoam) return physics.resetToStartGrid(false);
       putDownFlying(careerFairStart || quali !== null);
+    };
+    this.practiseCorner = (turnNumber) => {
+      if (disposed || raceNow().kind === "mp") return;
+      this.resetRun("teleport");
+      // Corner practice leaves the race: the field would otherwise lose track of the player's distance
+      if (raceNow().kind === "ai") this.setRace({ kind: "practice" });
+      physics.teleportToTurn(turnNumber);
+      startLeadIn();
     };
     /** A room's qualifying placed the car in this box (`placeForQualifying`): the crew's box until the session ends */
     let qualifyingBox: { slot: number; count: number } | null = null;
