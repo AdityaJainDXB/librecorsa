@@ -397,10 +397,9 @@ import { simMode } from "@/lib/sim/runtime/sim-mode";
 import type { V4PlaySession } from "@/lib/v4-session-adapter";
 import type { TrackColliderBuffers, TrackWallBuffers } from "@/lib/sim/f12026-car/TrackColliderQuery";
 import type { SabHudRuntime } from "@/components/hud/sab-hud-source";
-import { createSimHost } from "@/lib/sim/runtime/sim-host";
+import { SessionWorkers } from "@/lib/sim/runtime/session-workers";
 import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
-import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
 import { steeringAssistSettings } from "@/lib/sim/steering-assist";
 import { rebaseMouse, skipShadowStep, V4SteeringSource } from "@/lib/input/v4-drive-routing";
 import { effectiveChassisSetup, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures, v4SetupMode, type V4SetupMode } from "@/lib/v4-aids-serializer";
@@ -1540,6 +1539,7 @@ export class DriveSession {
       waiting: (physicsWait) => this.publish({ physicsWait }),
       lost: (kind, why) => {
         console.warn("[sim] V4 can't drive here:", why);
+        workers.ensureSimWorker();
         host.onV4Unavailable?.({ kind, threaded: v4Play?.backend === "wasm-mt" });
       },
     });
@@ -2341,32 +2341,11 @@ export class DriveSession {
     /** The authored track once the GLB is loaded: the f12026-car drives on its Track_Collider_* meshes */
     let trackRoot: THREE.Object3D | null = null;
 
-    /**
-     * A car of the chosen model on the start grid, with the session's presets carried over from `prev`
-     * (defaults for the first car) and that car's saved tyre setup
-     */
-    /**
-     * The simulation worker (`sim-mode.ts`): it drives the player's car in practice and online and runs AI races,
-     * through a stand-in the rest of the session uses as the car (`sim-host.ts`, `worker-ai-field.ts`), on every
-     * device. A steering wheel's car, and every car online, runs there in lockstep with the frames, as the page would
-     * step it, and a wheel's force feedback goes from there to the bridge (`worker-ffb.ts`); one whose force WebHID
-     * plays stays on the page (`hidPlaysForce`). An online room's own work stays on the page, on the car as each frame
-     * left it (`onlineTail`), and so does everything where a worker cannot be started.
-     */
-    let simWorker: ReturnType<typeof startSimWorker> | null = null;
-    if (simMode() === "worker") {
-      try {
-        simWorker = startSimWorker();
-      } catch (reason) {
-        console.warn("[sim] worker unavailable, simulating on the page:", reason);
-      }
-    }
     // The time on the simulation's clock that the frame being made is drawn for: its animation-frame timestamp, not the
     // moment the frame's code reads the clock. The worker's cars are carried to it, so a frame whose callback starts a
     // few milliseconds late (other work on the page) draws them where they are at the frame's time, as the page's own
     // physics does (#160)
     let frameWallMs = performance.timeOrigin + performance.now();
-    const simHost = simWorker ? createSimHost(simWorker, () => frameWallMs) : null;
     /** Lockstep frames held back while the worker was behind (`remote-car.ts`), as last said in the console, and when */
     let heldSaid = 0;
     let heldSaidAtMs = -Infinity;
@@ -2376,25 +2355,14 @@ export class DriveSession {
      * is false so WebHID wheel users stay in the worker for practice, AI races, and online.
      */
     const hidPlaysForce = (s: PlayerSettings) => s.device === "wheel" && s.wheel.ffbEnabled && s.wheel.hidFfb && wheelFfb.hidOnPage;
-    // The wheel's force feedback reaches the bridge or WebHID wheel through the worker, once the page has paired/reached it
-    const ffbWorker = simWorker;
-    wheelFfb.attachWorker(
-      ffbWorker
-        ? {
-            post: (command) => ffbWorker.post(command),
-            listen: (listener) => ffbWorker.listen(listener),
-            sharedMemory: ffbWorker.sharedMemory ?? null,
-          }
-        : null
-    );
-    simWorker?.ping().then(
-      (ms) => console.info(`[sim] worker round trip ${ms.toFixed(1)} ms`),
-      (reason) => console.warn("[sim] worker unavailable, simulating on the page:", reason)
-    );
     /** The player's TC and ABS levels kept per car and preset, and the Intermediate preset's wet TC (player-aids.ts) */
     const playerAids = new PlayerAidLevels();
     /** The V4 sim, the game's physics (v4-session-adapter.ts); `?sim=` only picks how it runs */
     const v4Requested = v4PhysicsRequested(window.location.search);
+    const v4FfbOn = v4Requested && v4FfbWanted(window.location.search);
+    const workers = new SessionWorkers(simMode() === "worker", v4Requested, v4FfbOn, wheelFfb, () => frameWallMs);
+    workers.select(settings.device === "wheel");
+    if (!v4Requested) v4Wait.started();
     /** The converted car's own physics the player's car runs (null: its model's), the same for V4's car */
     let ownNow: CarSimProfile | null = null;
     /** The own physics V4 would not take: their cars are their model's, on the page as in V4 */
@@ -2402,6 +2370,24 @@ export class DriveSession {
     const tellRefused = (own: CarSimProfile) => {
       const model = own.model === undefined ? "" : carForVehicle(own.model).title;
       for (const listener of refusedListeners) listener(ownPhysicsCar(own), model);
+    };
+    let detachPlacements: (() => void) | undefined;
+    const followPlayerCar = (car: SimulatorCar) => {
+      // V4: wherever the car is put back (a tow to the pits, a rejoin, a room qualifying's pit box), V4's car 0 goes too,
+      // on its next frame; not while a flashback brings V4's whole world back, car 0 with it
+      if (v4Requested) {
+        detachPlacements = followPlacements(
+          car,
+          () => {
+            endLeadIn();
+            v4Play?.respawn();
+            v4PitLane.respawned();
+            // (put somewhere else mid-lap, however near: that lap can't count, as the TS car's own placements say)
+            v4Lap?.invalidate();
+          },
+          () => v4WorldRestoring || v4CarMoved
+        );
+      }
     };
     const createCar = (vehicle: VehicleModelId, prev: SimulatorCar | null, carId: CarId = carIdNow): SimulatorCar => {
       // A body that is not its vehicle model's own brings its own outline for the barriers
@@ -2413,7 +2399,7 @@ export class DriveSession {
       }
       ownNow = profile ?? null;
       const built = createVehicleSim(vehicle, track, trackRoot, bodyPlan, profile);
-      const car = simHost ? simHost.adopt(built, vehicle, trackRoot, bodyPlan, profile) : built;
+      const car = workers.simHost?.adopt(built, vehicle, trackRoot, bodyPlan, profile) ?? built;
       // Its dials show, and start from, the brake bias and the cold pressures V4 gives the car
       if (v4Requested) {
         car.useV4Brakes?.(v4BrakeFrontShare(vehicle, profile));
@@ -2450,21 +2436,7 @@ export class DriveSession {
       });
       carSetup = { tireCompound: car.tireCompound, tyreSetup: initialTyreSetup, defaultTyreSetup: tyreDefaults, chassisSetup: chassis };
       carDials = factoryTuner(car.getLiveTunerState?.() ?? car.telemetry.liveTuner);
-      // V4: wherever the car is put back (a tow to the pits, a rejoin, a room qualifying's pit box), V4's car 0 goes too,
-      // on its next frame; not while a flashback brings V4's whole world back, car 0 with it
-      if (v4Requested) {
-        followPlacements(
-          car,
-          () => {
-            endLeadIn();
-            v4Play?.respawn();
-            v4PitLane.respawned();
-            // (put somewhere else mid-lap, however near: that lap can't count, as the TS car's own placements say)
-            v4Lap?.invalidate();
-          },
-          () => v4WorldRestoring || v4CarMoved
-        );
-      }
+      followPlayerCar(car);
       return car;
     };
     /** The last car's setup as the garage shows it (createCar's) */
@@ -2583,11 +2555,10 @@ export class DriveSession {
     let v4TopRun: number | undefined;
     /**
      * V4's force feedback (v4-ffb.ts): its ring drained each frame, so it never fills, its samples in the wheel's sign.
-     * While V4 draws the car on a WASM backend the wheel is given V4's torque, on the page or through the worker's
-     * lockstep (`?v4ffb=0`: the TS car's, as before). The native sidecar plays V4's force itself
+     * While V4 draws the car on a WASM backend the wheel is given V4's torque through the wheel worker or on
+     * the page (`?v4ffb=0`: the TS car's, as before). The native sidecar plays V4's force itself
      */
     const v4Ffb = new V4FfbFeed();
-    const v4FfbOn = v4Requested && v4FfbWanted(window.location.search);
     /**
      * V4's pose is read again last thing before the draw (not in a headset or on three screens), with no wait: the
      * worker has often published the frame's own command by then. With `?v4wait=1` the draw also waits for it (up to
@@ -2699,6 +2670,28 @@ export class DriveSession {
     const drivenSpeedMs = (): number => (v4Reads() ? v4CarTel!.speedMs : physics.vxMs);
     const drivenPos = (): THREE.Vector3 => (v4Reads() ? v4Pos : physics.worldPosition);
     const drivenQuat = (): THREE.Quaternion => (v4Reads() ? v4Quat : physics.worldQuaternion);
+    // Only a worker started after createCar needs to catch up with the fitted car. The driven pose
+    // can be far from the TS car's last grid position after a device change or a V4 failure.
+    workers.onSimStart = (simHost) => {
+      detachPlacements?.();
+      physics = simHost.adopt(physics, vehicleNow, trackRoot, carById(carIdNow).bodyPlan, ownNow ?? undefined, () => {
+        const { x, z } = drivenPos();
+        const forward = new THREE.Vector3(0, 0, 1).applyQuaternion(drivenQuat());
+        const t = drivenTel();
+        return {
+          x, z,
+          yawRad: Math.atan2(forward.x, forward.z),
+          speedMs: drivenSpeedMs(),
+          s: playerLapS(),
+          lapCount: t.lapCount,
+          outLap: t.outLap,
+          pitLane: Boolean(playerPitLane()),
+        };
+      });
+      followPlayerCar(physics);
+      watchWorkerPerf();
+      if (overlay) setOverlay(overlay.level, true);
+    };
 
     // Free roam: back on the road (back-on-road.ts), for the player's key, button and pause menu, and for a car that
     // fell off the ground, lies on its side or roof, or is wrecked
@@ -2984,7 +2977,10 @@ export class DriveSession {
           (s) => {
             if (disposed) void s?.dispose();
             else {
-              if (s === null) noteSimBackend("page");
+              if (s === null) {
+                workers.ensureSimWorker();
+                noteSimBackend("page");
+              }
               v4Play = s;
               // The circuit may be in already: its colliders to the sim now, not in the first driving frame
               s?.preload();
@@ -3039,7 +3035,10 @@ export class DriveSession {
      * The worker can run the next race: it has the car ready (on any device: a wheel's car runs there in lockstep with
      * the frames, its force feedback with it, unless WebHID plays the force)
      */
-    const workerRaceLink = () => (simHost && !hidPlaysForce(settings) ? simHost.raceLink() : null);
+    const workerRaceLink = (start = false) => {
+      if (hidPlaysForce(settings)) return null;
+      return (start ? workers.ensureSimWorker() : workers.simHost)?.raceLink() ?? null;
+    };
     /** The car and field size the worker was last asked to build a spare field for */
     let workerPrepared: { physics: SimulatorCar; opponents: number } | null = null;
     /** The next V4 grid being settled, or settled, ahead (v4-grid-ahead.ts), for this car and field; `work` null: done */
@@ -3144,7 +3143,7 @@ export class DriveSession {
         aiFieldSpare = null;
         return buildV4Field(physics);
       }
-      const link = workerRaceLink();
+      const link = workerRaceLink(true);
       if (link) {
         // The worker's spare field goes with this race: the menus ask for another after it
         workerPrepared = null;
@@ -3320,7 +3319,9 @@ export class DriveSession {
       });
     } catch (reason) {
       // No WebGL (switched off, or refused after a GPU reset): the worker started above goes with the session
-      simHost?.dispose();
+      disposed = true;
+      v4Wait.dispose();
+      workers.dispose();
       throw new WebGLUnavailableError(reason);
     }
     /** WebGL: the shader programs the renderer has made so far (the loading's stages count them), null on WebGPU */
@@ -3641,11 +3642,15 @@ export class DriveSession {
       (window as unknown as { __lcPassMeter?: PassMeter | null }).__lcPassMeter = passMeter;
       // The rain's own parts, for timing them on and off in one session
       (window as unknown as { __lcRain?: object }).__lcRain = { water: windscreenWater, rain: rainFx };
-      simWorker?.listen((event) => {
+    }
+    const watchWorkerPerf = () => {
+      if (!sessionPerf || !workers.simWorker) return;
+      workers.simWorker.listen((event) => {
         if (event.type === "perf") sessionPerf.worker(event.spanMs, event.busyMs, event.maxWakeMs);
       });
-      simWorker?.post({ type: "perf", on: true });
-    }
+      workers.simWorker.post({ type: "perf", on: true });
+    };
+    watchWorkerPerf();
     this.perfReport = sessionPerf ? () => sessionPerf.report(pageBuild()) : null;
     /** A capture waiting for the next drawn frame: read in the same task as the draw (the buffer is not preserved) */
     let captureWaiting: ((source: HTMLCanvasElement) => void) | null = null;
@@ -5244,7 +5249,7 @@ export class DriveSession {
         `max visible cars ${g.maxVisibleCars}${g.maxVisibleCars === "auto" ? ` (${resolveMaxVisibleCars("auto", g.quality, touchGraphics) || "all"})` : ""}`,
         `lowered: ${lowered ?? "nothing"}`,
         `pixel ratio ${renderer.getPixelRatio().toFixed(2)}`,
-        simWorker ? "sim worker" : "sim on the page",
+        workers.simWorker ? "sim worker" : v4Requested ? "V4" : "sim on the page",
       ].join(" · ");
     this.setOffTrackGlow = (on) => {
       if (disposed) return;
@@ -5431,8 +5436,8 @@ export class DriveSession {
         lossPct,
       };
     };
-    const setOverlay = (level: PerfOverlayLevel) => {
-      if ((overlay?.level ?? "off") === level) return;
+    const setOverlay = (level: PerfOverlayLevel, refresh = false) => {
+      if (!refresh && (overlay?.level ?? "off") === level) return;
       overlay?.dispose();
       overlay =
         level === "off"
@@ -5442,11 +5447,11 @@ export class DriveSession {
               gpuLayer,
               webgpuSampler: prepared ? (out) => prepared.kit.createFrameSampler(renderer, out) : null,
               webgpuBusy: prepared ? () => prepared.kit.createBusyTime(renderer) : null,
-              worker: simWorker,
+              worker: workers.simWorker,
               workerKeepsPerf: sessionPerf !== null,
               drawnAtMs: () => lastDrawMs,
               stateAgeMs: () =>
-                simHost?.droveLastFrame && simHost.stateWallMs !== null ? performance.timeOrigin + performance.now() - simHost.stateWallMs : null,
+                workers.simHost?.droveLastFrame && workers.simHost.stateWallMs !== null ? performance.timeOrigin + performance.now() - workers.simHost.stateWallMs : null,
               gauges: overlayGauges,
             });
       setPerfProbe(overlay);
@@ -5460,6 +5465,7 @@ export class DriveSession {
       const next = forSession(effectiveRaw);
       if (disposed || next === prev) return;
       settings = next;
+      if (next.device !== prev.device) workers.select(next.device === "wheel");
       const shownWas = presetChoice === "verylow" ? presetChoice : prev.graphics.quality;
       // (held: `prev` may say Low for a Very Low session, so the choice stays whatever was picked)
       if (!opts?.holdQuality) presetChoice = effectiveRaw.graphics.quality;
@@ -6454,7 +6460,7 @@ export class DriveSession {
     const onPageHide = () => {
       clearTouchInputs();
       wheelFfb.stop();
-      simWorker?.post({ type: "ffb", op: "emergencyStop" });
+      workers.emergencyStop();
       webHidFfb.emergencyStop();
     };
     // Back from the back/forward cache: the wheel was stopped on the way out
@@ -9440,7 +9446,9 @@ export class DriveSession {
         if (nowMs > lastTimeMs) displayRate.add(nowMs - lastTimeMs);
         lastTimeMs = nowMs;
       }
+      if (v4Play && v4Play.failed !== null) workers.ensureSimWorker();
       // Pull the latest zero-copy SAB snapshot before `onlineTail` runs so high-Hz displays don't wait for `onmessage`
+      const { simHost } = workers;
       simHost?.syncShared();
       // Online, the last frame's work on its car after the step, now the worker's state of it is here (`onlineTail`)
       runOnlineTail();
@@ -9615,7 +9623,7 @@ export class DriveSession {
       const gridWaits = v4Grid instanceof V4AiField && v4Grid.startWaits(dtSeconds);
       const settingGrid = gridWaits && v4Grid.startWaitS >= SETTING_GRID_AFTER_S;
       if (settingGrid !== this.snapshot.settingGrid) this.publish({ settingGrid });
-      const v4Hold = driving && (gridWaits || !v4Reads());
+      const v4Hold = driving && v4Requested && (gridWaits || !v4Reads());
       v4SimClock.held = v4Hold || leadHolds();
       // The race's time this frame: V4's own while it runs the cars, so a V4 starved of CPU shows as slow motion, never
       // as slower laps (the field's clock, its laps, gaps and bests, the timed race, the flashback's reach, the pit, tow
@@ -10161,6 +10169,7 @@ export class DriveSession {
         v4CarTel.ffbTorqueNorm = v4Ffb.torque;
       }
       const v4FfbRoute = v4FfbOn && v4CarTel !== null && v4Play !== null && v4Play.failed === null && v4Play.backend !== "native-sidecar";
+      const wheelFrame = driving && v4FfbRoute && workers.standalone;
       if (v4FfbRoute !== v4FfbRouted) {
         // The hand-over either way (V4's first drawn frame, a respawn, V4 failing, the end): the wheel slack for a frame
         v4FfbRouted = v4FfbRoute;
@@ -10349,7 +10358,15 @@ export class DriveSession {
           simHost.ffbFrame = wheelFfb.prepareStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel" && !leadIn.active, vehicleNow, v4FfbRoute ? v4Ffb.frame(v4CarTel!) : undefined);
         } else {
           if (simHost) simHost.ffbFrame = null;
-          wheelFfb.beforeStep(settingsNow.wheel, pads, nowMs, settingsNow.device === "wheel" && !leadIn.active, vehicleNow, v4FfbRoute ? v4Ffb.frame(v4CarTel!) : undefined);
+          // The standalone worker plays immediately, so a frozen grid must already be silent here.
+          wheelFfb.beforeStep(
+            settingsNow.wheel,
+            pads,
+            nowMs,
+            settingsNow.device === "wheel" && !leadIn.active && (!wheelFrame || carStepped),
+            vehicleNow,
+            v4FfbRoute && (wheelFrame || simHost) ? v4Ffb.frame(v4CarTel!) : undefined
+          );
         }
         // The session's damage for V4 as of this frame, before its command (and a spawn it brings) takes it: an AI race's
         // level, an online race's room rule, the player's practice damage where it is judged (as `soloDamageOn` below),
@@ -10551,7 +10568,8 @@ export class DriveSession {
         driving && carStepped && settingsNow.device === "wheel" && !leadIn.active,
         vehicleNow,
         // (the worker worked this frame's force out itself, and sent it)
-        !skipTsStep && simHost !== null && simHost.lockstep && simHost.droveLastFrame
+        (wheelFrame && carStepped && !leadIn.active && workers.standalone) ||
+          (!skipTsStep && simHost !== null && simHost.lockstep && simHost.droveLastFrame)
       );
       // An AI race's standing, with the player's own pit stops on their line (the crew is the page's); an online race's,
       // with the start's watches on it, from the car as the frame's step left it (`afterStep`)
@@ -13750,8 +13768,7 @@ export class DriveSession {
       spotter.dispose();
       menuIdle.dispose();
       wheelFfb.dispose();
-      wheelFfb.attachWorker(null);
-      simHost?.dispose();
+      workers.dispose();
       // (the sim zeroes its force and lets go of the wheel hand-off)
       v4Wait.dispose();
       leadInShown.set(null);

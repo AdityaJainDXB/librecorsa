@@ -17,7 +17,7 @@ const bundle = buildSync({
   metafile: true,
 });
 const modules = Object.keys(bundle.metafile.inputs);
-assert.deepEqual(modules.filter((m) => /sim-runtime|sim-shared|vehicle-physics|F12026CarSim|track-collider|\/ai[-/]|field-frame|three\/build/i.test(m)), []);
+assert.deepEqual(modules.filter((m) => /sim-runtime|sim-shared|vehicle-?physics|F12026CarSim|track-collider|\/ai[-/]|field-frame|three\/build/i.test(m)), []);
 console.log("PASS  browser dependency graph excludes car, circuit, field and simulation state");
 
 const events: SimEvent[] = [];
@@ -49,7 +49,13 @@ console.log("PASS  startup, unavailable WebHID and bridge connection");
 
 const client = new WheelFfbClient();
 let receive!: (event: SimEvent) => void;
-client.attachWorker({ post, listen: (listener) => { receive = listener; return () => {}; } });
+client.attachWorker({
+  post,
+  listen: (listener) => {
+    receive = listener;
+    return () => {};
+  },
+});
 const settings = { ...DEFAULT_WHEEL_SETTINGS, ffbEnabled: true, hidFfb: false, ffbGain: 1, ffbFilterS: 0, ffbDamping: 0 };
 const car = { speedKmh: 150, rpm: 6000, gear: 4, wheelLoadsN: [4000, 4000, 4000, 4000] } as CarTelemetry;
 const frame = { samples: [-0.4, -0.4, -0.4], torque: -0.4, speedKmh: 150, effects: v4FfbEffectsOf(car) };

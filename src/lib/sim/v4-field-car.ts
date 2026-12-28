@@ -304,7 +304,7 @@ export class V4FieldPlayerCar extends V4FieldCar {
  * (a pits order with no pit lane, a tow with no grid slot) and `teleportToTurn`. Not while `quiet()` (a flashback that
  * brings V4's whole world back, car 0 with it). A placement the car does not have is left as it is
  */
-export function followPlacements(car: SimulatorCar, placed: () => void, quiet: () => boolean = () => false): void {
+export function followPlacements(car: SimulatorCar, placed: () => void, quiet: () => boolean = () => false): () => void {
   const own = car.restorePose;
   if (own) {
     car.restorePose = (pose) => {
@@ -333,4 +333,11 @@ export function followPlacements(car: SimulatorCar, placed: () => void, quiet: (
       if (!quiet()) placed();
     };
   }
+  // On late adoption the game follows the stand-in. Internal moves of its twin stay local.
+  return () => {
+    if (own) car.restorePose = own;
+    if (grid) car.resetToStartGrid = grid;
+    if (toDistance) car.teleportToDistance = toDistance;
+    if (toTurn) car.teleportToTurn = toTurn;
+  };
 }

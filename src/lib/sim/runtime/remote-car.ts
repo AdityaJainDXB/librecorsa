@@ -260,7 +260,12 @@ const _forward = new THREE.Vector3();
  * `wallNowMs`: the time the frame is drawn for, on the clock the simulation stamps its states with
  * (`performance.timeOrigin + performance.now()`)
  */
-export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNowMs: () => number): RemoteCar {
+export function createRemoteCar(
+  twin: SimulatorCar,
+  link: RemoteCarLink,
+  wallNowMs: () => number,
+  resume?: () => Parameters<NonNullable<SimulatorCar["restorePose"]>>[0]
+): RemoteCar {
   const view = new CarStateView(structuredClone(twin.telemetry) as CarTelemetry);
   let ready = false;
   let failed = false;
@@ -682,6 +687,7 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     placeTwin(place) {
       sendHeld();
       place(twin);
+      resume = undefined;
       twinFresh = true;
       awaitingWorker = true;
       pendingFfb = [];
@@ -694,7 +700,18 @@ export function createRemoteCar(twin: SimulatorCar, link: RemoteCarLink, wallNow
     setRemote(on) {
       // The page keeping the car is the end of any wait for the worker
       if (!on) awaitingWorker = false;
-      if (on === remote || (on && (!ready || failed || !twinFresh))) return;
+      if (on === remote || (on && (!ready || failed))) return;
+      // A worker started mid-drive missed the grid. Place only its copy, at handover time, without
+      // invoking the page's placement hooks (which would respawn V4 or cancel a flashback).
+      if (on && !twinFresh && resume) {
+        const pose = resume();
+        link.post(twin.restorePose
+          ? { type: "call", name: "restorePose", args: [pose], epoch: ++epoch }
+          : { type: "call", name: "teleportToDistance", args: [pose.s, pose.speedMs, twin.lateralOffsetM], epoch: ++epoch });
+        twinFresh = true;
+      }
+      if (on && !twinFresh) return;
+      if (on) resume = undefined;
       awaitingWorker = false;
       if (on) {
         remote = true;

@@ -103,8 +103,14 @@ function workerTransport(worker: Worker, simulation: boolean, timeoutMs = SIM_WO
   }
   if (sharedMemory) console.info("[sim] the worker shares memory with the page (zero-copy SAB)");
   // Answered as soon as the worker has loaded, whatever the game sends it first (id 0: no one waits on it)
-  worker.postMessage({ type: "ping", id: 0 } satisfies SimCommand);
-  if (shared) wakeWorker(shared);
+  try {
+    worker.postMessage({ type: "ping", id: 0 } satisfies SimCommand);
+    if (shared) wakeWorker(shared);
+  } catch (error) {
+    clearTimeout(startTimer);
+    worker.terminate();
+    throw error;
+  }
   return {
     shared,
     sharedMemory,
@@ -148,10 +154,7 @@ function workerTransport(worker: Worker, simulation: boolean, timeoutMs = SIM_WO
       // A second call while the first waits for the wheel stop leaves the ending to it
       if (closed) return;
       closed = true;
-      if (failed !== null) {
-        worker.terminate();
-        return;
-      }
+      if (failed !== null) return;
       // A wheel driven from the worker keeps its last force unless the worker stops it: terminating at once would
       // drop the stop unrun (a terminated worker runs none of its queued messages). The worker answers the ping
       // after both commands, so it ends on that answer, or after DISPOSE_STOP_WAIT_MS if none comes
