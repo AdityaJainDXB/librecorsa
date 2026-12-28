@@ -139,8 +139,8 @@ const DetailPersonalBests: React.FC<{
 };
 
 /**
- * The circuit browser of the title menu's Circuit panel: venues by region, type and the player's favourites and
- * recents, with every layout of a venue on one card (a switch in the detail pane picks the layout to load).
+ * The circuit browser of the title menu's Circuit panel: venues from A to Z (or by region, quality, length and more),
+ * filtered by type and the player's favourites and recents, with every layout of a venue on one card (a switch in the detail pane picks the layout to load).
  */
 export const CircuitBrowser: React.FC<{
   /** The loaded circuit */
@@ -248,7 +248,9 @@ export const CircuitBrowser: React.FC<{
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [venues, favs, recent, qualities, tx]);
 
+  // The first is the one the browser opens on
   const sorts: BrowserSort<CircuitVenue>[] = [
+    { id: "name", label: tx("sortName"), heading: tx("headingName"), compare: byName },
     { id: "region", label: tx("sortRegion"), groupBy: (v) => circuitRegionLabel(v.region), groupOrder: CIRCUIT_REGIONS.map(circuitRegionLabel), compare: byName },
     {
       id: "quality",
@@ -261,7 +263,6 @@ export const CircuitBrowser: React.FC<{
       ],
       compare: byName,
     },
-    { id: "name", label: tx("sortName"), heading: tx("headingName"), compare: byName },
     {
       id: "length",
       label: tx("sortLength"),

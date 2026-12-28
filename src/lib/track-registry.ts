@@ -290,17 +290,21 @@ export const groupVenues = (tracks: readonly TrackInfo[]): CircuitVenue[] =>
     return venues;
   }, []);
 
+const BY_NAME = new Intl.Collator("en", { sensitivity: "base", numeric: true });
+/** `groupVenues` from A to Z, as every circuit list shows them; a venue's layouts keep their order (the first is its main one) */
+const venuesByName = (tracks: readonly TrackInfo[]): CircuitVenue[] => groupVenues(tracks).sort((a, b) => BY_NAME.compare(a.name, b.name));
+
 /** Open roads to drive about on rather than a circuit to lap */
 export const isFreeRoam = (t: Pick<TrackInfo, "type">): boolean => t.type === "freeroam";
 
-/** The listed circuits grouped by venue, without the free-roam maps (refilled in place by `registerModTracks`) */
-export const CIRCUIT_VENUES: readonly CircuitVenue[] = groupVenues(LISTED_TRACKS.filter((t) => !isFreeRoam(t)));
+/** The listed circuits grouped by venue, from A to Z, without the free-roam maps (refilled in place by `registerModTracks`) */
+export const CIRCUIT_VENUES: readonly CircuitVenue[] = venuesByName(LISTED_TRACKS.filter((t) => !isFreeRoam(t)));
 
 /** The listed free-roam maps, for the title menu's Free roam entry (refilled likewise) */
-export const FREE_ROAM_VENUES: readonly CircuitVenue[] = groupVenues(LISTED_TRACKS.filter(isFreeRoam));
+export const FREE_ROAM_VENUES: readonly CircuitVenue[] = venuesByName(LISTED_TRACKS.filter(isFreeRoam));
 
 /** What a private room can be on: every listed circuit and free-roam map (refilled likewise) */
-export const ROOM_VENUES: readonly CircuitVenue[] = groupVenues(LISTED_TRACKS);
+export const ROOM_VENUES: readonly CircuitVenue[] = venuesByName(LISTED_TRACKS);
 
 /** The game's own circuits, before any mod package added its own */
 const BUILT_IN_TRACKS: readonly TrackInfo[] = [...TRACKS];
@@ -316,9 +320,9 @@ export function registerModTracks(modTracks: readonly TrackInfo[]): void {
   const added = modTracks.filter((t) => t.mod && !builtIn.has(t.id));
   refill(TRACKS, [...BUILT_IN_TRACKS, ...added]);
   refill(LISTED_TRACKS as TrackInfo[], listedTracks(TRACKS, LINKED_TRACK_ID));
-  refill(CIRCUIT_VENUES as CircuitVenue[], groupVenues(LISTED_TRACKS.filter((t) => !isFreeRoam(t))));
-  refill(FREE_ROAM_VENUES as CircuitVenue[], groupVenues(LISTED_TRACKS.filter(isFreeRoam)));
-  refill(ROOM_VENUES as CircuitVenue[], groupVenues(LISTED_TRACKS));
+  refill(CIRCUIT_VENUES as CircuitVenue[], venuesByName(LISTED_TRACKS.filter((t) => !isFreeRoam(t))));
+  refill(FREE_ROAM_VENUES as CircuitVenue[], venuesByName(LISTED_TRACKS.filter(isFreeRoam)));
+  refill(ROOM_VENUES as CircuitVenue[], venuesByName(LISTED_TRACKS));
 }
 
 function refill<T>(target: T[], items: readonly T[]): void {
