@@ -10904,7 +10904,7 @@ export class DriveSession {
               posZ: fromV4 ? v4Pos.z : physics.worldPosition.z,
               // In the pit lane nothing is judged: off the racing surface by design, along its walls (the lap through it
               // does not count for a best lap: the car's own verdict, pit-lane.ts)
-              active: !freeRoam && limitsJudged({ autopilot: physics.aiAutopilot, frozen: mpFrozen, pitLane: fromV4 ? v4Play!.inPitLane : t.pitLane != null, phase: raceNow?.phase }),
+              active: !freeRoam && limitsJudged({ autopilot: physics.aiAutopilot, frozen: mpFrozen, pitLane: fromV4 ? v4Play!.inPitLane || v4PitLane.onPitRoad : t.pitLane != null, phase: raceNow?.phase }),
               // Barriers: any touch while moving deletes a circuit's lap, and a hill climb's run (judged up to its finish
               // line). V4 counts it, and the rigid-body cars do
               wallContactS: wallS,
@@ -12073,6 +12073,14 @@ export class DriveSession {
           v4CarTel.headingErrorRad = headingErrorRad(v4Quat, here.tangent, here.binormal);
           v4CarTel.slopePercent = here.slopeSin * 100;
           v4CarTel.pitLane = v4PitLane.pitLane;
+          // V4's off-track flag knows the pits only by the ground under the wheels: the pit roads' own rules on it
+          v4CarTel.offTrack = v4PitLane.judgeOff({
+            offTrack: v4CarTel.offTrack,
+            surfaceCodes: v4Play?.pose?.surfaceCodes,
+            lapCount: v4CarTel.lapCount,
+            strict: physics.trackLimitsMode === "strict",
+            dtS: drawDtS,
+          });
           // (beside its lap time, which is that pose's)
           if (v4LapAt.has) v4CarTel.trackDistanceM = v4LapAt.distanceM;
           if (v4CarTel.lapCount !== v4TopLap || v4CarTel.runId !== v4TopRun) {
