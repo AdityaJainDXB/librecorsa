@@ -4,7 +4,7 @@ Hosted cars and circuits (those served only on librecorsa.org; see `src/lib/host
 
 Sealing deters casual copying, though it cannot stop a determined person (see [What it doesn't stop](#what-it-doesnt-stop)).
 
-**Sealed:** car, cockpit, and circuit GLBs, venue files (`<venue>.shared.<build>.glb`, `<layout>.layout.<build>.glb`), scenery GLBs, and phone models (`.ktx2.<build>.glb`, which bundle KTX2 textures inside the GLB).
+**Sealed:** car, cockpit, and circuit GLBs, venue files (`<venue>.shared.<build>.glb`, `<layout>.layout.<build>.glb`), prepared roads (`<id>.road.<build>.glb`), scenery GLBs, and phone models (`.ktx2.<build>.glb`, which bundle KTX2 textures inside the GLB).
 
 **Not sealed:** track data (`track_data.json`), sounds (the next candidate), livery and thumbnail images, and music.
 
