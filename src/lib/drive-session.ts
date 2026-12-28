@@ -4167,9 +4167,9 @@ export class DriveSession {
       // Move broadcast cameras that would film the inside of a grandstand: about a second of raycasts on a scan,
       // spread over idle slices so neither the loading screen nor the menus freeze (until done, the TV view uses
       // the stations as built). They see through the holes in leaves and wire, which are read back first
-      let occlusion: Generator<number, void, void>;
+      let occlusion: Generator<number, void, void> | null = null;
       const occlusionSlice = (deadline?: IdleDeadline) => {
-        if (disposed) return;
+        if (disposed || !occlusion) return;
         // On track only true idle time counts: a slice the browser forces after its timeout would be a hitch
         const driving = appPhaseNow === "driving";
         const idleMs = deadline?.timeRemaining() ?? 8;
@@ -4178,7 +4178,10 @@ export class DriveSession {
           startupMonitor?.begin();
           try {
             do {
-              if (occlusion.next().done) return;
+              if (!occlusion.next().done) continue;
+              // (its index of the circuit goes with it: tens of megabytes)
+              occlusion = null;
+              return;
             } while (performance.now() < until);
           } finally {
             startupMonitor?.end("idle");

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { bumpStaticShadows } from "@/lib/render/static-shadow-epoch";
 import type { BuiltTrackData } from "@/lib/track-data";
 import { withBasePath } from "@/lib/base-path";
@@ -10,7 +11,7 @@ import {
   type RacingLineMask,
 } from "@/lib/render/asphalt-sheen";
 import type { RunoffStyle, TrackSamplePoint } from "@/types/f1";
-import { createGltfLoader, loadBytesQuietly } from "@/lib/render/gltf-loader";
+import { createGltfLoader, letGoOfModelFile, loadBytesQuietly } from "@/lib/render/gltf-loader";
 import { acquireKtx2Loader, ktx2HiresWanted, ktx2Ready, releaseKtx2Loader } from "@/lib/render/ktx2";
 import { ktx2HiresModelUrl, ktx2ModelUrl } from "@/lib/ktx2-models";
 import { modelBuildUrl } from "@/lib/model-builds";
@@ -393,11 +394,15 @@ function loadTrackGlb(
   const onProgress = bytesOf(0);
   // Circuit scans are meshopt-compressed (scripts/tracks/compress-track-glb.mjs)
   const ownUrl = url;
+  const sceneOf = (gltf: GLTF) => {
+    letGoOfModelFile(gltf);
+    return gltf.scene;
+  };
   const loadGlb = (file: string) => {
     if (!parseGate) {
       return createGltfLoader()
         .loadAsync(withBasePath(file), onProgress)
-        .then((gltf) => gltf.scene);
+        .then(sceneOf);
     }
     // Early: the file now at low priority; parsed (main-thread work) once the gate opens. The loader is made then too,
     // so it takes the KTX2 loader as a load made at that point would
@@ -408,7 +413,7 @@ function loadTrackGlb(
         if (!current()) throw new SupersededLoad();
         return createGltfLoader().parseAsync(data, THREE.LoaderUtils.extractUrlBase(full));
       })
-      .then((gltf) => gltf.scene);
+      .then(sceneOf);
   };
   // A model rebuilt since the track data went up (model-builds.ts); the track data's own if it can't load
   const rebuiltUrl = modelBuildUrl(url);
