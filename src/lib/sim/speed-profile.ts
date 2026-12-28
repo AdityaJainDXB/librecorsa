@@ -13,6 +13,7 @@
 import type { AeroSetupPreset, RacingLineId, TrackSamplePoint } from '@/types/f1';
 import { estimateAeroCoefficients } from './lc26-aero';
 import { LC26_BRAKES, LC26_CHASSIS, LC26_TYRES } from './lc26-data';
+import type { PlayersLine } from './player-lines';
 
 const G = 9.81;
 
@@ -488,6 +489,8 @@ export function brakingZoneLevel(speedMs: ArrayLike<number>, i: number): number 
 export interface BrakingGuide {
   /** The racing line the guide (and the car) follows */
   line: RacingLineId;
+  /** Where the guide's line lies when it isn't the circuit's `line`: out of players' laps (player-lines.ts) */
+  path?: PlayersLine | null;
   /** Target speed (m/s) */
   speedMs: Float64Array;
   /** Braking envelope (m/s), see `SpeedProfile.brakeEnvelopeMs` */

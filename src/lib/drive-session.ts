@@ -128,6 +128,7 @@ import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, limitsJudged, TrackLimitsMo
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { RunStartWatch, runStartBoxM } from "@/lib/sim/run-start";
 import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
+import { loadPlayerLines, type PlayerLines } from "@/lib/sim/player-lines";
 import { shownGuideOf } from "@/lib/sim/shown-line";
 import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
 import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
@@ -3687,6 +3688,11 @@ export class DriveSession {
      */
     const liveGuide = new LiveBrakingGuide();
     let shownGuide: BrakingGuide | null = null;
+    /** The cars' lines out of the quickest players' laps, once their file is in: until then the circuit's own is shown */
+    let playerLines: PlayerLines | null = null;
+    void loadPlayerLines(track).then((lines) => {
+      if (!disposed) playerLines = lines;
+    });
     /** Touch auto brake's: the same, but always along the circuit's own line. Its own copy only where the line shown is another */
     const liveOwnGuide = new LiveBrakingGuide();
     let autoBrakeGuide: BrakingGuide | null = null;
@@ -10999,6 +11005,7 @@ export class DriveSession {
           lane: pitStop.lane,
           box: pitStop.box,
           line: physics.brakingGuide?.line ?? "f1",
+          path: shownGuide?.path ?? null,
           ground: physics.groundQuery,
         });
       }
@@ -11120,7 +11127,7 @@ export class DriveSession {
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
         // the planned car's; on a wet road it allows for V4's own tyres, `HudFrame.guide_grip`)
         const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : drivenTel().guideGrip;
-        const drawn = own && shownGuideOf(track, own);
+        const drawn = own && shownGuideOf(track, own, playerLines?.lineFor(ownNow ? null : vehicleNow, own.line));
         const reading = { grip: guideGrip, massKg: drivenTel().guideMassKg };
         const { followsGrip } = settingsNow.racingLineStyle;
         shownGuide = liveGuide.update(drawn, reading, dtSeconds, followsGrip);
