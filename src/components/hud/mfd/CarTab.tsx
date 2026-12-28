@@ -173,7 +173,6 @@ const DialRow: React.FC<{
           className={`inline-flex items-center px-0.5 transition-opacity ${look.dim} ${selected ? "opacity-100" : "opacity-45 hover:opacity-100"}`}
           onClick={(e) => {
             e.stopPropagation();
-            onRow();
             onStep(-1);
           }}
           aria-label={`${title} −`}
@@ -199,7 +198,6 @@ const DialRow: React.FC<{
           className={`inline-flex items-center px-0.5 transition-opacity ${look.dim} ${selected ? "opacity-100" : "opacity-45 hover:opacity-100"}`}
           onClick={(e) => {
             e.stopPropagation();
-            onRow();
             onStep(1);
           }}
           aria-label={`${title} +`}

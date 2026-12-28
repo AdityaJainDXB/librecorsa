@@ -401,7 +401,8 @@ import { createSimHost } from "@/lib/sim/runtime/sim-host";
 import { WorkerAiField } from "@/lib/sim/runtime/worker-ai-field";
 import type { AiRace, FieldCarRestorePose } from "@/lib/sim/ai-race";
 import { startSimWorker } from "@/lib/sim/runtime/worker-sim-host";
-import { steeringAssistSettings, type SteeringSource } from "@/lib/sim/steering-assist";
+import { steeringAssistSettings } from "@/lib/sim/steering-assist";
+import { rebaseMouse, skipShadowStep, V4SteeringSource } from "@/lib/input/v4-drive-routing";
 import { effectiveChassisSetup, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures, v4SetupMode, type V4SetupMode } from "@/lib/v4-aids-serializer";
 import { v4BodyLength, v4RigConfig } from "@/lib/sim/v4-wheelbase";
 import { activeGridCap, realismInForce, v4FieldRequested, v4LapMark, v4PhysicsRequested, v4ReportedGridCap } from "@/lib/sim/v4-realism";
@@ -1786,10 +1787,8 @@ export class DriveSession {
     let startClutchIn = 0;
     /** Slip help on the keyboard's pedals while the car's ABS / traction control is off */
     const kbPedalAssist = new KeyboardPedalAssist();
-    /** The mouse's steering, -1..1, while mouse steering is on */
-    let mouseSteerValue = 0;
-    /** Where the pointer is in the mouse's travel, -1..1; null: not moved since the keys last steered, or not at all */
-    let mouseShare: number | null = null;
+    /** Steering demand and pointer travel, cleared when the keys take over. */
+    const mouseSteering = { value: 0, share: null as number | null };
     /** The mouse's throttle and brake while mouse steering and its pedals are on, and where the pointer last was */
     const mousePedals = new MousePedals();
     let mouseClientY = Number.NaN;
@@ -2553,7 +2552,9 @@ export class DriveSession {
      */
     let v4CarTel: CarTelemetry | null = null;
     /** Active steering device when the TS shadow physics step is skipped under V4 */
-    let lastSteerSource: SteeringSource | null = null;
+    const v4Steering = new V4SteeringSource();
+    let steeringSpawn = -1;
+    let steeringLayer = -1;
     /** V4 drew the player's car last frame (its laps are not the TS car's to record) */
     let v4DrewCar = false;
     /**
@@ -5491,8 +5492,8 @@ export class DriveSession {
       builtCircuit.racingLineMesh.visible = lineShown(next.racingLine, lineReplayWas);
       if (next.racingLineStyle !== prev.racingLineStyle) styleLines(next.racingLineStyle);
       if (prev.mouseSteer && !next.mouseSteer) {
-        mouseSteerValue = 0;
-        mouseShare = null;
+        mouseSteering.value = 0;
+        mouseSteering.share = null;
       }
       // Switched on with the pointer anywhere, the mouse pedals wait for it to come back to the middle
       if (next.mouseSteer !== prev.mouseSteer || next.mousePedals.mode !== prev.mousePedals.mode) mousePedals.release();
@@ -5824,7 +5825,7 @@ export class DriveSession {
       mouseClientY = e.clientY;
       if (!settings.mouseSteer) return;
       // Full lock at the player's travel from the middle of the window (65 % unless set: mouse-steer.ts)
-      mouseShare = mousePointerShare(e.clientX, window.innerWidth, settings.mouseSteerTravel);
+      mouseSteering.share = mousePointerShare(e.clientX, window.innerWidth, settings.mouseSteerTravel);
     };
 
     // The pointer gone off the page: the game no longer sees where it is, so the mouse pedals lift until it is back
@@ -9987,17 +9988,17 @@ export class DriveSession {
       }
       if (mouseBtn.shiftUp) runAction("shiftUp");
       if (mouseBtn.shiftDown) runAction("shiftDown");
-      if (mouseShare !== null) {
-        mouseSteerValue = v4Reads()
-          ? v4MouseSteer(mouseShare, drivenSpeedMs(), physics.maxSteerAngleRad * (180 / Math.PI))
-          : mouseSteer(mouseShare);
+      if (mouseSteering.share !== null) {
+        mouseSteering.value = v4Reads()
+          ? v4MouseSteer(mouseSteering.share, drivenSpeedMs(), physics.maxSteerAngleRad * (180 / Math.PI))
+          : mouseSteer(mouseSteering.share);
       }
       // Wheel, mouse and touch steer the rack directly; the car's steering assist picks between them, the keys and the
       // stick (steering-assist.ts: a pressed key takes over, and hands back once its ramp is at centre)
       const directSteer = freeCamControl
         ? undefined
         : settings.mouseSteer
-          ? mouseSteerValue
+          ? mouseSteering.value
           : touchSteering
             ? touch.steer
             : gamepadSteer;
@@ -10018,7 +10019,8 @@ export class DriveSession {
         // an unbound device keep the car's limit on how fast the rack turns
         steerRim: device.source === "wheel" && !settings.mouseSteer && !touchSteering,
         kbSteer: kbSteerDir,
-        padSteer: directSteer === undefined && padStick !== undefined ? combineStickAndGyro(padStick, gyroStick, stickRange) : undefined,
+        // V4 receives both axes so a moved pad can take over from the mouse.
+        padSteer: (directSteer === undefined || (v4Play && settings.mouseSteer)) && padStick !== undefined ? combineStickAndGyro(padStick, gyroStick, stickRange) : undefined,
         manualOverride:
           heldKeys.boostHold || this.snapshot.boostLatch || gamepadBoost,
         overtake: heldKeys.overtake,
@@ -10061,8 +10063,8 @@ export class DriveSession {
       const aiField = aiFieldOf(raceNow());
       /** The race runs in the worker, the player's car with it: this page only sends the controls and draws it */
       const raceInWorker = aiField?.worker !== undefined;
-      /** Rust V4 owns car 0 live on this frame: skip the redundant TS shadow physics step */
-      const skipTsStep = v4Reads() && !raceInWorker && v4Play !== null && v4Play.failed === null && !v4Hold;
+      const v4OwnsCar = v4Reads() && !raceInWorker && v4Play !== null && v4Play.failed === null && !v4Hold;
+      const skipTsStep = skipShadowStep(v4OwnsCar, settingsNow.device === "wheel", v4FfbOn);
       if (physics.steeringAssist.settings !== assistSettings) {
         physics.steeringAssist.settings = assistSettings;
       }
@@ -10158,7 +10160,7 @@ export class DriveSession {
         v4CarTel.ffbSubframeSamples = v4Ffb.samples;
         v4CarTel.ffbTorqueNorm = v4Ffb.torque;
       }
-      const v4FfbRoute = v4FfbOn && v4CarTel !== null && v4Play !== null && v4Play.backend !== "native-sidecar";
+      const v4FfbRoute = v4FfbOn && v4CarTel !== null && v4Play !== null && v4Play.failed === null && v4Play.backend !== "native-sidecar";
       if (v4FfbRoute !== v4FfbRouted) {
         // The hand-over either way (V4's first drawn frame, a respawn, V4 failing, the end): the wheel slack for a frame
         v4FfbRouted = v4FfbRoute;
@@ -10370,6 +10372,16 @@ export class DriveSession {
           );
           v4Play.frame(v4Inputs, gridWaits ? 0 : carDtS, nowMs);
           v4HudWait.frame(gridWaits, v4Reads());
+          // A new car or replacement driver layer has no remembered device.
+          if (steeringSpawn !== v4Play.stats.spawns || steeringLayer !== v4Play.stats.driverAids) {
+            v4Steering.reset();
+            steeringSpawn = v4Play.stats.spawns;
+            steeringLayer = v4Play.stats.driverAids;
+          }
+          if (carStepped) {
+            const profile = ownNow ?? vehicleModelSpec(vehicleNow).simProfile;
+            v4Steering.update(v4Inputs, carDtS, Math.abs(drivenSpeedMs()), physics.maxSteerAngleRad * (180 / Math.PI), assistSettings.keyboard, profile?.keyboardSteer);
+          }
           // The autopilot, and the cool-down with it, is V4's driver (nothing is asked of V4 until one is first wanted)
           if (physics.aiAutopilot || v4DriverLink !== null) {
             v4PlayerDriver().drivePlayer(
@@ -10421,18 +10433,6 @@ export class DriveSession {
         }
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
-        if (skipTsStep) {
-          lastSteerSource =
-            directSteer !== undefined
-              ? "direct"
-              : kbSteerDir !== 0
-                ? "keyboard"
-                : padStick !== undefined
-                  ? "controller"
-                  : (lastSteerSource ?? physics.steeringAssist.source);
-        } else {
-          lastSteerSource = physics.steeringAssist.source;
-        }
         if (!skipTsStep && (raceInWorker || carStepped)) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
         aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
@@ -12000,12 +12000,8 @@ export class DriveSession {
       telemetryPeersScratch.length = peerRows;
       physics.telemetry.peers = telemetryPeersScratch;
 
-      // While the keys steer, the mouse follows the steering, so it takes over (once the keys' ramp is at centre)
-      // where the steering is instead of where the mouse was
-      if (settings.mouseSteer && (skipTsStep ? lastSteerSource : physics.steeringAssist.source) === "keyboard") {
-        mouseSteerValue = v4Reads() ? v4CarTel!.steering : physics.steerAngleNorm;
-        mouseShare = null;
-      }
+      const steerSource = skipTsStep ? v4Steering.source : physics.steeringAssist.source;
+      if (settings.mouseSteer) rebaseMouse(mouseSteering, steerSource, v4Reads() ? v4CarTel!.steering : physics.steerAngleNorm);
 
       // The latched boost lets go once the battery is empty (where the cars stop deploying it), and on the brake or a
       // lift from full throttle (iRacing's push-to-pass rule: a latch never stays on into the next straight unasked)
@@ -13593,7 +13589,6 @@ export class DriveSession {
       if (nowMs - lastHudSyncMs > hudIntervalMs) {
         lastHudSyncMs = nowMs;
         // What the player steered with against what the wheels did, for the input trace
-        const steerSource = skipTsStep ? lastSteerSource : physics.steeringAssist.source;
         const steerInput = !driving
           ? undefined
           : steerSource === "keyboard"
@@ -13767,6 +13762,7 @@ export class DriveSession {
       v4Lap = null;
       v4Ffb.reset();
       v4GridHold.reset();
+      v4Steering.reset();
       onlineTail = [];
       onlineTailOf = null;
       document.removeEventListener("visibilitychange", onVisibilityChange);

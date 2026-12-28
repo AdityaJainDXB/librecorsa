@@ -1,6 +1,5 @@
 /**
- * Rules the page judges on the driven car while V4 draws it (drive-session.ts), not on the TS shadow that keeps stepping
- * beside it on the same inputs:
+ * Driven-car reads, force routing, steering handoffs and MFD input under V4.
  *
  *  1. The cool-down after the flag (cool-down.ts) judges whether the car is getting round, or has left the road, on the
  *     car it is given: V4's speed and place across the road while V4 draws the car, with the autopilot it switches still
@@ -12,6 +11,14 @@
  */
 import { readFileSync } from "node:fs";
 import { CoolDown } from "./sim/cool-down";
+import { DEFAULT_STEERING_ASSIST } from "./sim/steering-assist";
+import { rebaseMouse, skipShadowStep, V4SteeringSource } from "./input/v4-drive-routing";
+import { v4FfbWanted } from "./input/v4-ffb";
+import { CarTab } from "@/components/hud/mfd/CarTab";
+import type { MfdLook } from "@/components/hud/mfd/look";
+import type { MfdText } from "@/components/hud/mfd/text";
+import type { CarTelemetry, ControlInputs, LiveTunerState } from "@/types/f1";
+import { Children, isValidElement, type ReactNode } from "react";
 
 let failures = 0;
 let checks = 0;
@@ -70,8 +77,8 @@ function check(name: string, ok: boolean, detail = ""): void {
     /rollingSpeedWatch\.update\(\s*simDtS,\s*Boolean\(rfNow\),\s*(\/\/[^\n]*\n\s*)?v4Reads\(\) \? Math\.abs\(v4CarTel!\.speedMs\) \* 3\.6 : physics\.telemetry\.speedKmh,/.test(page)
   );
   check(
-    "the TS shadow physics step is skipped when V4 owns car 0",
-    /const skipTsStep = v4Reads\(\) && !raceInWorker && v4Play !== null && v4Play\.failed === null && !v4Hold;/.test(page) &&
+    "the TS step uses the wheel force route",
+    page.includes('skipShadowStep(v4OwnsCar, settingsNow.device === "wheel", v4FfbOn)') &&
       /if \(!skipTsStep && \(raceInWorker \|\| carStepped\)\) physics\.step\(/.test(page)
   );
   check(
@@ -82,8 +89,8 @@ function check(name: string, ok: boolean, detail = ""): void {
   check(
     "autopilot target speed check and steer source handle skipTsStep",
     /if \(!physics\.aiAutopilot\) t\.targetCornerSpeedKmh =/.test(page) &&
-      /const steerSource = skipTsStep \? lastSteerSource : physics\.steeringAssist\.source;/.test(page) &&
-      /settings\.mouseSteer && \(skipTsStep \? lastSteerSource : physics\.steeringAssist\.source\) === "keyboard"/.test(page)
+      page.includes("const steerSource = skipTsStep ? v4Steering.source : physics.steeringAssist.source;") &&
+      page.includes("rebaseMouse(mouseSteering, steerSource,")
   );
   const bridgeSrc = readFileSync(new URL("./v4-visual-bridge.ts", import.meta.url), "utf8");
   check(
@@ -91,6 +98,83 @@ function check(name: string, ok: boolean, detail = ""): void {
     /const lowGrip = liveLowGrip \?\? baseTel\.lowGrip;/.test(bridgeSrc) &&
       /lowGrip !== true/.test(bridgeSrc)
   );
+}
+
+// Switch force ownership while V4 continues drawing. Only TS steps refresh the shadow torque.
+{
+  let step = 0;
+  const frame = (query: string, wheel = true, live = true) => {
+    const v4 = v4FfbWanted(query);
+    if (!skipShadowStep(live, wheel, v4)) step++;
+    return live && v4 ? -1 : step;
+  };
+  check("V4 wheel skips the shadow", frame("") === -1 && step === 0);
+  check("TS wheel receives successive fresh steps", frame("?v4ffb=0") === 1 && frame("?v4ffb=0") === 2);
+  check("the flag leaves the pad alone", frame("?v4ffb=0", false) === 2);
+  check("return to V4 and lose the V4 source", frame("") === -1 && frame("", true, false) === 3);
+}
+
+{
+  const steering = new V4SteeringSource();
+  const frame = (input: Partial<ControlInputs>, dt = 0.016) => steering.update(input, dt, 30, 22, DEFAULT_STEERING_ASSIST.keyboard);
+  const mouse = { value: -0.7, share: -0.8 as number | null };
+  check("mouse at lock with a centred pad", frame({ analogSteer: mouse.value, padSteer: 0 }) === "direct");
+  const source = frame({ analogSteer: mouse.value, kbSteer: 1, padSteer: 0 }, 0.2);
+  rebaseMouse(mouse, source, 0.32);
+  check("keyboard takes over and discards old pointer demand", source === "keyboard" && mouse.share === null && mouse.value === 0.32);
+  check("key release hands back the rebased analog value", frame({ analogSteer: mouse.value, kbSteer: 0 }) === "direct");
+  check("moved stick beats the mouse", frame({ analogSteer: 0.2, padSteer: -0.5 }) === "controller");
+  check("centred pad and mouse retain the pad", frame({ analogSteer: 0, padSteer: 0 }) === "controller");
+  check("keyboard beats a moved pad", frame({ analogSteer: 0, kbSteer: -1, padSteer: 0.2 }, 0.25) === "keyboard");
+  check("returning key retains steering against a moved pad", frame({ padSteer: 0.4 }) === "keyboard");
+  frame({ padSteer: 0, analogSteer: 0 }, 0.5);
+  check("centred mouse and tiny stick motion preserve the keyboard", frame({ padSteer: 0.05, analogSteer: 0 }) === "keyboard");
+  check("stick takes over once the key centres", frame({ padSteer: 0.06 }) === "controller");
+  steering.reset();
+  check("a new driver layer forgets the previous pad", frame({ padSteer: 0 }) === "direct");
+  check("a centred rim beats both", frame({ steerRim: true, analogSteer: 0, kbSteer: 1, padSteer: 1 }) === "direct");
+}
+
+// Exercise the actual row button callbacks with MultiPageMfd's select-and-step contract.
+for (const [label, expected] of [["ABS +", 1], ["ABS −", -1]] as const) {
+  let row = 0;
+  let selections = 0;
+  const steps: number[] = [];
+  const select = (index: number) => {
+    row = index;
+    selections++;
+  };
+  const tab = CarTab({
+    t: {} as CarTelemetry,
+    tuner: { tcLevel: 3, absLevel: 3 } as LiveTunerState,
+    dials: [{ id: "tc", rare: false }, { id: "abs", rare: false }],
+    row,
+    preset: null,
+    look: {} as MfdLook,
+    text: { dials: { tc: { title: "TC" }, abs: { title: "ABS" } } } as MfdText,
+    onRow: select,
+    onStep(index, dir) {
+      select(index);
+      steps.push(dir);
+    },
+  });
+  let stopped = false;
+  function click(node: ReactNode): void {
+    Children.forEach(node, (child) => {
+      if (!isValidElement<{ children?: ReactNode; selected?: boolean; "aria-label"?: string; onClick?: (e: { stopPropagation(): void }) => void }>(child)) return;
+      if (child.type === "button" && child.props["aria-label"] === label) {
+        child.props.onClick?.({ stopPropagation() { stopped = true; } });
+      } else if (typeof child.type === "function" && child.props.selected === false) {
+        const props = child.props;
+        const render = child.type as (input: typeof props) => ReactNode;
+        click(render(props));
+      } else {
+        click(child.props.children);
+      }
+    });
+  }
+  click(tab as ReactNode);
+  check(`${label} selects an unselected dial once and steps it once`, stopped && row === 1 && selections === 1 && steps.length === 1 && steps[0] === expected);
 }
 
 console.log(`\n${checks - failures}/${checks} passed`);
