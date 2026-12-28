@@ -421,9 +421,11 @@
     "notSet": "non défini",
     "trigger": "gâchette",
     "stick": "stick {side, select, left {gauche} other {droit}} {way, select, up {vers le haut} down {vers le bas} left {vers la gauche} other {vers la droite}}",
+    "stickAny": "stick {side, select, left {gauche} other {droit}}, toutes les directions",
     "pressThrottle": "Appuyez sur l’accélérateur",
     "holdButton": "Maintenez {button}",
     "pushStick": "Poussez le stick {side, select, left {gauche} other {droit}} {way, select, up {vers le haut} down {vers le bas} left {vers la gauche} other {vers la droite}}",
+    "pushStickAny": "Poussez le stick {side, select, left {gauche} other {droit}} dans n’importe quel sens",
     "clutchPedal": "pédale d’embrayage",
     "button": "Bouton {number}"
   },

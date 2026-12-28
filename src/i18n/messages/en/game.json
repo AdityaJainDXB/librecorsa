@@ -421,9 +421,11 @@
     "notSet": "not set",
     "trigger": "trigger",
     "stick": "{side, select, left {left} other {right}} stick {way, select, up {up} down {down} left {left} other {right}}",
+    "stickAny": "{side, select, left {left} other {right}} stick, any direction",
     "pressThrottle": "Press the throttle",
     "holdButton": "Hold {button}",
     "pushStick": "Push the {side, select, left {left} other {right}} stick {way, select, up {up} down {down} left {left} other {right}}",
+    "pushStickAny": "Push the {side, select, left {left} other {right}} stick any way",
     "clutchPedal": "clutch pedal",
     "button": "Button {number}"
   },

@@ -421,9 +421,11 @@
     "notSet": "atanmadı",
     "trigger": "tetik",
     "stick": "{side, select, left {sol} other {sağ}} analog {way, select, up {yukarı} down {aşağı} left {sola} other {sağa}}",
+    "stickAny": "{side, select, left {sol} other {sağ}} analog, her yön",
     "pressThrottle": "Gaza bas",
     "holdButton": "{button} tuşuna basılı tut",
     "pushStick": "{side, select, left {Sol} other {Sağ}} analoğu {way, select, up {yukarı} down {aşağı} left {sola} other {sağa}} it",
+    "pushStickAny": "{side, select, left {Sol} other {Sağ}} analoğu herhangi bir yöne it",
     "clutchPedal": "debriyaj pedalı",
     "button": "Tuş {number}"
   },

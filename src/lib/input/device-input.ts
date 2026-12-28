@@ -439,7 +439,7 @@ export const PAD_SENSITIVITY: Record<PadSensitivity, { steeringRate: number; dea
   sharp: { steeringRate: 0.75, deadzone: 0.04, get label() { return t("game.padFeel.sharp"); }, get detail() { return t("game.padFeel.sharpDetail"); } },
 };
 
-/** A controller's pedals: each one's source (a trigger, or half a stick axis), and the dead zone of the stick ones */
+/** A controller's pedals: each one's source (a trigger, half a stick axis, or a whole stick), and the dead zone of the stick ones */
 export interface PadPedalTuning {
   pedalSources: PadPedalSources;
   /** Stick travel ignored around centre for a pedal on a stick axis (0..0.3), so a resting stick is no throttle */
@@ -678,10 +678,19 @@ export function wheelRimAngleDeg(raw: number, binding: Pick<AxisBinding, "center
   return (clamp((raw - binding.center) * (binding.invert ? -1 : 1), -1, 1) * rotationDeg) / 2;
 }
 
-/** One pedal 0..1 from its source on a standard-mapping controller: a button's travel, or its half of a stick axis */
+/**
+ * One pedal 0..1 from its source on a standard-mapping controller: a button's travel, its half of a stick axis, or how
+ * far a whole stick is pushed in any direction (a round dead zone and the same outer range, so a pad whose diagonals
+ * stop at 0.7 / 0.7 and one that reaches 1 / 1 both give a full pedal)
+ */
 export function padPedalValue(pad: Pick<PadLike, "axes" | "buttons">, source: PadPedalSource | null, stickDeadzone: number): number {
   if (!source) return 0;
   if (source.kind === "button") return pad.buttons[source.button]?.value ?? 0;
+  if (source.kind === "stick") {
+    const x = source.stick === "left" ? 0 : 2;
+    const push = Math.min(1, Math.hypot(pad.axes[x] ?? 0, pad.axes[x + 1] ?? 0));
+    return shapeStick(push, stickDeadzone, STICK_PEDAL_OUTER, 1);
+  }
   return Math.max(0, source.sign * shapeStick(pad.axes[source.axis] ?? 0, stickDeadzone, STICK_PEDAL_OUTER, 1));
 }
 
@@ -1418,4 +1427,107 @@ export function newlyPressedPadPedal(
     if (bestAxis >= 0) return { kind: "axis", axis: bestAxis, sign: bestSign };
   }
   return null;
+}
+
+/** A stick that turned this far while pushed out made a circle: more than two quadrants and any correcting wobble */
+export const PAD_SWIRL_TURN = (5 / 4) * Math.PI;
+/** A push held this long in one direction binds that direction without waiting for the stick to be let go */
+export const PAD_PUSH_HOLD_MS = 700;
+/** How far a held push may wander and still count as held */
+const PAD_PUSH_HOLD_ANGLE = Math.PI / 6;
+/** A turn this large between two frames is the stick flicked through the middle, not turned */
+const PAD_SWIRL_JUMP = (3 / 4) * Math.PI;
+
+interface StickGesture {
+  padId: string;
+  stick: "left" | "right";
+  /** The stick's direction last frame, and how far it has turned since it left rest (signed, so a wobble cancels) */
+  angle: number;
+  turn: number;
+  /** The furthest push so far */
+  peak: number;
+  peakX: number;
+  peakY: number;
+  heldAngle: number;
+  heldSinceMs: number;
+}
+
+/** The half of a stick a push points at most */
+function stickHalf(stick: "left" | "right", x: number, y: number): PadPedalSource {
+  const horizontal = Math.abs(x) >= Math.abs(y);
+  return { kind: "axis", axis: (stick === "left" ? 0 : 2) + (horizontal ? 0 : 1), sign: (horizontal ? x : y) < 0 ? -1 : 1 };
+}
+
+/**
+ * What a pedal's capture makes of the controller, one call a frame. A button binds as it is pressed. A stick pushed one
+ * way binds that way when it comes back to rest (or after {@link PAD_PUSH_HOLD_MS} held still); a stick swirled round
+ * ({@link PAD_SWIRL_TURN}) binds the whole stick. A push starts as {@link newlyPressedPadPedal} sees one.
+ */
+export class PadPedalCapture {
+  private gesture: StickGesture | null = null;
+  /** A stick that already bound something: it counts again once it was let go */
+  private spent: { padId: string; stick: "left" | "right" } | null = null;
+
+  step(baseline: ButtonSnapshot, prev: ButtonSnapshot, pads: readonly PadLike[], nowMs: number): PadPedalSource | null {
+    const stickAt = (pad: PadLike, stick: "left" | "right") => {
+      const i = stick === "left" ? 0 : 2;
+      const x = pad.axes[i] || 0;
+      const y = pad.axes[i + 1] || 0;
+      return { x, y, push: Math.hypot(x, y) };
+    };
+    if (this.spent) {
+      const pad = pads.find((p) => p.id === this.spent?.padId);
+      if (!pad || stickAt(pad, this.spent.stick).push < PAD_PEDAL_AXIS_RELEASE) this.spent = null;
+    }
+    for (const pad of pads) {
+      const hit = newlyPressedPadPedal(baseline, prev, [pad]);
+      if (!hit) continue;
+      if (hit.kind === "button") {
+        // The click of the stick being pushed: a firm swirl can press it
+        const g = this.gesture;
+        if (g && g.padId === pad.id && hit.button === (g.stick === "left" ? 10 : 11)) continue;
+        this.gesture = null;
+        return hit;
+      }
+      if (this.gesture || hit.kind !== "axis") continue;
+      const stick = hit.axis < 2 ? "left" : "right";
+      if (this.spent && this.spent.padId === pad.id && this.spent.stick === stick) continue;
+      const { x, y, push } = stickAt(pad, stick);
+      const angle = Math.atan2(y, x);
+      this.gesture = { padId: pad.id, stick, angle, turn: 0, peak: push, peakX: x, peakY: y, heldAngle: angle, heldSinceMs: nowMs };
+    }
+
+    const g = this.gesture;
+    if (!g) return null;
+    const pad = pads.find((p) => p.id === g.padId);
+    if (!pad) {
+      this.gesture = null;
+      return null;
+    }
+    const { x, y, push } = stickAt(pad, g.stick);
+    const done = (source: PadPedalSource) => {
+      this.gesture = null;
+      this.spent = push < PAD_PEDAL_AXIS_RELEASE ? null : { padId: g.padId, stick: g.stick };
+      return source;
+    };
+    if (push < PAD_PEDAL_AXIS_RELEASE) return done(stickHalf(g.stick, g.peakX, g.peakY));
+    const angle = Math.atan2(y, x);
+    const between = (a: number, b: number) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+    const turned = between(angle, g.angle);
+    if (Math.abs(turned) < PAD_SWIRL_JUMP) g.turn += turned;
+    g.angle = angle;
+    if (Math.abs(g.turn) >= PAD_SWIRL_TURN) return done({ kind: "stick", stick: g.stick });
+    if (push > g.peak) {
+      g.peak = push;
+      g.peakX = x;
+      g.peakY = y;
+    }
+    if (push < PAD_PEDAL_AXIS_CAPTURE || Math.abs(between(angle, g.heldAngle)) > PAD_PUSH_HOLD_ANGLE) {
+      g.heldAngle = angle;
+      g.heldSinceMs = nowMs;
+    } else if (nowMs - g.heldSinceMs >= PAD_PUSH_HOLD_MS) {
+      return done(stickHalf(g.stick, x, y));
+    }
+    return null;
+  }
 }

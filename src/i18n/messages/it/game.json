@@ -421,9 +421,11 @@
     "notSet": "non assegnato",
     "trigger": "trigger",
     "stick": "stick {side, select, left {sinistro} other {destro}} {way, select, up {su} down {giù} left {a sinistra} other {a destra}}",
+    "stickAny": "stick {side, select, left {sinistro} other {destro}}, ogni direzione",
     "pressThrottle": "Premi l’acceleratore",
     "holdButton": "Tieni premuto {button}",
     "pushStick": "Spingi lo stick {side, select, left {sinistro} other {destro}} {way, select, up {su} down {giù} left {a sinistra} other {a destra}}",
+    "pushStickAny": "Spingi lo stick {side, select, left {sinistro} other {destro}} in qualsiasi direzione",
     "clutchPedal": "pedale della frizione",
     "button": "Tasto {number}"
   },
