@@ -30,7 +30,7 @@ export const V4_BRAKE_WINDOWS: Readonly<Record<string, V4BrakeWindow>> = {
   "lc-lmdh": { free: 0.211, from: 0.512, lock: 0.831, bias: 0.58, front: 0.373, rear: 0.321 },
   "lc25": { free: 0.208, from: 0.423, lock: 0.8, bias: 0.58, front: 0.332, rear: 0.293 },
   "lc26": { free: 0.216, from: 0.449, lock: 0.85, bias: 0.56, front: 0.342, rear: 0.33 },
-  "legends-car": { free: 0.256, from: 0.799, lock: 0.886, bias: 0.655, front: 0.573, rear: 0.343 },
+  "legends-car": { free: 0.256, from: 0.799, lock: 0.886, bias: 0.655, front: 0.576, rear: 0.317 },
   "liana": { free: 0.432, from: 0.804, lock: 0.95, bias: 0.75, front: null, rear: 0.224 },
   "ligier-jsp4": { free: 0.196, from: 0.564, lock: 0.743, bias: 0.57, front: 0.373, rear: 0.354 },
   "mclaren-mp4-13": { free: 0.153, from: 0.385, lock: 0.739, bias: 0.565, front: 0.296, rear: 0.267 },

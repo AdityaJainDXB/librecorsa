@@ -22,7 +22,7 @@
     "lc-lmdh": {"circuit":"spielberg","key":"dcabfaacfd7482a6","kgPerKm":0.3783,"kmh":193.0,"laps":3},
     "lc25": {"circuit":"rwanda_official","key":"383f4b31f3aeafba","kgPerKm":0.3388,"kmh":233.9,"laps":3},
     "lc26": {"circuit":"istanbul_park","key":"ea5e46425c6fc897","kgPerKm":0.2687,"kmh":220.5,"laps":3},
-    "legends-car": {"circuit":"istanbul_park","key":"a106869ce18bbfff","kgPerKm":0.1575,"kmh":134.7,"laps":3},
+    "legends-car": {"circuit":"spielberg","key":"bf200e33ea8426ca","kgPerKm":0.1579,"kmh":136.2,"laps":3},
     "liana": {"circuit":"rwanda_official","key":"60ccc5bcc5bc742c","kgPerKm":0.1536,"kmh":110.2,"laps":3},
     "ligier-jsp4": {"circuit":"spielberg","key":"4f7510a1accfcf29","kgPerKm":0.3221,"kmh":161.7,"laps":3},
     "mclaren-mp4-13": {"circuit":"spielberg","key":"1f5a42ff90364677","kgPerKm":0.4444,"kmh":200.1,"laps":3},
