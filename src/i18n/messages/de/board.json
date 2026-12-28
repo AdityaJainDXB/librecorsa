@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "STRECKE",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {SR} other {SR×#}}",
@@ -137,6 +138,7 @@
       "og": "Physik V1",
       "bulb": "Spielidee",
       "creator": "Hat das Spiel entwickelt",
+      "circuitCreator": "Hat eine Strecke im Spiel gebaut",
       "goat": "Fahrer mit den meisten Medaillen",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "Unterstützt das Spiel"

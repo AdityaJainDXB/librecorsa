@@ -23,6 +23,9 @@
  *   og                         has a lap on a Physics V1 board (any circuit, car or week): drove before Physics V2.
  *                              V1 boards are read only, so the rule never takes the badge from anyone who has it
  *   bulb                       given by hand, for an idea or a contribution, with a note
+ *   circuit_creator            given by hand to someone who made a circuit that is in the game: the note names the
+ *                              circuit (all of them, for more than one) and is required. Not the `creator` below, which
+ *                              is the game's maker only. Stored since migration 0029
  *   creator                    the game's maker: a name claimed (board.ts) with a driver key whose SHA-256 is in the
  *                              Worker's CREATOR_KEY_HASH, or a name on a player account that such a key is on. Bound to
  *                              the key, not the name, so it follows a rename and never passes to whoever claims the
@@ -69,8 +72,8 @@ type Answer = { status: number; body: unknown };
 const fail = (error: string, status = 400): Answer => ({ status, body: { ok: false, error } });
 
 /** The same lists as src/lib/net/awards.ts (imported there as types only, so the Worker carries no client code) */
-export const BADGE_TYPES: readonly BadgeType[] = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"];
-export const MANUAL_BADGE_TYPES: readonly ManualBadgeType[] = ["bulb", "og", "track_record"];
+export const BADGE_TYPES: readonly BadgeType[] = ["creator", "circuit_creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"];
+export const MANUAL_BADGE_TYPES: readonly ManualBadgeType[] = ["bulb", "circuit_creator", "og", "track_record"];
 export const MAX_BADGE_NAMES = 64;
 /** Minimum distinct drivers on an open board before its P1 earns a Fastest Lap badge / Hall of Fame record */
 export const MIN_RECORD_DRIVERS = 5;
@@ -718,6 +721,7 @@ export function checkAwardInput(body: unknown): { ok: true; award: AwardInput } 
   // Control characters go, runs of spaces close up
   const note = (typeof b.note === "string" ? b.note : "").replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim();
   if (note.length > MAX_NOTE_LENGTH) return { ok: false, error: `A note of up to ${MAX_NOTE_LENGTH} characters` };
+  if (badge === "circuit_creator" && !note) return { ok: false, error: "Name the circuit they made" };
   return { ok: true, award: { nameKey, name, badge: badge as ManualBadgeType, note } };
 }
 

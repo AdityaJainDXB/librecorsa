@@ -106,6 +106,7 @@
       "bronze": "銅",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "コース",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "物理 V1",
       "bulb": "アイデア貢献",
       "creator": "LibreCorsa制作者",
+      "circuitCreator": "ゲーム内のコースを制作",
       "goat": "最多獲得ドライバー",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "LibreCorsaサポーター"

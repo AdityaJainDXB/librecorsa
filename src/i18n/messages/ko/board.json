@@ -106,6 +106,7 @@
       "bronze": "동",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "서킷",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "물리 V1",
       "bulb": "게임 아이디어",
       "creator": "게임 제작",
+      "circuitCreator": "게임 속 서킷 제작",
       "goat": "최다 수상 드라이버",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "게임 후원"

@@ -12,6 +12,8 @@
  *   og                                            has a lap on a Physics V1 board: drove LibreCorsa before Physics V2
  *   bulb                                          given by hand, for an idea or a contribution, with a note
  *   creator                                       the game's maker: a name held by the maker's driver key
+ *   circuit_creator                               given by hand to someone who made a circuit in the game; the note
+ *                                                 names it. Not the creator above, the game's own maker
  *   goat                                          (issue #181) at the top of the Hall of Fame's Most decorated list,
  *                                                 a tie at the top shared (goat.ts holds the rule)
  *   supporter                                     supports LibreCorsa on Buy Me a Coffee (a code in the message linked
@@ -33,12 +35,14 @@ import {
   type VehicleClassId,
 } from "@/lib/cars/vehicle-class";
 
-export const BADGE_TYPES = ["creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
-export type BadgeType = (typeof BADGE_TYPES)[number];
+const TYPES = ["creator", "circuit_creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
+export type BadgeType = (typeof TYPES)[number];
+/** In the order they are shown (ORDER below) */
+export const BADGE_TYPES: readonly BadgeType[] = TYPES;
 export const isBadgeType = (v: unknown): v is BadgeType => (BADGE_TYPES as readonly unknown[]).includes(v);
 
 /** The badges the owner may give by hand; the weekly medals and the GOAT come from the boards alone */
-export const MANUAL_BADGE_TYPES = ["bulb", "og", "track_record"] as const satisfies readonly BadgeType[];
+export const MANUAL_BADGE_TYPES = ["bulb", "circuit_creator", "og", "track_record"] as const satisfies readonly BadgeType[];
 export type ManualBadgeType = (typeof MANUAL_BADGE_TYPES)[number];
 
 /** The most names one badge read asks for */
@@ -72,7 +76,7 @@ export interface DriverBadge {
   events?: BadgeEvent[];
   /** The boards of a fastest lap: circuit, car, lap time and competition count */
   boards?: RecordBoard[];
-  /** What a badge given by hand was given for (the Bulb's idea) */
+  /** What a badge given by hand was given for (the Bulb's idea, the Circuit creator's circuits) */
   note?: string;
   /** The Supporter's: a monthly or yearly subscription is running */
   monthly?: boolean;
@@ -164,8 +168,8 @@ export interface HallOfFameAnswer {
   recordHolders: HallOfFameRecordHolders;
 }
 
-/** The badge order everywhere, as BADGE_TYPES: the Creator (who the driver is) first, the GOAT, The Stig, then medals, best first */
-const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, stig: 2, weekly_gold: 3, weekly_silver: 4, weekly_bronze: 5, track_record: 6, og: 7, bulb: 8, supporter: 9 };
+/** The badge order everywhere, as BADGE_TYPES: the Creator and Circuit creator (who the driver is) first, the GOAT, The Stig, then medals, best first */
+const ORDER: Record<BadgeType, number> = { creator: 0, circuit_creator: 1, goat: 2, stig: 3, weekly_gold: 4, weekly_silver: 5, weekly_bronze: 6, track_record: 7, og: 8, bulb: 9, supporter: 10 };
 export const sortBadges = (badges: readonly DriverBadge[]): DriverBadge[] => [...badges].sort((a, b) => ORDER[a.type] - ORDER[b.type]);
 
 const BADGE_NAME: Record<BadgeType, string> = {
@@ -176,6 +180,7 @@ const BADGE_NAME: Record<BadgeType, string> = {
   get og() { return t("game.badges.og"); },
   get bulb() { return t("game.badges.bulb"); },
   get creator() { return t("game.badges.creator"); },
+  get circuit_creator() { return t("game.badges.circuitCreator"); },
   get goat() { return t("game.badges.goat"); },
   get stig() { return t("game.badges.stig"); },
   get supporter() { return t("game.badges.supporter"); },
@@ -189,10 +194,11 @@ export const physicsName = (physics: string): string => physics.toUpperCase();
 
 /**
  * The words of a badge's tooltip and spoken name: "Weekly Gold ×2", "Fastest Lap ×3", "OG Driver",
- * "Idea Contributor — Wet weather tyres"
+ * "Idea Contributor — Wet weather tyres", "Circuit creator: made Mugello"
  */
 export function badgeLabel(b: DriverBadge): string {
   if (b.type === "supporter") return b.monthly ? t("game.badges.supporterMonthly") : BADGE_NAME.supporter;
+  if (b.type === "circuit_creator" && b.note) return t("game.badges.circuitCreatorMade", { circuits: b.note });
   const name = b.count > 1 ? t("game.badges.times", { badge: BADGE_NAME[b.type], count: String(b.count) }) : BADGE_NAME[b.type];
   return b.type === "bulb" && b.note ? t("game.badges.withNote", { badge: name, note: b.note }) : name;
 }
@@ -239,7 +245,7 @@ export function groupBoardsByVehicle(boards: readonly RecordBoard[] | undefined)
  *   - `scope: "all"` keeps every Fastest Lap record
  *   - `scope: "vehicle"` keeps only Fastest Lap records in that vehicle model
  *   - `scope: "class"` keeps only Fastest Lap records in that car class
- * Non-FL badges (the GOAT, weekly medals, OG, Bulb, Creator) are never filtered out: they belong to the driver, not to
+ * Non-FL badges (the GOAT, weekly medals, OG, Bulb, Creator, Circuit creator) are never filtered out: they belong to the driver, not to
  * a car.
  */
 export function filterBadgesForContext(badges: readonly DriverBadge[], context?: BadgeContext): DriverBadge[] {
@@ -299,6 +305,8 @@ export function badgeDetail(b: DriverBadge): string {
       return b.note ? t("game.badges.bulbDetailNote", { note: b.note }) : t("game.badges.bulbDetail");
     case "creator":
       return t("game.badges.creatorDetail");
+    case "circuit_creator":
+      return b.note ? t("game.badges.circuitCreatorMade", { circuits: b.note }) : t("game.badges.circuitCreatorDetail");
     case "goat":
       return t("game.badges.goatDetail");
     case "stig":
@@ -306,6 +314,23 @@ export function badgeDetail(b: DriverBadge): string {
     case "supporter":
       return b.monthly ? t("game.badges.supporterMonthlyDetail") : t("game.badges.supporterDetail");
   }
+}
+
+/**
+ * The Circuit creator's note with more circuits added: comma separated, each once (case aside), the ones already named
+ * first. A driver has one such badge, so /admin sends the whole list when it gives the badge again.
+ */
+export function addCircuits(held: string, more: string): string {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const part of `${held},${more}`.split(",")) {
+    const circuit = part.replace(/\s+/g, " ").trim();
+    const key = circuit.toLowerCase();
+    if (!circuit || seen.has(key)) continue;
+    seen.add(key);
+    out.push(circuit);
+  }
+  return out.join(", ");
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
