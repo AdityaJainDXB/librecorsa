@@ -16,7 +16,8 @@
  *               answered by {type:"ready", id, mode, threads, gridCap, abiSha256, goldenSha256, physicsRevision, fallbackReason, useSab}
  *   loadTrack   {lctg: Uint8Array, lctw: Uint8Array | null}   (their buffers transferred)
  *   loadTrackBuffers {ground: TrackColliderBuffers, walls: TrackWallBuffers | null}   the colliders as the page has them
- *               (a structured copy): encoded to LCTG / LCTW here, off the page's thread, then loaded as loadTrack
+ *               (shared memory where the page has it, else a structured copy): checked here, off the page's thread, and
+ *               its arrays handed to the sim as they are (`load_track_parts`), or encoded to LCTG on an older build
  *   loadSetup   {carIdx, lcs4: Uint8Array}
  *   registerCarConfig {vehicleCode, json: string}   a car's config JSON under its vehicle code (before its spawn)
  *   spawnCar    {carIdx, vehicleCode, x, y, z, yawRad, speedMs}
@@ -69,7 +70,7 @@ import {
   TrackSectorFluxBuffer,
 } from "./abi";
 import type { TrackColliderBuffers, TrackWallBuffers } from "../f12026-car/TrackColliderQuery";
-import { encodeTrackCollider, encodeTrackWalls } from "./track-codec";
+import { encodeTrackCollider, encodeTrackColliderHead, encodeTrackWalls } from "./track-codec";
 import { applySessionInput, isV4SessionInputType, sessionInputOf } from "./session-inputs";
 import { AbiMismatchError, loadSimWasm, type LoadSimWasmOptions, type LoadedSimWasm, type SimStartNote, type SimWasmMode, type WasmSimWorldLike } from "./wasm-loader";
 
@@ -479,9 +480,15 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
         const w = need();
         if (typeof m.ground !== "object" || m.ground === null) throw new RequestError("bad-request", "loadTrackBuffers: no ground");
         // (the encoders check the buffers and throw on any that don't hold together)
-        const lctg = encodeTrackCollider(m.ground as TrackColliderBuffers);
+        const g = m.ground as TrackColliderBuffers;
         const lctw = m.walls === null || m.walls === undefined ? null : encodeTrackWalls(m.walls as TrackWallBuffers);
-        call(() => w.load_track_lctg(lctg));
+        if (typeof w.load_track_parts === "function") {
+          const head = encodeTrackColliderHead(g);
+          call(() => w.load_track_parts!(head, g.tris, g.triLayer, g.triUVAt, g.triUV, g.triNormal, g.triVertNormal, g.cellStart, g.cellTris, g.cellSplit, g.cellSplitK));
+        } else {
+          const lctg = encodeTrackCollider(g);
+          call(() => w.load_track_lctg(lctg));
+        }
         if (lctw) call(() => w.load_walls_lctw(lctw));
         return {};
       }

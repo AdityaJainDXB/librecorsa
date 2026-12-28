@@ -44,6 +44,7 @@ use lc_sim::vehicle::{CoolingSteps, PerAxle, Vec3, VehicleEvent, VehicleInputs, 
 use lc_sim::wet_tyres::{SLICK_TRAITS, evaluate_wlf_grip_multiplier};
 use lc_track::asphalt_thermal::{AsphaltEnv, AsphaltParams, AsphaltThermalGrid};
 use lc_track::evolution::{BASELINE_RUBBER, FLUX_SECTORS, wetness_from_water};
+pub use lc_track::ColliderParts;
 use lc_track::{FlatGroundQuery, GroundQuery, SectorFlux64, SurfaceKind, TrackCodecError, TrackColliderQuery, TrackEvolution, TrackEvolutionSample, TrackWallQuery};
 use sha2::{Digest, Sha256};
 
@@ -2377,6 +2378,15 @@ impl SimWorld {
     /// [`WorldError::Track`] when the blob does not decode.
     pub fn load_track_lctg(&mut self, bytes: &[u8]) -> Result<(), WorldError> {
         self.ground = Ground::Collider(Arc::new(TrackColliderQuery::from_lctg_bytes(bytes).map_err(WorldError::Track)?));
+        Ok(())
+    }
+
+    /// The circuit's ground from an `LCTG` blob's head and its arrays, taken over without a copy.
+    ///
+    /// # Errors
+    /// [`WorldError::Track`] when they do not make a collider.
+    pub fn load_track_parts(&mut self, head: &[u8], parts: ColliderParts) -> Result<(), WorldError> {
+        self.ground = Ground::Collider(Arc::new(TrackColliderQuery::from_parts(head, parts).map_err(WorldError::Track)?));
         Ok(())
     }
 

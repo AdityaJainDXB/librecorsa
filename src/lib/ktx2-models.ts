@@ -67,13 +67,27 @@ export function ktx2HiresModelUrl(model: string | undefined): string | undefined
   return entry?.hires ? model.replace(/\.glb$/, `.ktx2-4k.${entry.hires}.glb`) : undefined;
 }
 
-export const KTX2_SCENERY: readonly Ktx2Model[] = [
+export interface Ktx2Scenery extends Ktx2Model {
+  /**
+   * A phone's own version, if the file has one (scripts/tracks/phone-foliage.mjs): `<name>.phone.<build>.glb`, KTX2 as
+   * well, with fewer trees in fewer and larger tiles. For files a phone's browser has no room to load whole
+   */
+  phone?: string;
+}
+
+export const KTX2_SCENERY: readonly Ktx2Scenery[] = [
   // the trees of the Nordschleife
-  { model: "/tracks/nordschleife/scenery/foliage.glb", build: "445b4b2f" },
+  { model: "/tracks/nordschleife/scenery/foliage.glb", build: "445b4b2f", phone: "b44806f7" },
 ];
 
 /** The KTX2 file that stands in for a scenery file, if it has one (relative to the base path) */
 export function ktx2SceneryUrl(file: string): string | undefined {
   const entry = KTX2_SCENERY.find((m) => m.model === file);
   return entry ? file.replace(/\.glb$/, `.ktx2.${entry.build}.glb`) : undefined;
+}
+
+/** The phones' version of a scenery file, if it has one (relative to the base path); the KTX2 file is its fallback */
+export function phoneSceneryUrl(file: string): string | undefined {
+  const entry = KTX2_SCENERY.find((m) => m.model === file);
+  return entry?.phone ? file.replace(/\.glb$/, `.phone.${entry.phone}.glb`) : undefined;
 }
