@@ -108,6 +108,42 @@ impl WasmSimWorld {
         self.world.load_track_lctg(bytes).map_err(|e| js_err(&e))
     }
 
+    /// The circuit's ground as `load_track_lctg` takes it, from an `LCTG` v1 blob's head (`encodeTrackColliderHead`:
+    /// header, layer table and names) and its arrays. Each array is copied into this memory once and kept there; a
+    /// blob is in it twice while it is decoded, and the memory a build has grown to is never given back.
+    ///
+    /// # Errors
+    /// The head and the arrays do not make a collider.
+    #[allow(clippy::too_many_arguments)]
+    pub fn load_track_parts(
+        &mut self,
+        head: &[u8],
+        tris: Vec<f32>,
+        tri_layer: Vec<u8>,
+        tri_uv_at: Vec<i32>,
+        tri_uv: Vec<f32>,
+        tri_normal: Vec<f32>,
+        tri_vert_normal: Vec<f32>,
+        cell_start: Vec<u32>,
+        cell_tris: Vec<u32>,
+        cell_split: Vec<i32>,
+        cell_split_k: Vec<u8>,
+    ) -> Result<(), JsValue> {
+        let parts = lc_ai::world::ColliderParts {
+            tris,
+            tri_layer,
+            tri_uv_at,
+            tri_uv,
+            tri_normal,
+            tri_vert_normal,
+            cell_start,
+            cell_tris,
+            cell_split,
+            cell_split_k,
+        };
+        self.world.load_track_parts(head, parts).map_err(|e| js_err(&e))
+    }
+
     /// The circuit's barriers (`LCTW` v1).
     ///
     /// # Errors

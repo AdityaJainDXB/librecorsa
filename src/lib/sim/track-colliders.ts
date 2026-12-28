@@ -1442,7 +1442,7 @@ export function trackColliders(root: THREE.Object3D): TrackColliders {
     }
     // With the pit lane's bridge and road and the filled holes included, in the root's space
     if (added.length) root.add(...added);
-    const ground = draft ? draft.withAdded(added) : null;
+    const ground = draft ? draft.withAdded(added, true) : null;
     if (added.length) root.remove(...added);
     colliders = { ground, walls, conformSurfaces };
     cache.set(root, colliders);
