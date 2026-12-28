@@ -269,10 +269,37 @@ fn v4_dry_tc_corner_factor(tc_lv: f64, corner_share: f64, sa_driven: f64) -> f64
     dry_floor + (1.0 - dry_floor) * det64::exp(-lat_weight * excess * excess)
 }
 
-/// V4 dry TC integral hold rate: zero at TC 1–3 (proportional slip-ratio race TC without integral lockup), ramping
-/// smoothly toward [`TC_V4_HOLD_RATE`] at TC 12 (wet TC always uses [`TC_V4_HOLD_RATE`]).
+/// The full-range hold used at higher levels and on wet roads.
 fn v4_dry_tc_hold_rate(tc_lv: f64) -> f64 {
     TC_V4_HOLD_RATE * js::pow(clamp01((tc_lv - 3.0) / 9.0), 0.75)
+}
+
+/// Low dry levels reserve some drive grip for cornering. The independent
+/// dial can remove this reduction entirely, or ask for more than the fixed map.
+fn race_corner_factor(level: f64, dial: Option<f64>, angle: f64) -> f64 {
+    let authority = dial.map_or(0.14, |d| 0.50 * d / 12.0);
+    let combined = lerp_inv_sat(angle, 0.30, 1.20);
+    1.0 - authority * lerp(0.15, 1.0, clamp01((level - 1.0) / 2.0)) * combined * combined * (3.0 - 2.0 * combined)
+}
+
+fn trim_loaded(v: &VehiclePhysics) -> bool {
+    let loaded = |i: usize| v.wheels[i].grounded && v.wheels[i].fz > 100.0;
+    v.gear > 0
+        && v.shift_timer <= 0.0
+        && v.since_upshift_s >= v.config.gearbox.upshift_cut_s.unwrap_or(0.0)
+        && v.clutch_engagement >= 0.95
+        && v.driven_wheels.into_iter().all(loaded)
+        && v.coupled_wheels.is_none_or(|w| w.into_iter().all(loaded))
+}
+
+/// Bounded integral correction for TC 1–3. Freeze through shifts and wheel
+/// lift. Blend both the rate and available torque range into the wet map.
+fn race_trim(trim: f64, level: f64, wet: f64, error: f64, floor: f64, dt: f64) -> f64 {
+    let strength = clamp01((level - 1.0) / 2.0);
+    let gain = strength * strength;
+    let ceiling = lerp(0.38 * gain, 1.0 - floor, wet);
+    let dry_rate = if error < 0.0 { 10.0 } else { 8.0 * gain };
+    js::clamp(trim + lerp(dry_rate, TC_V4_HOLD_RATE, wet) * error * dt, 0.0, ceiling)
 }
 
 /// Effective front peak-slip target for a V4 controller when `pad_target_slip` is not explicitly set:
@@ -2076,7 +2103,16 @@ impl DriverAids {
                 // V4 dry: slip-ratio-first at TC 1–3 (light lateral-g and rear slip-angle reduction), ramping progressively
                 // tighter toward TC 12 so assisted levels keep protecting deeper slides.
                 if v4 {
-                    let dry_corner = v4_dry_tc_corner_factor(tc_lv, v4_corner_share, sa_driven);
+                    let dry_corner = if tc_lv <= 3.0 && !elec.tc_style_road {
+                        // The weighted axle reading understates a spinning inside wheel.
+                        // Reserve up to 16% of the target as the two wheels diverge.
+                        let split = (w[dl].slip_ratio - w[dr].slip_ratio).abs() / js::max(0.04, live);
+                        let reserve = 0.16 * light_tc * lerp_inv_sat(split, 0.2, 0.65) * clamp01(speed / TC_BLEND_MS);
+                        let setting = cfg.tc_slip_angle_dial.then(|| dial(cfg.tc_slip_angle_level.unwrap_or(tc_lv), 0.0));
+                        race_corner_factor(tc_lv, setting, sa_driven) * (1.0 - reserve)
+                    } else {
+                        v4_dry_tc_corner_factor(tc_lv, v4_corner_share, sa_driven)
+                    };
                     let v4_dry_lat_g = lerp(1.0, lat_g_factor, js::pow(clamp01((tc_lv - 3.0) / 9.0), 0.8));
                     tc_eff_target = share * nf * live * low_grip * v4_dry_lat_g * dry_corner * steer_factor;
                 }
@@ -2126,15 +2162,16 @@ impl DriverAids {
             } else {
                 let mut want = if e_tc > 0.0 { js::max(min_throttle_share, 1.0 - stage_a_cut - stage_b_cut) } else { 1.0 };
                 if v4 {
-                    let hold_rate = lerp(v4_dry_tc_hold_rate(tc_lv), TC_V4_HOLD_RATE, driver_wet);
-                    if hold_rate > 0.0 {
-                        // A shift's spike is short and tall: it counts for no more than half a peak over
-                        let over = js::clamp((k_driven - tc_eff_target) / peak, -1.0, 0.5);
-                        self.tc_trim = js::clamp(self.tc_trim + hold_rate * (0.55 + 0.45 * tc2_norm) * over * h, 0.0, 1.0 - min_throttle_share);
-                        want = js::max(min_throttle_share, want - self.tc_trim);
+                    let over = js::clamp((k_driven - tc_eff_target) / peak, -1.0, 0.5);
+                    if tc_lv <= 3.0 && driver_wet < 1.0 {
+                        if trim_loaded(v) {
+                            self.tc_trim = race_trim(self.tc_trim, tc_lv, driver_wet, over, min_throttle_share, (0.55 + 0.45 * tc2_norm) * h);
+                        }
                     } else {
-                        self.tc_trim = 0.0;
+                        let hold_rate = lerp(v4_dry_tc_hold_rate(tc_lv), TC_V4_HOLD_RATE, driver_wet);
+                        self.tc_trim = js::clamp(self.tc_trim + hold_rate * (0.55 + 0.45 * tc2_norm) * over * h, 0.0, 1.0 - min_throttle_share);
                     }
+                    want = js::max(min_throttle_share, want - self.tc_trim);
                 }
                 let tc_rate = elec.tc_rate_hz;
                 let release_rate = if non_factory && !v4 { js::min(NF_TC_MAX_RELEASE_HZ, tc_rate * release_share) } else { tc_rate * release_share };
@@ -3311,12 +3348,63 @@ mod tests {
     }
 
     #[test]
-    fn v4_dry_tc_is_slip_ratio_first_at_low_levels_and_ramps_toward_high_levels() {
+    fn race_trim_is_bounded_releases_and_respects_the_angle_dial() {
+        for (level, limit) in [(1.0, 0.0), (2.0, 0.095), (3.0, 0.38)] {
+            let mut trim = 0.0;
+            for _ in 0..1000 {
+                trim = race_trim(trim, level, 0.0, 0.5, 0.11, 0.002);
+            }
+            assert_eq!(trim, limit);
+            for _ in 0..50 {
+                trim = race_trim(trim, level, 0.0, -0.5, 0.11, 0.002);
+            }
+            assert_eq!(trim, 0.0);
+        }
+        let factor = |dial| race_corner_factor(3.0, Some(dial), 1.0);
+        assert_eq!(factor(0.0), 1.0);
+        assert!(factor(5.0) < 0.90 && factor(12.0) < factor(5.0) - 0.15);
+        assert_eq!(race_corner_factor(3.0, Some(12.0), 0.1), 1.0);
+    }
+
+    #[test]
+    fn low_tc_freezes_trim_during_shifts_and_wheel_lift() {
+        let mut v = VehiclePhysics::new(lc_sim::vehicle::VehiclePhysicsOptions::new(lc_sim::config::CarPhysicsConfig::amg_gt3()));
+        v.model = PhysicsModel::V4;
+        v.gear = 2;
+        v.velocity.z = 30.0;
+        for w in &mut v.wheels {
+            w.grounded = true;
+            w.fz = 3000.0;
+            w.slip_ratio = 0.4;
+            w.peak_drive_slip_ratio = 0.12;
+            w.nominal_peak_drive_slip = 0.12;
+        }
+        let mut aids = DriverAids::new(DriverAidsConfig { tc_level: 3.0, ..web_aids("") }, &mut v);
+        let mut step = |car: &VehiclePhysics| {
+            aids.electronic_aids(car, 1.0, 0.0, 0.0, 0.002);
+            aids.tc_trim
+        };
+        let held = step(&v);
+        assert!(held > 0.0);
+        v.shift_timer = 0.04;
+        assert_eq!(step(&v), held);
+        v.shift_timer = 0.0;
+        v.clutch_engagement = 0.5;
+        assert_eq!(step(&v), held);
+        v.clutch_engagement = 1.0;
+        v.wheels[v.driven_wheels[0]].fz = 10.0;
+        assert_eq!(step(&v), held);
+        v.wheels[v.driven_wheels[0]].fz = 3000.0;
+        assert!(step(&v) > held);
+    }
+
+    #[test]
+    fn v4_full_range_tc_ramps_toward_high_levels() {
         assert_eq!(TC_V4_LEVEL_PEAK_SHARE[2], 0.88);
         assert!(TC_V4_LEVEL_PEAK_SHARE.windows(2).all(|w| w[1] < w[0]));
 
+        // The road controller keeps the original corner curve at low levels.
         for lv in [1.0, 2.0, 3.0] {
-            assert_eq!(v4_dry_tc_hold_rate(lv), 0.0, "lv {lv}");
             assert_eq!(v4_dry_tc_corner_factor(lv, 1.0, 1.5), 1.0, "lv {lv} moderate sa");
             assert!(v4_dry_tc_corner_factor(lv, 1.0, 3.0) >= 0.78, "lv {lv} deep sa");
         }
