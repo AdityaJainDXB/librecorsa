@@ -278,6 +278,16 @@ export class WorkerFfb {
     return this.hidReady && this.hidDriver !== null;
   }
 
+  /** In the wheel-only worker the frame itself is the step. There is no later car state or pageStep. */
+  handleStandalone(command: FfbCommand): void {
+    if (command.op === "pageStep") return;
+    this.handle(command);
+    if (command.op !== "frame" || !command.v4) return;
+    this.afterStep(PAGE_CAR, command.dtS, true, true);
+    const ffbMeter = this.takeMeter();
+    if (ffbMeter) this.emit({ type: "ffb", ffbMeter });
+  }
+
   handle(command: FfbCommand): void {
     switch (command.op) {
       case "config": {

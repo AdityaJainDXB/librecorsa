@@ -563,7 +563,7 @@ export class WheelFfbClient {
     this.unlistenWorker = null;
     if (this.owner === "worker") {
       this.worker?.post({ type: "ffb", op: "connect", on: false });
-      this.releaseFromWorker(false);
+      this.releaseFromWorker(link !== null);
     }
     if (this.hidOwner === "worker") {
       this.worker?.post({ type: "ffb", op: "hidDisconnect" });
@@ -600,6 +600,10 @@ export class WheelFfbClient {
       if (this.owner === "worker") this.releaseFromWorker(true);
       if (this.hidOwner === "worker") this.releaseHidFromWorker(true);
     } else if (event.type === "ffb") {
+      if ("ffbMeter" in event) {
+        this.workerMeter = event.ffbMeter;
+        return;
+      }
       if ("out" in event) {
         // The worker's force, while the page's socket is the open one
         if (this.owner === "page") this.pageSend(event.out);
@@ -898,6 +902,7 @@ export class WheelFfbClient {
     // here after frames out of the car)
     this.resetDriving(fadeIn);
     this.zeroOutput();
+    this.workerMeter = null;
     this.hidSink?.(0);
     // Straight to the wheel, past the writer's 2 ms spacing and any older queued value
     this.hidDriver?.stop();
