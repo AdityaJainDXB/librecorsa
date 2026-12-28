@@ -3678,8 +3678,6 @@ export class DriveSession {
     /** The player's pit stops (pit/pit-stop.ts); a circuit without a pit lane has none */
     // The crew has the compounds of whichever car the player drives now
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
-    /** The race's required stops were not made: called once per run, at the player's flag */
-    let pitMissCalled = false;
     /** A room race: the player's own pit lane speeding calls (s), served at the flag with its other own penalties */
     let pitSpeedingS = 0;
     /** The player's box painted in the lane; it follows the box the race gives the player */
@@ -7207,7 +7205,6 @@ export class DriveSession {
         if (tuner?.hasErs && tuner.ersMode !== SESSION_ERS_MODE) this.setLiveTuner({ ersMode: SESSION_ERS_MODE });
       }
       pitStop.reset(physics.tireCompound);
-      pitMissCalled = false;
       pitSpeedingS = 0;
     };
     this.replayTogglePlay = () => {
@@ -10179,18 +10176,15 @@ export class DriveSession {
           }
           if (step.serviced) servicePitStop(step.serviced.compound, step.serviced.repair);
           physics.telemetry.pit = pitStop.enabled ? step.telemetry : undefined;
-          // At the flag: a required stop not made is time added (30 s each); open-wheel dry races also require two dry compounds
-          const status = physics.telemetry.race;
-          const missing = pitStop.stopsRequired - step.telemetry.stopsMade;
-          // (a room race's host judges its stops for every car)
-          if (aiField && !mpRace && !pitMissCalled && status?.phase === "finished" && status.results?.some((r) => r.isPlayer)) {
-            if (missing > 0) {
-              pitMissCalled = true;
-              aiField.penalisePlayer(30 * missing, "pit_stop_missed", tx("game.pit.stopMissed", { count: missing }));
-            } else if (pitStop.twoDryCompoundsRequired && !step.telemetry.twoDryCompoundsSatisfied) {
-              pitMissCalled = true;
-              aiField.penalisePlayer(30, "compound_rule_missed", tx("game.pit.compoundRuleMissed"));
-            }
+          // At the flag: the stops the race required and the player didn't make (a room race's host judges its stops for
+          // every car)
+          const missed = aiField && !mpRace ? pitStop.judgeAtFlag(physics.telemetry.race) : null;
+          if (missed) {
+            aiField?.penalisePlayer(
+              missed.seconds,
+              missed.reason,
+              missed.reason === "pit_stop_missed" ? tx("game.pit.stopMissed", { count: missed.stops }) : tx("game.pit.compoundRuleMissed")
+            );
           }
         }
         // (a car put down in its box, for qualifying, by a tow, a rejoin or race control, stays there until the driver gives throttle: `BoxHold`)
