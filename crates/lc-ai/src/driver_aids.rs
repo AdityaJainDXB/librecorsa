@@ -458,6 +458,8 @@ pub struct ControllerAssist {
     /// their axle travels, as caster turns them, up to the assist's `max_self_steer_angle_deg` (below 1: that share of
     /// the way there from the self-steer's own angle); held full into the turn at a donut's speed, they reach full lock.
     pub pad_free_wheel: f64,
+    /// Opt out of progressive recovery for the V4 pad comparison.
+    pub pad_pure: bool,
     /// Explicit opt-in trial override for the controller's front peak-slip target (`None`: normal `assist.target_slip`,
     /// clamped to [`MAX_ASSIST_TARGET_SLIP`]).
     pub pad_target_slip: Option<f64>,
@@ -652,7 +654,7 @@ impl Default for DriverAidsConfig {
             endurance_abs_maps: false,
             tc_slip_angle_dial: false,
             electronics: Electronics::default(),
-            controller: ControllerAssist { assist: t.resolve(false), steering_rate: 1.0, pad_yaw_steady: 0.0, pad_return_ratio: 1.0, pad_free_wheel: 0.0, pad_target_slip: None },
+            controller: ControllerAssist { assist: t.resolve(false), steering_rate: 1.0, pad_yaw_steady: 0.0, pad_return_ratio: 1.0, pad_free_wheel: 0.0, pad_pure: false, pad_target_slip: None },
             keyboard: KeyboardAssist { assist: t.resolve(true), rise_scale: 1.0, return_scale: 1.0, sensitivity: 1.0 },
             keyboard_steer: None,
             keyboard_unset_self_steer: Some(t),
@@ -896,6 +898,7 @@ impl DriverAidsConfig {
                     pad_yaw_steady: p.num_or("pad_yaw_steady", self.controller.pad_yaw_steady)?,
                     pad_return_ratio: p.num_or("pad_return_ratio", self.controller.pad_return_ratio)?,
                     pad_free_wheel: p.num_or("pad_free_wheel", self.controller.pad_free_wheel)?,
+                    pad_pure: p.flag("pad_pure")?.unwrap_or(false),
                     pad_target_slip: p.num("pad_target_slip")?.or(self.controller.pad_target_slip),
                 };
             }
@@ -979,6 +982,7 @@ impl DriverAidsConfig {
             pad_yaw_steady: pt.as_ref().map(|p| p.num_or("pad_yaw_steady", 0.0)).transpose()?.unwrap_or(0.0),
             pad_return_ratio: pt.as_ref().map(|p| p.num_or("pad_return_ratio", 1.0)).transpose()?.unwrap_or(1.0),
             pad_free_wheel: pt.as_ref().map(|p| p.num_or("pad_free_wheel", 0.0)).transpose()?.unwrap_or(0.0),
+            pad_pure: pt.as_ref().map(|p| p.flag("pad_pure")).transpose()?.flatten().unwrap_or(false),
             pad_target_slip: pt.as_ref().map(|p| p.num("pad_target_slip")).transpose()?.flatten(),
         };
         Ok(())
@@ -1071,6 +1075,22 @@ impl PeakSlipEstimator {
             self.smoother.state = base_deg;
             self.fast_learning_s = 0.0;
         }
+        self.learn(slip, initial, fwd_ms, dt);
+        self.smoother.state
+    }
+
+    // Carry the learned offset across load transfer. A poor sample can shift the
+    // live estimate by at most 15%, even after a long sustained turn.
+    fn update_live(&mut self, base_deg: f64, slip: &AxleSlip, initial: f64, fwd_ms: f64, dt: f64) -> f64 {
+        let offset = if self.base_deg.is_finite() { self.smoother.state - self.base_deg } else { 0.0 };
+        self.base_deg = base_deg;
+        self.smoother.state = base_deg + offset;
+        self.learn(slip, initial, fwd_ms, dt);
+        self.smoother.state = js::clamp(self.smoother.state, 0.85 * base_deg, 1.15 * base_deg);
+        self.smoother.state
+    }
+
+    fn learn(&mut self, slip: &AxleSlip, initial: f64, fwd_ms: f64, dt: f64) {
         if slip.front_nd_slip > 0.25
             && slip.front_nd_slip < 1.5
             && fwd_ms > 8.0
@@ -1089,7 +1109,6 @@ impl PeakSlipEstimator {
             let ideal = js::clamp(slip.front_slip_deg / slip.front_nd_slip, 4.0, 14.0);
             self.smoother.get(ideal, dt, rate_mult);
         }
-        self.smoother.state
     }
 }
 
@@ -1175,6 +1194,7 @@ pub struct AssistCarState {
     pub max_lateral_accel: f64,
     pub slip: AxleSlip,
     pub front_compliance_rad: f64,
+    pub wetness: f64,
     /// V4's car: a held key gives way to the rears ([`KEY_REAR_LIMIT`]).
     pub rears_limit_keys: bool,
 }
@@ -1207,6 +1227,8 @@ pub struct SteeringAssist {
     counter_indicator: SmoothTowards,
     slide_catch: SmoothTowards,
     peak_slip: PeakSlipEstimator,
+    pad_peak: PeakSlipEstimator,
+    pad_tyre_index: usize,
     /// The yaw rate (rad/s) and the commanded road-wheel angle (rad) through the steadying's washout; they move only
     /// while `pad_yaw_steady` is on
     yaw_washed: f64,
@@ -1241,6 +1263,8 @@ impl Default for SteeringAssist {
             counter_indicator: SmoothTowards::new(12.0, 1.0, 0.0, 1.0, 0.0),
             slide_catch: SmoothTowards::new(12.0, 1.0, 0.0, 1.0, 0.0),
             peak_slip: PeakSlipEstimator::new(),
+            pad_peak: PeakSlipEstimator::new(),
+            pad_tyre_index: 0,
             yaw_washed: 0.0,
             steer_washed: 0.0,
             sliding: 0.0,
@@ -1389,7 +1413,14 @@ impl SteeringAssist {
         let mid_speed_fade = lerp_inv_sat(speed, 10.0 * wb_factor, 20.0 * wb_factor);
         let input_sign = sign(initial);
 
-        let peak_deg = self.peak_slip.update(car.front_peak_slip_rad * RAD2DEG, &car.slip, initial, js::max(0.0, car.vx_ms), dt);
+        let base = car.front_peak_slip_rad * RAD2DEG;
+        let forward = js::max(0.0, car.vx_ms);
+        let v4_pad = car.rears_limit_keys && !keyboard_steers;
+        let peak_deg = if v4_pad {
+            self.pad_peak.update_live(base, &car.slip, initial, forward, dt)
+        } else {
+            self.peak_slip.update(base, &car.slip, initial, forward, dt)
+        };
 
         // Self-steer toward the rear axle's travel, with yaw damping
         let active = if keyboard_steers { &keyboard.assist } else { &controller.assist };
@@ -1418,7 +1449,7 @@ impl SteeringAssist {
         // full authority.
         #[allow(clippy::float_cmp)]
         let counter_thumb = stick.abs() > 1e-6 && sign(stick) == sign(v_right_rear);
-        let pedal_hands_off = if car.rears_limit_keys && !keyboard_steers && !counter_thumb { pedals * hands_off_share } else { 0.0 };
+        let pedal_hands_off = if v4_pad && controller.pad_free_wheel > 0.0 && !counter_thumb { pedals * hands_off_share } else { 0.0 };
         let free_align = free * (1.0 - 0.65 * pedal_hands_off);
         self.hands_off = free_align * hands_off_share * assist_fade_in;
         let most = js::min(lock_deg, active.max_self_steer_angle_deg);
@@ -1433,9 +1464,8 @@ impl SteeringAssist {
         let at_speed = lerp_inv_sat(speed, PAD_FULL_LOCK_SPEED[0], PAD_FULL_LOCK_SPEED[1]);
         let let_go = held_in * (1.0 - at_speed);
 
-        // The default V4 controller (`pad_free_wheel <= 0`) uses pure upstream-style limits (no yaw guard, no
-        // counter-vs-inward clamp, no rear limit, no free-wheel snap, 0.95 default target slip, 900 deg/s rim cap).
-        let aga_default = car.rears_limit_keys && !keyboard_steers && controller.pad_free_wheel <= 0.0;
+        // Both pad modes use the same target and ordinary rim rate.
+        let aga_default = v4_pad && controller.pad_free_wheel <= 0.0;
 
         // The limit that keeps the fronts under their peak slip
         let target_slip = if !keyboard_steers {
@@ -1528,6 +1558,25 @@ impl SteeringAssist {
             let travel = js::clamp(front_angle, -most, most) + input_sign * compliance_deg;
             let held = (taken * travel + requested) / lock_deg + (1.0 - taken) * self_steer;
             assisted = lerp(assisted, held, follow);
+        }
+        if aga_default && !controller.pad_pure && most > 0.0 {
+            // Look ahead by roughly one rim reversal. Only yaw beyond steady
+            // cornering predicts further slip. Start earlier on a wet road.
+            let excess =
+                car.yaw_rate_rad_s - js::clamp(car.yaw_rate_rad_s, -max_yaw_rate, max_yaw_rate);
+            let projected = rear_angle - 0.30 * excess * RAD2DEG;
+            let lock_s =
+                cfg.rim_lock_deg.unwrap_or(lock_deg * cfg.steer_ratio) / cfg.rim_speed_deg_s;
+            // Slow racks need the same head start as a low-grip surface.
+            let early = js::max(clamp01(car.wetness), lerp_inv_sat(lock_s, 0.32, 0.6));
+            let risk = lerp_inv_sat(
+                projected.abs(),
+                lerp(10.0, 3.0, early),
+                lerp(21.0, 9.0, early),
+            );
+            let recovery = risk * risk * (3.0 - 2.0 * risk) * mid_speed_fade * (1.0 - not_forward);
+            let align = js::clamp(front_angle - 0.08 * excess * RAD2DEG, -most, most) / lock_deg;
+            assisted = lerp(assisted, align, recovery);
         }
         let mut steady = 0.0;
         if !keyboard_steers && controller.pad_yaw_steady > 0.0 {
@@ -1688,9 +1737,10 @@ impl DriverAids {
         a
     }
 
-    /// `afterPlacement`: the controllers back to rest (the learned peak slip kept).
+    /// `afterPlacement`: reset controllers and V4 pad learning.
     pub fn reset(&mut self, v: &VehiclePhysics) {
         self.assist.reset();
+        self.assist.pad_peak = PeakSlipEstimator::new();
         self.steer_cmd = 0.0;
         self.tc_cut = 1.0;
         self.tc_trim = 0.0;
@@ -1803,6 +1853,7 @@ impl DriverAids {
             max_lateral_accel: pad_lateral_mu * wet_mu * (G + v.telemetry.downforce_n / v.total_mass_kg),
             slip: axle_slip(v),
             front_compliance_rad: -least_bent,
+            wetness: v.wetness,
             rears_limit_keys: v.model == PhysicsModel::V4,
         }
     }
@@ -1898,6 +1949,10 @@ impl DriverAids {
     /// `driverCommand`: the player's inputs for one step of `h` through the steering assist, the rim-rate limit and
     /// the TC and ABS. `last_steer` is the steer the car was last driven with (`steerAngleNorm`).
     pub fn command(&mut self, v: &VehiclePhysics, raw: &VehicleInputs, devices: &DriverDevices, last_steer: f64, h: f64) -> VehicleInputs {
+        if v.model == PhysicsModel::V4 && self.assist.pad_tyre_index != v.tyre_index {
+            self.assist.pad_tyre_index = v.tyre_index;
+            self.assist.pad_peak = PeakSlipEstimator::new();
+        }
         let inputs = devices.steering_inputs(self.assist.source());
         let mu = self.config.pad_lateral_mu;
         let gamepad = self.config.gamepad_assist;
@@ -2310,6 +2365,7 @@ mod tests {
             max_lateral_accel: 20.0,
             slip: AxleSlip { front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            wetness: 0.0,
             rears_limit_keys: false,
         };
         let run = |key: f64| {
@@ -2363,6 +2419,7 @@ mod tests {
                 max_lateral_accel: 18.0,
                 slip: AxleSlip { front_slip_deg: nd * 7.0, front_nd_slip: nd, rear_nd_slip: 0.8 * nd, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
                 front_compliance_rad: 0.004,
+                wetness: 0.0,
                 rears_limit_keys: false,
             };
             let s = a.steer(&inputs, 0.0, true, cfg, |_| car, 0.002);
@@ -2450,6 +2507,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { front_nd_slip: 0.3, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            wetness: 0.0,
             rears_limit_keys: false,
         };
         let lock_deg = car.max_steer_angle_rad * RAD2DEG;
@@ -2483,6 +2541,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { front_nd_slip: 0.4, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.004,
+            wetness: 0.0,
             rears_limit_keys: false,
         };
         let inputs = SteeringInputs { pad: Some(0.3), keys: Some(0.0), ..SteeringInputs::default() };
@@ -2510,6 +2569,7 @@ mod tests {
             max_lateral_accel: 14.0,
             slip: AxleSlip { front_nd_slip: 1.0, rear_nd_slip: 3.0, front_on_road: true, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            wetness: 0.0,
             rears_limit_keys: false,
         }
     }
@@ -2592,6 +2652,7 @@ mod tests {
             yaw_rate_rad_s: yaw_per_speed * vx_ms,
             front_peak_slip_rad: 5.5 * DEG2RAD,
             front_compliance_rad: side * 0.2 * DEG2RAD,
+            wetness: 0.0,
             max_lateral_accel: 21.5,
             slip: AxleSlip { rear_peak_deg: 6.0, ..base.slip },
             rears_limit_keys: true,
@@ -2629,12 +2690,12 @@ mod tests {
     fn powered_travel_follow_leaves_centre_countersteer_donuts_and_disabled_pads_alone() {
         // Explicit pad_target_slip=0.85 isolates powered travel-follow from V4's promoted default target_slip (0.94).
         let cfg = web_aids(r#","pad_free_wheel":1,"pad_target_slip":0.85"#);
-        let off = web_aids(r#","pad_target_slip":0.85"#);
+        let off = web_aids(r#","pad_target_slip":0.85,"pad_pure":true"#);
         let car = powered_slide(1.0, 1.0);
         let donut = AssistCarState { vx_ms: 6.0, vy_ms: 2.0, ..car };
         // Centre (stick=0) during an active pedal slide intentionally moderates V4 hands-off authority; countersteer
-        // and donuts stay bit-for-bit identical to legacy. Disabled `pad_free_wheel` on V4 uses the upstream-style
-        // default limits (no yaw-rate guard, no powered travel-follow).
+        // and donuts stay bit-for-bit identical to legacy. The pure comparison uses the upstream-style
+        // limits (no yaw-rate guard, no powered travel-follow).
         for (aids, stick, state) in [(&cfg, -0.7, car), (&cfg, 1.0, donut)] {
             let inputs = SteeringInputs { pad: Some(stick), ..SteeringInputs::default() };
             let legacy = AssistCarState { rears_limit_keys: false, ..state };
@@ -3075,6 +3136,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { rear_peak_deg: 6.0, front_on_road: false, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            wetness: 0.0,
             rears_limit_keys: true,
         };
         let straight_v3 = AssistCarState { rears_limit_keys: false, ..straight };
@@ -3108,7 +3170,51 @@ mod tests {
     }
 
     #[test]
-    fn v4_default_aga_pad_matches_upstream_limits_and_preserves_other_modes() {
+    fn live_pad_peak_keeps_a_bounded_offset_across_load_transfer() {
+        let mut peak = PeakSlipEstimator::new();
+        let slip = AxleSlip {
+            front_slip_deg: 10.0,
+            front_nd_slip: 1.0,
+            rear_nd_slip: 0.8,
+            front_on_road: true,
+            front_grounded: true,
+            ..AxleSlip::default()
+        };
+        for i in 0..1000 {
+            let base = 7.0 + f64::from(i % 50) / 100.0;
+            let learned = peak.update_live(base, &slip, 1.0, 30.0, 0.002);
+            assert!(learned <= 1.15 * base);
+        }
+        assert!(peak.fast_learning_s >= 1.5);
+        let offset = peak.smoother.state - peak.base_deg;
+        assert!(offset > 0.9);
+        let coasting = peak.update_live(8.0, &slip, 0.0, 30.0, 0.002);
+        assert!((coasting - 8.0 - offset).abs() < 1e-12);
+    }
+
+    #[test]
+    fn pedal_slide_cannot_reduce_damping_without_free_alignment() {
+        let car = powered_slide(1.0, 1.0);
+        let centre = SteeringInputs {
+            pad: Some(0.0),
+            ..SteeringInputs::default()
+        };
+        let cfg = web_aids(r#","pad_pure":true"#);
+        let no_spin = AssistCarState {
+            slip: AxleSlip {
+                rear_nd_slip: 0.0,
+                ..car.slip
+            },
+            ..car
+        };
+        assert_eq!(
+            settled_deg(&cfg, &centre, car, 1.0),
+            settled_deg(&cfg, &centre, no_spin, 1.0)
+        );
+    }
+
+    #[test]
+    fn v4_pad_comparison_and_recovery_preserve_targets_and_other_modes() {
         assert!((v4_aga_pad_target_slip(0.55) - 0.55).abs() < 1e-12);
         assert!((v4_aga_pad_target_slip(0.85) - V4_AGA_DEFAULT_TARGET_SLIP).abs() < 1e-12);
         assert!((v4_aga_pad_target_slip(0.88) - V4_AGA_MAX_TARGET_SLIP).abs() < 1e-12);
@@ -3134,6 +3240,7 @@ mod tests {
             max_lateral_accel: 18.0,
             slip: AxleSlip { rear_peak_deg: 6.0, front_on_road: false, front_grounded: true, ..AxleSlip::default() },
             front_compliance_rad: 0.0,
+            wetness: 0.0,
             rears_limit_keys: true,
         };
         let straight_v3 = AssistCarState { rears_limit_keys: false, ..straight };
@@ -3150,20 +3257,23 @@ mod tests {
         assert!((deg_v3 - peak_deg * 0.85).abs() < 1e-6, "{deg_v3}");
         assert!((deg_free - peak_deg * V4_PAD_DEFAULT_TARGET_SLIP).abs() < 1e-6, "{deg_free}");
 
-        // Yaw-rate guard is off on V4 default (`pad_free_wheel: 0`), intact on V3, keyboard, and `pad_free_wheel: 1`.
+        let pure = web_aids(r#","pad_pure":true"#);
+        assert_eq!(settled_deg(&pure, &full, straight, 1.0).0, deg_default);
+        // Excess yaw brings in the default recovery while pure stays unrestricted.
         let over_yaw = AssistCarState { yaw_rate_rad_s: 1.2, ..straight };
         let over_yaw_v3 = AssistCarState { rears_limit_keys: false, ..over_yaw };
-        let v4_yaw_deg = settled_deg(&default_v4, &full, over_yaw, 1.0).0;
+        let v4_yaw_deg = settled_deg(&pure, &full, over_yaw, 1.0).0;
+        assert!(settled_deg(&default_v4, &full, over_yaw, 1.0).0 < v4_yaw_deg - 2.0);
         let v3_yaw_deg = settled_deg(&default_v4, &full, over_yaw_v3, 1.0).0;
         let free_yaw_deg = settled_deg(&free_wheel, &full, over_yaw, 1.0).0;
         assert!(v4_yaw_deg > v3_yaw_deg + 2.0, "{v4_yaw_deg} vs {v3_yaw_deg}");
         assert!(free_yaw_deg < deg_free - 1.0, "{free_yaw_deg} vs {deg_free}");
         assert!(settled_deg(&default_v4, &kb_full, over_yaw, 1.0).0 < settled_deg(&default_v4, &kb_full, straight, 1.0).0 - 1.0);
 
-        // Countersteer target is not clamped by `target_inward` on V4 default (negative front travel makes
+        // Countersteer target is not clamped by `target_inward` in pure mode (negative front travel makes
         // `target_inward` small while positive rear travel asks for countersteer). Explicit `pad_target_slip: 0.85`
         // isolates the clamp removal from the 0.95 default target slip.
-        let iso_default = web_aids(r#","pad_target_slip":0.85"#);
+        let iso_default = web_aids(r#","pad_target_slip":0.85,"pad_pure":true"#);
         let iso_free = web_aids(r#","pad_free_wheel":1,"pad_target_slip":0.85"#);
         let counter_car = AssistCarState {
             vx_ms: 20.0,

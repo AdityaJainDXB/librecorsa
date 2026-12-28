@@ -1,8 +1,8 @@
 /**
  * How a controller steers under V4 (v4-pad-steer.ts), headlessly:
  *
- *  1. Every player gets `null` (no `pad_free_wheel: 1`, letting V4 run its upstream-style AGA pad limits).
- *     `?padsteer=` reads `a` to `g` (any case, spaces around them) as opt-in trials and nothing else; a test build's
+ *  1. Every player gets `null` (no `pad_free_wheel: 1`, progressive recovery).
+ *     `?padsteer=` reads `pure` and `a` to `g` (any case, spaces around them) as opt-in trials and nothing else; a test build's
  *     own variant stands when the address names none, and only there `?padsteer=today` turns it off.
  *  2. Without a variant, no argument and null give the same driver-aids JSON, byte for byte, for every car on every
  *     assist preset.
@@ -50,11 +50,12 @@ function check(name: string, ok: boolean, detail = ""): void {
 }
 
 // 1. The address
-check("no address: null (upstream-style AGA default, no pad_free_wheel: 1)", V4_PAD_STEER_DEFAULT === null && [null, "", undefined].every((q) => v4PadSteerVariant(q, null) === null));
+check("no address: null (progressive recovery, no pad_free_wheel: 1)", V4_PAD_STEER_DEFAULT === null && [null, "", undefined].every((q) => v4PadSteerVariant(q, null) === null));
 check(
   "a build without NEXT_PUBLIC_V4_PAD_STEER, as the game's: null, and ?padsteer=today too",
   process.env.NEXT_PUBLIC_V4_PAD_STEER === undefined && v4PadSteerVariant("?sim=v4") === null && v4PadSteerVariant("?padsteer=today") === null
 );
+check("pure opts out of recovery", v4PadSteerVariant("?padsteer=PURE") === "pure");
 check("?padsteer=a", v4PadSteerVariant("?sim=v4&padsteer=a") === "a");
 check("?padsteer=B (any case)", v4PadSteerVariant("?padsteer=B") === "b");
 check("?padsteer=%20b%20 (spaces)", v4PadSteerVariant("?padsteer=%20b%20") === "b");
@@ -106,13 +107,14 @@ for (const v of vehicles) {
       sameWithout = false;
       detail ||= `${v} ${preset}`;
     }
-    for (const variant of ["c", "d", "e", "f", "g"] as const) {
+    for (const variant of ["c", "d", "e", "f", "g", "pure"] as const) {
       const j = JSON.parse(serializeDriverAidsJson(v, settings, levels, true, false, variant)) as DriverAidsJson;
       const p = JSON.parse(plain) as DriverAidsJson;
       const c = j.steering.controller;
       const added = Object.keys(c).filter((k) => !(k in p.steering.controller));
       const changed = Object.keys(p.steering.controller).filter((k) => c[k] !== p.steering.controller[k]);
       const want = {
+        pure: { pad_pure: true },
         c: { [V4_PAD_STEADY_FIELD]: 1 },
         d: { [V4_PAD_STEADY_FIELD]: 0.5 },
         e: { [V4_PAD_STEADY_FIELD]: 1, [V4_PAD_RETURN_FIELD]: 1.5 },
@@ -142,7 +144,7 @@ for (const v of vehicles) {
 }
 check(`no variant: no argument and null give the same bytes (${vehicles.length} cars × ${presets.length} presets)`, sameWithout, detail);
 check("a or b changes the pad's rate and nothing else", onlyRate, detail);
-check("c, d or e add the pad's steadying fields (1; 0.5; 1 with return ratio 1.5), f its free wheel (1), g free wheel (1) + pad_target_slip (0.95), and nothing else", onlySteady, detail);
+check("pure adds only pad_pure, c, d or e add the pad's steadying fields (1; 0.5; 1 with return ratio 1.5), f its free wheel (1), g free wheel (1) + pad_target_slip (0.95), and nothing else", onlySteady, detail);
 {
   const today = (JSON.parse(serializeDriverAidsJson(vehicles[0], DEFAULT_PLAYER_SETTINGS, levels, true, false)) as DriverAidsJson).steering.controller;
   const f = (JSON.parse(serializeDriverAidsJson(vehicles[0], DEFAULT_PLAYER_SETTINGS, levels, true, false, "f")) as DriverAidsJson).steering;
