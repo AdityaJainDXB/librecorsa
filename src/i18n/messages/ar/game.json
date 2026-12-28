@@ -421,9 +421,11 @@
     "notSet": "غير معيّن",
     "trigger": "الزناد",
     "stick": "العصا {side, select, left {اليسرى} other {اليمنى}} {way, select, up {للأعلى} down {للأسفل} left {لليسار} other {لليمين}}",
+    "stickAny": "العصا {side, select, left {اليسرى} other {اليمنى}}، أي اتجاه",
     "pressThrottle": "اضغط دواسة التسارع",
     "holdButton": "اضغط مطوّلًا على {button}",
     "pushStick": "ادفع العصا {side, select, left {اليسرى} other {اليمنى}} {way, select, up {للأعلى} down {للأسفل} left {لليسار} other {لليمين}}",
+    "pushStickAny": "ادفع العصا {side, select, left {اليسرى} other {اليمنى}} في أي اتجاه",
     "clutchPedal": "دواسة القابض",
     "button": "زر {number}"
   },

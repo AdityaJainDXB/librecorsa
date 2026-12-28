@@ -101,7 +101,7 @@ Pressing gear up and gear down simultaneously shifts into neutral. All controlle
 - **Feel and vibration:** Choose **Steering feel** (`Smooth`, `Default`, or `Sharp`), toggle **Vibration**, and check rumble with **Test**.
 - **Input check:** Shows live steering, throttle, and brake input as read by the game.
 - **Button layouts:** Choose **GT style**, **GT classic**, **Formula style**, **Forza style**, or **Bumper shift**. **GT classic** maps throttle and brake to the right stick and gear shifts to `RT` / `LT`.
-- **Pedal mapping:** Choose **Triggers** or **Right stick** (push up for throttle, pull down for brake).
+- **Pedal mapping:** Choose **Triggers** or **Right stick** (push up for throttle, pull down for brake). Or set each pedal yourself: select it, then push a stick one way or press a button. Swirl the stick in a circle instead (or switch on **Any direction** under the pedal) and the whole stick works that pedal, by how far you push it. One stick holds one such pedal and no other, and the stick that steers holds none.
 - **Look around:** In in-car views, the right stick pans the driver's head in any direction and centres on release. Enabled by default, except when pedals or clutch are mapped to the right stick. **Look range** sets maximum pan angle; **Invert look up and down** flips the vertical axis.
 - **Custom button bindings:** Select any slot and press a controller button to rebind it. Buttons mapped to pedals cannot be bound to other actions.
 - **Handbrake:** Unbound in all presets because every button already has a binding. Assigning **Handbrake (hold)** to a button unbinds that button's previous action.

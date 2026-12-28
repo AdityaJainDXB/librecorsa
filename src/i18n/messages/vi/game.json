@@ -421,9 +421,11 @@
     "notSet": "chưa gán",
     "trigger": "cò bấm",
     "stick": "{side, select, left {cần trái} other {cần phải}} {way, select, up {lên} down {xuống} left {trái} other {phải}}",
+    "stickAny": "{side, select, left {cần trái} other {cần phải}}, mọi hướng",
     "pressThrottle": "Đạp chân ga",
     "holdButton": "Giữ {button}",
     "pushStick": "Đẩy {side, select, left {cần trái} other {cần phải}} {way, select, up {lên} down {xuống} left {trái} other {phải}}",
+    "pushStickAny": "Đẩy {side, select, left {cần trái} other {cần phải}} theo hướng bất kỳ",
     "clutchPedal": "bàn đạp côn",
     "button": "Nút {number}"
   },

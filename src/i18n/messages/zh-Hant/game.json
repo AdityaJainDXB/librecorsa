@@ -421,9 +421,11 @@
     "notSet": "未設定",
     "trigger": "扳機鍵",
     "stick": "{side, select, left {左} other {右}}搖桿{way, select, up {向上} down {向下} left {向左} other {向右}}",
+    "stickAny": "{side, select, left {左} other {右}}搖桿，任意方向",
     "pressThrottle": "踩下油門",
     "holdButton": "按住 {button}",
     "pushStick": "將{side, select, left {左} other {右}}搖桿{way, select, up {向上} down {向下} left {向左} other {向右}}推",
+    "pushStickAny": "將{side, select, left {左} other {右}}搖桿向任意方向推",
     "clutchPedal": "離合器踏板",
     "button": "按鈕 {number}"
   },

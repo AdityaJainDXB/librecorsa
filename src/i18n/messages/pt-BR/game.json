@@ -421,9 +421,11 @@
     "notSet": "não definido",
     "trigger": "gatilho",
     "stick": "analógico {side, select, left {esquerdo} other {direito}} {way, select, up {para cima} down {para baixo} left {para a esquerda} other {para a direita}}",
+    "stickAny": "analógico {side, select, left {esquerdo} other {direito}}, qualquer direção",
     "pressThrottle": "Pise no acelerador",
     "holdButton": "Segure {button}",
     "pushStick": "Empurre o analógico {side, select, left {esquerdo} other {direito}} {way, select, up {para cima} down {para baixo} left {para a esquerda} other {para a direita}}",
+    "pushStickAny": "Empurre o analógico {side, select, left {esquerdo} other {direito}} para qualquer lado",
     "clutchPedal": "pedal de embreagem",
     "button": "Botão {number}"
   },

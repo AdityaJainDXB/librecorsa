@@ -421,9 +421,11 @@
     "notSet": "nicht belegt",
     "trigger": "Trigger",
     "stick": "{side, select, left {linker} other {rechter}} Stick {way, select, up {hoch} down {runter} left {links} other {rechts}}",
+    "stickAny": "{side, select, left {linker} other {rechter}} Stick, jede Richtung",
     "pressThrottle": "Gas geben",
     "holdButton": "{button} halten",
     "pushStick": "Den {side, select, left {linken} other {rechten}} Stick {way, select, up {nach oben} down {nach unten} left {nach links} other {nach rechts}} drücken",
+    "pushStickAny": "Den {side, select, left {linken} other {rechten}} Stick in eine beliebige Richtung drücken",
     "clutchPedal": "Kupplungspedal",
     "button": "Taste {number}"
   },

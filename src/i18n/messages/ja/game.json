@@ -421,9 +421,11 @@
     "notSet": "未設定",
     "trigger": "トリガー",
     "stick": "{side, select, left {左} other {右}}スティック{way, select, up {上} down {下} left {左} other {右}}",
+    "stickAny": "{side, select, left {左} other {右}}スティック（全方向）",
     "pressThrottle": "スロットル操作",
     "holdButton": "{button} を長押し",
     "pushStick": "{side, select, left {左} other {右}}スティックを{way, select, up {上} down {下} left {左} other {右}}に倒す",
+    "pushStickAny": "{side, select, left {左} other {右}}スティックをどの方向にでも倒す",
     "clutchPedal": "クラッチペダル",
     "button": "ボタン {number}"
   },

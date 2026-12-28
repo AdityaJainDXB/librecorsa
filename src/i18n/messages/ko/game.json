@@ -421,9 +421,11 @@
     "notSet": "미지정",
     "trigger": "트리거",
     "stick": "{side, select, left {왼쪽} other {오른쪽}} 스틱 {way, select, up {위} down {아래} left {왼쪽} other {오른쪽}}",
+    "stickAny": "{side, select, left {왼쪽} other {오른쪽}} 스틱, 모든 방향",
     "pressThrottle": "스로틀 밟기",
     "holdButton": "{button} 길게 누르기",
     "pushStick": "{side, select, left {왼쪽} other {오른쪽}} 스틱을 {way, select, up {위로} down {아래로} left {왼쪽으로} other {오른쪽으로}} 밀기",
+    "pushStickAny": "{side, select, left {왼쪽} other {오른쪽}} 스틱을 아무 방향으로 밀기",
     "clutchPedal": "클러치 페달",
     "button": "버튼 {number}"
   },

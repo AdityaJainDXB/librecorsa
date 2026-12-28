@@ -36,6 +36,7 @@ import {
   PAD_ACTIONS,
   PAD_PEDALS,
   samePedalSource,
+  sharesWholeStick,
   RESERVED_CODES,
   DEFAULT_PAD_STEER_STICK,
   PAD_STEER_STICKS,
@@ -1268,6 +1269,7 @@ function parsePedalSource(v: unknown): PadPedalSource | null | undefined {
   if (!isObj(v)) return undefined;
   if (v.kind === "button" && index(v.button)) return { kind: "button", button: v.button as number };
   if (v.kind === "axis" && index(v.axis) && (v.sign === -1 || v.sign === 1)) return { kind: "axis", axis: v.axis as number, sign: v.sign };
+  if (v.kind === "stick" && (v.stick === "left" || v.stick === "right")) return { kind: "stick", stick: v.stick };
   return undefined;
 }
 
@@ -1275,7 +1277,8 @@ function parsePedalSource(v: unknown): PadPedalSource | null | undefined {
  * Each pedal's saved source; a missing or broken one takes its default. A pedal with a source by default (the throttle,
  * the brake) cannot be saved off the controller: null there takes the default too. While a stick steers on the right
  * (#342) no pedal stays on it: one there moves to the left stick (`pedalsOffSteerStick`); while phone tilt steers (no
- * stick owns steering), or with the left steering, the sources load as saved
+ * stick owns steering), or with the left steering, the sources load as saved, except that a whole-stick pedal never
+ * stays on a stick that steers and no other pedal stays on a stick a pedal has whole
  */
 function parsePedalSources(v: unknown, steerStick: PadSteerStick, opts?: { phoneTilt?: boolean }): PadPedalSources {
   let out = { ...DEFAULT_PAD_PEDAL_SOURCES };
@@ -1285,9 +1288,13 @@ function parsePedalSources(v: unknown, steerStick: PadSteerStick, opts?: { phone
     if (source !== undefined && (source !== null || DEFAULT_PAD_PEDAL_SOURCES[p] === null)) out[p] = source;
   }
   const active = activePadSteerStick(steerStick, opts);
-  if (active === "right") out = pedalsOffSteerStick(out, active);
+  const wholeStickSteers = PAD_PEDALS.some((p) => out[p]?.kind === "stick" && out[p].stick === active);
+  if (active === "right" || (active !== null && wholeStickSteers)) out = pedalsOffSteerStick(out, active);
+  // Only a hand-edited save has a whole stick under both main pedals: the brake goes back to a trigger
+  if (sharesWholeStick(out.throttle, out.brake)) out.brake = DEFAULT_PAD_PEDAL_SOURCES.brake;
   // A clutch on the throttle's or the brake's own source would open the clutch with every press of that pedal
-  if (out.clutch && (samePedalSource(out.clutch, out.throttle) || samePedalSource(out.clutch, out.brake))) out.clutch = null;
+  const clutch = out.clutch;
+  if (clutch && [out.throttle, out.brake].some((main) => samePedalSource(clutch, main) || sharesWholeStick(clutch, main))) out.clutch = null;
   return out;
 }
 

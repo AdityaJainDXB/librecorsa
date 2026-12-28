@@ -421,9 +421,11 @@
     "notSet": "sin asignar",
     "trigger": "gatillo",
     "stick": "stick {side, select, left {izquierdo} other {derecho}} {way, select, up {arriba} down {abajo} left {a la izquierda} other {a la derecha}}",
+    "stickAny": "stick {side, select, left {izquierdo} other {derecho}}, cualquier dirección",
     "pressThrottle": "Pisa el acelerador",
     "holdButton": "Mantén {button}",
     "pushStick": "Empuja el stick {side, select, left {izquierdo} other {derecho}} {way, select, up {hacia arriba} down {hacia abajo} left {a la izquierda} other {a la derecha}}",
+    "pushStickAny": "Empuja el stick {side, select, left {izquierdo} other {derecho}} hacia cualquier lado",
     "clutchPedal": "pedal de embrague",
     "button": "Botón {number}"
   },

@@ -1,4 +1,4 @@
-import { keyLabel, PAD_PEDALS, PAD_STEER_STICKS, pedalsOnTriggers, syncPedalsForSteerStick, type PadSteerStick } from "@/lib/input/bindings";
+import { freePedalButtons, keyLabel, PAD_PEDALS, PAD_STEER_STICKS, pedalsOnTriggers, pedalStick, syncPedalsForSteerStick, type PadSteerStick } from "@/lib/input/bindings";
 import { PAD_SENSITIVITY } from "@/lib/input/device-input";
 import { FREE_LOOK_RANGE_MAX, FREE_LOOK_RANGE_MIN, rightStickBusy } from "@/lib/input/free-look";
 import { PAD_BRAKE_CURVES } from "@/lib/input/pad-brake";
@@ -693,7 +693,7 @@ const feel = (env: SettingsEnv) => PAD_SENSITIVITY[env.settings.padSensitivity];
 /** With the pedals off the triggers (stick pedals), the triggers shift gears: nothing pulses in them */
 export const needsTriggerPedals = (env: SettingsEnv) =>
   pedalsOnTriggers(env.settings.padTuning.pedalSources) ? null : t("settings.off.triggerPedals");
-const onStick = (env: SettingsEnv) => PAD_PEDALS.some((p) => env.settings.padTuning.pedalSources[p]?.kind === "axis");
+const onStick = (env: SettingsEnv) => PAD_PEDALS.some((p) => pedalStick(env.settings.padTuning.pedalSources[p]) !== null);
 
 /**
  * The stick that steers (#342). While a stick steers, stick pedals never share it: moving the steering onto the stick
@@ -715,7 +715,8 @@ export const steerStick = choice("segmented", {
     env.update((s) => {
       const stick = id as PadSteerStick;
       const pedalSources = syncPedalsForSteerStick(s.padTuning.pedalSources, stick, { phoneTilt: s.padTuning.phoneTilt });
-      return { ...s, padTuning: { ...s.padTuning, steerStick: stick, pedalSources } };
+      // A pedal that had to go back to a trigger takes it from whatever was bound there
+      return { ...s, padButtons: freePedalButtons(s.padButtons, pedalSources), padTuning: { ...s.padTuning, steerStick: stick, pedalSources } };
     }),
   initial: () => DEFAULT_PLAYER_SETTINGS.padTuning.steerStick,
 });
@@ -1094,7 +1095,7 @@ export const phoneTilt = toggle({
       const pedalSources = on
         ? s.padTuning.pedalSources
         : syncPedalsForSteerStick(s.padTuning.pedalSources, s.padTuning.steerStick, { phoneTilt: false });
-      return { ...s, padTuning: { ...s.padTuning, phoneTilt: on, pedalSources } };
+      return { ...s, padButtons: freePedalButtons(s.padButtons, pedalSources), padTuning: { ...s.padTuning, phoneTilt: on, pedalSources } };
     });
   },
 });

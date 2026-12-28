@@ -421,9 +421,11 @@
     "notSet": "belum diatur",
     "trigger": "trigger",
     "stick": "stik {side, select, left {kiri} other {kanan}} ke {way, select, up {atas} down {bawah} left {kiri} other {kanan}}",
+    "stickAny": "stik {side, select, left {kiri} other {kanan}}, ke arah mana saja",
     "pressThrottle": "Tekan gas",
     "holdButton": "Tahan {button}",
     "pushStick": "Dorong stik {side, select, left {kiri} other {kanan}} ke {way, select, up {atas} down {bawah} left {kiri} other {kanan}}",
+    "pushStickAny": "Dorong stik {side, select, left {kiri} other {kanan}} ke arah mana saja",
     "clutchPedal": "pedal kopling",
     "button": "Tombol {number}"
   },
