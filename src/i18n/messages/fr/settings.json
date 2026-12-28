@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Témoins de régime"
     },
+    "hidFfbOnPage": {
+      "label": "Mode de compatibilité",
+      "hint": "Le retour de force par le navigateur fonctionne comme avant le 8 décembre. À essayer si votre volant devient mou ou se comporte bizarrement"
+    },
     "quality": {
       "label": "Qualité",
       "options": {

@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "RPM 라이트"
     },
+    "hidFfbOnPage": {
+      "label": "호환 모드",
+      "hint": "브라우저 포스 피드백을 12월 8일 이전 방식으로 실행합니다. 휠에 힘이 빠지거나 이상하게 움직이면 켜 보세요"
+    },
     "quality": {
       "label": "품질",
       "options": {

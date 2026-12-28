@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Đèn vòng tua"
     },
+    "hidFfbOnPage": {
+      "label": "Chế độ tương thích",
+      "hint": "Phản hồi lực qua trình duyệt chạy như trước ngày 8 tháng 12. Hãy thử nếu vô lăng bị nhẹ bẫng hoặc hoạt động bất thường"
+    },
     "quality": {
       "label": "Chất lượng",
       "options": {
