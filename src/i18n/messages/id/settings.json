@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Lampu RPM"
     },
+    "hidFfbOnPage": {
+      "label": "Mode kompatibilitas",
+      "hint": "Menjalankan force feedback lewat browser seperti sebelum 8 Desember. Coba kalau setirmu jadi lemas atau bertingkah aneh"
+    },
     "quality": {
       "label": "Kualitas",
       "options": {

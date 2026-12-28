@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Luces de revoluciones"
     },
+    "hidFfbOnPage": {
+      "label": "Modo de compatibilidad",
+      "hint": "El force feedback del navegador funciona como antes del 8 de diciembre. Pruébalo si tu volante se queda sin fuerza o hace cosas raras"
+    },
     "quality": {
       "label": "Calidad",
       "options": {

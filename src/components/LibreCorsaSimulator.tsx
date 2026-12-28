@@ -108,6 +108,7 @@ import { flyingLapKeyLabel } from "@/lib/input/flying-lap-key";
 import { isTouchDevice, resetTouchInput } from "@/lib/input/touch-input";
 import { parseTiltZero } from "@/lib/input/tilt-steer";
 import { isFatalHidStatus } from "@/lib/input/webhid-ffb";
+import { padUsbIds } from "@/lib/input/menu-gamepad";
 import { SIM_REALISM_FLAGS, type SimRealism } from "@/lib/sim/sim-realism";
 import { realismInForce, v4PhysicsRequested } from "@/lib/sim/v4-realism";
 import { brakeSetupOf } from "@/lib/input/v4-brake-map";
@@ -1350,11 +1351,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const handleSelectTurn = useCallback(
     (turnNumber: number) => {
       session?.unlockAudio();
-      if (!session || session.race.kind === "mp") return;
-      session.resetRun("teleport");
-      // Corner practice leaves the race: the field would otherwise lose track of the player's distance
-      if (session.race.kind === "ai") session.setRace({ kind: "practice" });
-      session.car.teleportToTurn(turnNumber);
+      session?.practiseCorner(turnNumber);
     },
     [session]
   );
@@ -3554,6 +3551,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const wantFriction = settings.wheel.ffbFriction > 0;
   const wantInertia = settings.wheel.ffbInertia > 0;
   useEffect(() => webHidFfb.setWantedConditions({ friction: wantFriction, inertia: wantInertia }), [wantFriction, wantInertia]);
+  // And the wheel that steers: of several granted force-feedback devices (active pedals, a second base), its own is set up
+  const steerPadId = settings.wheel.steer?.padId ?? null;
+  useEffect(() => webHidFfb.preferDevice(steerPadId ? padUsbIds(steerPadId) : null), [steerPadId]);
   useEffect(() => {
     if (!hidFfbWanted) {
       void webHidFfb.dispose();

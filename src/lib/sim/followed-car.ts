@@ -17,7 +17,7 @@ import { type CarDamageEffects, withDamage } from "./car-damage";
 import { DEFAULT_CHASSIS_SETUP, FUEL_LOAD, startingFuelKg } from "./car-setup";
 import { newCarChannels, newCarTelemetry } from "./car-telemetry";
 import type { ContactBox } from "./contact-box";
-import { AMBIENT_C, type CarSimProfile, type CarSpot, distanceSpot, type F12026CarSim, startSpot, TrackSampleGroundQuery, turnSpot } from "./f12026-car/F12026CarSim";
+import { AMBIENT_C, type CarSimProfile, type CarSpot, distanceSpot, type F12026CarSim, type SpotCar, startSpot, TrackSampleGroundQuery, turnSpot } from "./f12026-car/F12026CarSim";
 import { carCompoundSlots, compoundData, compoundForSlot, v4StartCompoundSlot, type CarPhysicsConfig } from "./f12026-car/F12026CarConfig";
 import { createGroundHit, type GroundQuery, type WallQuery } from "./f12026-car/TrackColliderQuery";
 import { createTyreRuntime, defaultColdPressurePsi, type FollowedPose, MIN_ROLLING_RADIUS_M, type TyreRuntime } from "./f12026-car/VehiclePhysics";
@@ -402,7 +402,7 @@ export class FollowedCar implements FieldSim {
 
   teleportToTurn(turnNumber: number): void {
     this.lineCrossingStartsLap = false;
-    this.put(turnSpot(this.track, this.line, turnNumber));
+    this.put(turnSpot(this.spotCar(), turnNumber));
   }
 
   /** Put back at a recorded pose (a rewind, a recovery) */
@@ -415,6 +415,21 @@ export class FollowedCar implements FieldSim {
     if (pose.pitLane === true && this.track.pitLane) this.telemetry.pitLane = { laneM: 0, offsetM: 0, inLimitZone: true };
   }
 
+  private spotCar(): SpotCar {
+    const ch = this.config.chassis;
+    const tyres = this.compoundData;
+    return {
+      ...this.source.spotCar(),
+      collider: this.collider,
+      walls: this.walls,
+      footprint: () => ({
+        halfWidthM: 0.5 * Math.max(ch.trackWidthFront + tyres.front.width, ch.trackWidthRear + tyres.rear.width),
+        frontM: ch.wheelbase * (1 - ch.frontWeightFraction),
+        rearM: ch.wheelbase * ch.frontWeightFraction,
+      }),
+    };
+  }
+
   private putOnGrid(flyingStart: boolean, gridSlot: number, fieldSize: number | undefined, raceStart: boolean): void {
     // A point-to-point course is driven from a standing start: its road ends behind the start line
     const pointToPoint = !!this.track.pointToPoint;
@@ -425,26 +440,7 @@ export class FollowedCar implements FieldSim {
     this.raceFuelOn = false;
     this.raceFuelLoad = null;
     this.fillFuel();
-    const source = this.source.spotCar();
-    const ch = this.config.chassis;
-    const tyres = this.compoundData;
-    this.put(
-      startSpot(
-        {
-          ...source,
-          collider: this.collider,
-          walls: this.walls,
-          footprint: () => ({
-            halfWidthM: 0.5 * Math.max(ch.trackWidthFront + tyres.front.width, ch.trackWidthRear + tyres.rear.width),
-            frontM: ch.wheelbase * (1 - ch.frontWeightFraction),
-            rearM: ch.wheelbase * ch.frontWeightFraction,
-          }),
-        },
-        flyingStart,
-        gridSlot,
-        fieldSize
-      )
-    );
+    this.put(startSpot(this.spotCar(), flyingStart, gridSlot, fieldSize));
     // From a race's standing start ahead of the line (some circuits paint the grid there) the first crossing ends lap 1
     this.lineCrossingStartsLap = !(raceStart && !flyingStart && !pointToPoint && this.s > 0 && this.s < this.track.totalLengthM * 0.5);
     this.simTimeMs = this.lapStartMs = 0;

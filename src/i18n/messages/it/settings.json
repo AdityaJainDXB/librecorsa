@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Luci dei giri"
     },
+    "hidFfbOnPage": {
+      "label": "Modalità compatibilità",
+      "hint": "Il force feedback dal browser funziona come prima dell'8 dicembre. Provala se il volante diventa molle o si comporta in modo strano"
+    },
     "quality": {
       "label": "Qualità",
       "options": {

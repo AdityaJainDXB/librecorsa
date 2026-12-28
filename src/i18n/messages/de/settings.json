@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "Drehzahllichter"
     },
+    "hidFfbOnPage": {
+      "label": "Kompatibilitätsmodus",
+      "hint": "Force Feedback über den Browser läuft wie vor dem 8. Dezember. Probiere es, wenn dein Lenkrad schlaff wird oder spinnt"
+    },
     "quality": {
       "label": "Qualität",
       "options": {

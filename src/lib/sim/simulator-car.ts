@@ -267,6 +267,7 @@ export interface SimulatorCar {
   resetToStartGrid(flyingStart?: boolean, gridSlot?: number, fieldSize?: number, raceStart?: boolean, fairStart?: boolean): void;
   /** Moved mid-lap; `keepTyres`: a rescue (marshals, race control, a stuck or lost car's own), on the set it has */
   teleportToDistance(sMeters: number, speedMs?: number, lateral?: number, keepTyres?: boolean): void;
+  /** Corner practice: rolling on the calm road before turn `turnNumber`'s braking zone (`cornerRunUpPoint`) */
   teleportToTurn(turnNumber: number): void;
   /**
    * Puts the car back at a recorded pose (world x, z and heading, + yaw = atan2(forward.x, forward.z)),
@@ -542,9 +543,56 @@ export function hotLapStartPoint(track: {
   totalLengthM: number;
   getSampleAtDistance(s: number): { optimalSpeedKmh: number; curvature: number };
 }): HotLapStart {
+  return calmRoadBefore(track, track.totalLengthM, HOT_LAP_LEAD_S, false);
+}
+
+/** Corner practice puts the car up to this much driving (s, at the circuit's speed there) before the corner's braking zone */
+const CORNER_LEAD_S = 4;
+/** ... and no further from the corner than this (m), on a shorter calm stretch if need be, where there is any that near */
+const CORNER_MAX_RUN_UP_M = 600;
+
+/** ... and at least this far past a point-to-point road's start line (m) */
+const START_LINE_MARGIN_M = 10;
+
+/**
+ * Where corner practice puts the car for turn `turnNumber`: on the calm road before the corner, or before the corners
+ * it is one complex with, ahead of where they are braked for (as `hotLapStartPoint` before the last corners). Never
+ * behind the start line of a point-to-point road, which ends there. Turn 0, or one the circuit has not, is its first sample
+ */
+export function cornerRunUpPoint(
+  track: {
+    totalLengthM: number;
+    pointToPoint?: unknown;
+    samples: readonly { s: number; turnNumber: number }[];
+    getSampleAtDistance(s: number): { optimalSpeedKmh: number; curvature: number };
+  },
+  turnNumber: number
+): HotLapStart {
+  const cornerS = (track.samples.find((x) => x.turnNumber === turnNumber) ?? track.samples[0]).s;
+  const roadM = track.pointToPoint ? Math.max(0, cornerS - START_LINE_MARGIN_M) : Infinity;
+  const near = calmRoadBefore(track, cornerS, CORNER_LEAD_S, true, Math.min(roadM, CORNER_MAX_RUN_UP_M));
+  return near.maxSpeedMs === undefined ? near : calmRoadBefore(track, cornerS, CORNER_LEAD_S, true, roadM);
+}
+
+/**
+ * The calm road before the corners that end at `endS` (m along the lap): up to `leadS` of driving before they begin.
+ * `inCorner`: `endS` is a corner's own start, not the end of a straight after them. `roadM`: how
+ * far behind `endS` it is looked for
+ */
+function calmRoadBefore(
+  track: {
+    totalLengthM: number;
+    getSampleAtDistance(s: number): { optimalSpeedKmh: number; curvature: number };
+  },
+  endS: number,
+  leadS: number,
+  inCorner: boolean,
+  roadM = Infinity
+): HotLapStart {
   const L = track.totalLengthM;
-  const maxD = Math.min(HOT_LAP_MAX_RUN_UP_M, L / 2);
-  const at = (d: number) => track.getSampleAtDistance(L - d);
+  const back = (d: number) => (endS - d < 0 ? endS - d + L : endS - d);
+  const maxD = Math.min(HOT_LAP_MAX_RUN_UP_M, L / 2, roadM);
+  const at = (d: number) => track.getSampleAtDistance(back(d));
   const braking = (d: number) => at(d - HOT_LAP_STEP_M).optimalSpeedKmh < at(d).optimalSpeedKmh - HOT_LAP_DECEL_KMH;
   const curved = (d: number) => Math.abs(at(d).curvature) > FLYING_STRAIGHT_MAX_CURV;
   // Busy (`d` m before the line): braking, or in a bend longer than a kink
@@ -564,14 +612,14 @@ export function hotLapStartPoint(track: {
     i = j;
   }
   const minLeadAt = (d: number) => Math.max(HOT_LAP_MIN_LEAD_M, (HOT_LAP_MIN_LEAD_S * at(d).optimalSpeedKmh) / 3.6);
-  const wantLeadAt = (d: number) => Math.max(HOT_LAP_MIN_LEAD_M, (HOT_LAP_LEAD_S * at(d).optimalSpeedKmh) / 3.6);
+  const wantLeadAt = (d: number) => Math.max(HOT_LAP_MIN_LEAD_M, (leadS * at(d).optimalSpeedKmh) / 3.6);
   // The final straight, back to the last corner's exit
   let i = 0;
-  while (i <= n && !busy[i]) i++;
+  while (!inCorner && i <= n && !busy[i]) i++;
   // No corner within reach (a test straight): at speed, a little before the line
-  if (i > n) {
+  if (!inCorner && i > n) {
     const lead = Math.min(maxD, wantLeadAt(0));
-    return { s: L - lead, entryS: L - lead, leadM: 0 };
+    return { s: back(lead), entryS: back(lead), leadM: 0 };
   }
   // Through the last corners, back to calm road long enough to settle on: each calm stretch behind them in turn
   let best: { entry: number; calm: number } | null = null;
@@ -584,11 +632,11 @@ export function hotLapStartPoint(track: {
     const calm = (i - from) * HOT_LAP_STEP_M - (i <= n ? HOT_LAP_EXIT_MARGIN_M : 0);
     if (calm >= minLeadAt(entry)) {
       const leadM = Math.min(calm, wantLeadAt(entry));
-      return { s: L - entry - leadM, entryS: L - entry, leadM };
+      return { s: back(entry + leadM), entryS: back(entry), leadM };
     }
     if (calm >= HOT_LAP_FALLBACK_CALM_M && (!best || calm / minLeadAt(entry) > best.calm / minLeadAt(best.entry))) best = { entry, calm };
   }
-  if (best) return { s: L - best.entry - best.calm, entryS: L - best.entry, leadM: best.calm };
+  if (best) return { s: back(best.entry + best.calm), entryS: back(best.entry), leadM: best.calm };
   // No calm road at all (a kart-like infield): at a crawl from the straightest spot of the last corners (over the
   // metres it rolls hands-off), so the car still earns its speed at the line by accelerating out of them
   const bendAhead = (d: number) => {
@@ -596,11 +644,11 @@ export function hotLapStartPoint(track: {
     for (let k = 0; k <= HOT_LAP_CRAWL_RUN_M; k += HOT_LAP_STEP_M) c = Math.max(c, Math.abs(at(d - k).curvature));
     return c;
   };
-  let straightest = HOT_LAP_FALLBACK_CALM_M;
-  for (let d = straightest; d <= Math.min(HOT_LAP_FALLBACK_SEARCH_M, L / 3); d += HOT_LAP_STEP_M) {
+  let straightest = Math.min(HOT_LAP_FALLBACK_CALM_M, roadM);
+  for (let d = straightest; d <= Math.min(HOT_LAP_FALLBACK_SEARCH_M, L / 3, roadM); d += HOT_LAP_STEP_M) {
     if (bendAhead(d) < bendAhead(straightest) - 1e-4) straightest = d;
   }
-  return { s: L - straightest, entryS: L - straightest, leadM: 0, maxSpeedMs: HOT_LAP_CRAWL_MS };
+  return { s: back(straightest), entryS: back(straightest), leadM: 0, maxSpeedMs: HOT_LAP_CRAWL_MS };
 }
 
 /**

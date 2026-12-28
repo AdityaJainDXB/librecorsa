@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "转速灯"
     },
+    "hidFfbOnPage": {
+      "label": "兼容模式",
+      "hint": "浏览器力反馈按 12 月 8 日之前的方式运行。方向盘没有力或表现异常时可以试试"
+    },
     "quality": {
       "label": "画质",
       "options": {

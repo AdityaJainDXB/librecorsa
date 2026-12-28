@@ -547,6 +547,10 @@
     "revLeds": {
       "label": "轉速燈"
     },
+    "hidFfbOnPage": {
+      "label": "相容模式",
+      "hint": "瀏覽器力回饋以 12 月 8 日之前的方式運作。方向盤沒有力或表現異常時可以試試"
+    },
     "quality": {
       "label": "畫質",
       "options": {

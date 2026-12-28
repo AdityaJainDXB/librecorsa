@@ -34,6 +34,8 @@ const BOX_ALONG_M = 2.6;
 const BOX_ACROSS_M = 2.0;
 /** Called in: from this far before the lane leaves the road, the HUD shows the way in (m) */
 const APPROACH_M = 600;
+/** Each required stop not made by the player's flag in a race against the AI, and a broken two-compound rule (s) */
+const MISSED_AT_FLAG_S = 30;
 /** The released car's green light (s) */
 const RELEASE_S = 2.5;
 
@@ -59,6 +61,14 @@ export interface PitStepResult {
   speeding: boolean;
   /** The crew finished this frame: fit `compound`, repair when `repair` */
   serviced: { compound: TireCompound; repair: boolean } | null;
+}
+
+/** What the player's flag costs a race that broke its stop rules: time added, for stops not made or one compound only */
+export interface MissedAtFlag {
+  reason: "pit_stop_missed" | "compound_rule_missed";
+  seconds: number;
+  /** Stops not made (0 for the compound rule) */
+  stops: number;
 }
 
 /** A tyre change: most stops clean, some with a sticky wheel nut (s) */
@@ -108,6 +118,9 @@ export class PitStopManager {
   private towedIn = false;
   /** Under tow (car-recovery.ts): the seconds left of it, of how many. The car is held as while the crew works */
   private tow: { leftS: number; totalS: number } | null = null;
+  /** The race of this run has been seen under way (`judgeAtFlag`) */
+  private raceSeen = false;
+  private judged = false;
   private readonly compoundsUsed = new Set<TireCompound>();
   private readonly strategy: PitStrategyState;
   /** The player's box (index into `lane.boxes`) */
@@ -213,6 +226,7 @@ export class PitStopManager {
     this.tow = null;
     this.speedingCount = 0;
     this.stopsMade = 0;
+    this.raceSeen = this.judged = false;
     this.compoundsUsed.clear();
     this.strategy.boxRequested = false;
     if (compound) {
@@ -221,6 +235,26 @@ export class PitStopManager {
     } else {
       this.compoundsUsed.add(this.strategy.nextCompound);
     }
+  }
+
+  /**
+   * The race's stop rules at the player's flag, told once a run: every required stop not made is time added, and so is
+   * an open-wheel dry race run on one compound. `race` is the race's standing as the last frame left it. On a restart
+   * that is still the finished race before this one, with this run's stops already back at none, so a result counts
+   * only once the run's own race has been seen on its lights or under way (#709: +60 s as the next race started).
+   */
+  judgeAtFlag(race: { phase: "lights" | "racing" | "finished"; results?: readonly { isPlayer: boolean }[] } | undefined): MissedAtFlag | null {
+    if (!race) return null;
+    if (race.phase !== "finished") {
+      this.raceSeen = true;
+      return null;
+    }
+    if (!this.raceSeen || this.judged || !race.results?.some((r) => r.isPlayer)) return null;
+    this.judged = true;
+    const stops = this.stopsRequired - this.stopsMade;
+    if (stops > 0) return { reason: "pit_stop_missed", seconds: MISSED_AT_FLAG_S * stops, stops };
+    if (this.twoDryCompoundsRequired && !twoDryCompoundRuleSatisfied(this.compoundsUsed)) return { reason: "compound_rule_missed", seconds: MISSED_AT_FLAG_S, stops: 0 };
+    return null;
   }
 
   update(f: PitFrame): PitStepResult {
