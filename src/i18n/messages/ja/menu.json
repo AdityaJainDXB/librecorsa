@@ -7,7 +7,7 @@
     "raceAiDetail": "{opponents}台のAI · {laps, plural, other {#ラップ}} · {skill}{start}",
     "raceAiPickCircuit": "先にサーキットを選択",
     "freeRoamDownload": "{map} · ダウンロード {mb} MB",
-    "freeRoamDevice": "パソコン専用",
+    "freeRoamDevice": "ヘッドセット非対応",
     "multiplayer": "マルチプレイ",
     "multiplayerEntered": "エントリー済み",
     "multiplayerInLobby": "ロビーに{count}人",

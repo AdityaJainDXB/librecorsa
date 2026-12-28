@@ -7,7 +7,7 @@
     "raceAiDetail": "{opponents} IA · {laps, plural, one {# vuelta} other {# vueltas}} · {skill}{start}",
     "raceAiPickCircuit": "Elige antes un circuito",
     "freeRoamDownload": "{map} · descarga de {mb} MB",
-    "freeRoamDevice": "Solo en un ordenador",
+    "freeRoamDevice": "No disponible en visores",
     "multiplayer": "Multijugador",
     "multiplayerEntered": "Inscrito",
     "multiplayerInLobby": "{count} en la sala",

@@ -7,7 +7,7 @@
     "raceAiDetail": "{opponents} YZ · {laps, plural, one {# tur} other {# tur}} · {skill}{start}",
     "raceAiPickCircuit": "Önce bir pist seç",
     "freeRoamDownload": "{map} · {mb} MB indirme",
-    "freeRoamDevice": "Yalnızca bilgisayarda",
+    "freeRoamDevice": "Başlıklarda yok",
     "multiplayer": "Çok Oyunculu",
     "multiplayerEntered": "Katıldın",
     "multiplayerInLobby": "Lobide {count}",

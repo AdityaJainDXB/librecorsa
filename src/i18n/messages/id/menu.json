@@ -7,7 +7,7 @@
     "raceAiDetail": "{opponents} AI · {laps, plural, other {# lap}} · {skill}{start}",
     "raceAiPickCircuit": "Pilih sirkuit dulu",
     "freeRoamDownload": "{map} · unduhan {mb} MB",
-    "freeRoamDevice": "Hanya di komputer",
+    "freeRoamDevice": "Tidak tersedia di headset",
     "multiplayer": "Multipemain",
     "multiplayerEntered": "Terdaftar",
     "multiplayerInLobby": "{count} di lobi",
