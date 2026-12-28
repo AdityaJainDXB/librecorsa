@@ -198,6 +198,7 @@ Invalid laps display **Invalid: track limits**, **Invalid: touched a barrier** o
 - **`GOAT` badge:** Held dynamically by the driver(s) leading **Most decorated** (most finished-week golds, then silvers, then bronzes; requires at least one gold; shared on exact ties).
 - **`Fastest Lap` record holders:** Holding P1 on a contested open board (at least **5 unique drivers** on an official circuit and shipping physics revision) awards a Fastest Lap record and ranks you in the Hall of Fame overall and by car class.
 - **`S.T.I.G.` and `OG` badges:** **`S.T.I.G.`** marks the live Middle Gear P1 holder; **`OG`** marks drivers who posted a lap on Physics V1.
+- **`Circuit creator` badge:** Given by hand to someone who made a circuit that is in the game. Its tooltip names the circuit or circuits. It is not the `Creator` badge, which only LibreCorsa's own maker wears.
 
 ## Public stats
 
