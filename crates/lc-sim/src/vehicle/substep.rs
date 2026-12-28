@@ -793,6 +793,7 @@ impl VehiclePhysics {
             // V4: the water under each strip
             let mut wv4: Option<WetV4Output> = None;
             // V4: the brush's longitudinal and cornering slip stiffness this sub-step, and total patch sliding power
+            let mut output_mz = 0.0;
             let mut v4_stiffness = [0.0f64; 2];
             let mut v4_patch_power_w = 0.0;
             // The driver's share of this wheel's steer angle (the rest is toe and compliance)
@@ -1063,6 +1064,11 @@ impl VehiclePhysics {
                     self.v4.patch_mz[i] = v4o.mz_align;
                     w.mz = v4o.mz_align;
                     w.mz_rack = -v4o.fy * rack_pneumatic_trail(v4_half_length_m, v4o.slip_norm);
+                    // Keep the measured rack and patch channels intact. Shape only what goes to the wheel.
+                    if w.is_front {
+                        let theta = crate::v4::brush_v4::rack_output_theta(v4o.slip_norm);
+                        output_mz = if theta == v4o.slip_norm { w.mz_rack } else { -v4o.fy * rack_pneumatic_trail(v4_half_length_m, theta) };
+                    }
                     w.mx = v4o.mx_overturn;
                     w.pneumatic_trail_m = v4o.pneumatic_trail_m;
                     w.sliding_fraction = v4o.sliding_fraction;
@@ -1179,7 +1185,7 @@ impl VehiclePhysics {
                     caster_trail_m: kin.kingpin_trail_m,
                 };
                 let inboard = if w.is_left { -1.0 } else { 1.0 };
-                let loads = TyreLoads { fx, fy, fz, mz: w.mz_rack + w.mz_twist_rack, mx: w.mx };
+                let loads = TyreLoads { fx, fy, fz, mz: (if v4 { output_mz } else { w.mz_rack }) + w.mz_twist_rack, mx: w.mx };
                 let tyre_kingpin_nm = kingpin_moment_nm(ex.to_array(), ey.to_array(), ez.to_array(), n.to_array(), fw.to_array(), lw.to_array(), inboard, w.steer_rad, w.loaded_radius, &kp_geo, &loads);
                 w.gyro_steer_nm = self.wheel_gyro_steer_nm(&w, fw);
                 // A kerb's hit pushes the patch back at the scrub radius
@@ -1306,7 +1312,13 @@ impl VehiclePhysics {
         }
         // The rim feels the driver's share of the rack torque, the power steering's assist taking the rest
         let driver_nm = driver_rack_torque_nm(ffb_mz, self.velocity.dot(self.ez), self.power_steering.as_ref());
-        self.telemetry.ffb_torque_norm = clamp(driver_nm / self.ffb_reference_nm, -1.0, 1.0);
+        let u = driver_nm / self.ffb_reference_nm;
+        self.telemetry.ffb_torque_norm = if self.model == PhysicsModel::V4 && u.abs() > 0.70 {
+            let d = u.abs() - 0.70;
+            u.signum() * (0.70 + 0.30 * d / (0.30 + d))
+        } else {
+            clamp(u, -1.0, 1.0)
+        };
         self.ffb_sum += self.telemetry.ffb_torque_norm;
         self.ffb_samples += 1;
         self.ffb_step_sum += self.telemetry.ffb_torque_norm;

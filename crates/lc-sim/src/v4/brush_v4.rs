@@ -152,6 +152,17 @@ pub fn rack_pneumatic_trail(a: f64, theta: f64) -> f64 {
     (a / 3.0) * crate::steering_torque::rack_trail_share(js::max(0.0, theta), false)
 }
 
+/// Optional rack output shoulder. Both intervals join the base curve with its original slope.
+#[must_use]
+pub fn rack_output_theta(theta: f64) -> f64 {
+    if theta > 0.5 && theta < 1.0 {
+        let x = if theta < 0.75 { 4.0 * (theta - 0.5) } else { 4.0 * (theta - 0.75) };
+        theta - 0.64 * x * x * (1.0 - x) * (1.0 - x)
+    } else {
+        theta
+    }
+}
+
 /// The strips' loads: their shares of `fz`, each raised by the road standing `strip_dz` higher under it, held above
 /// [`MIN_STRIP_SHARE`] and summing to `fz`.
 #[must_use]
@@ -594,6 +605,23 @@ mod tests {
         let l = strip_loads(4000.0, &[1.0 / 3.0; 3], &[0.004, 0.0, -0.004], 90_000.0);
         assert!(l[0] > l[1] && l[1] > l[2]);
         assert!((l[0] + l[1] + l[2] - 4000.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn output_shoulder_keeps_a_single_progressive_fall() {
+        let mut last = f64::INFINITY;
+        for k in 320..=1000 {
+            let u = f64::from(k) / 1000.0;
+            let t = rack_pneumatic_trail(0.08, rack_output_theta(u));
+            let m = force_share(u) * t;
+            assert!(t >= rack_pneumatic_trail(0.08, u));
+            assert!(m <= last);
+            last = m;
+        }
+        for u in [0.0, 0.3, 0.5, 0.75, 1.0, 1.5] {
+            assert_eq!(rack_output_theta(u), u);
+        }
+        assert!((rack_output_theta(0.625) - 0.585).abs() < 1e-12);
     }
 
     #[test]
