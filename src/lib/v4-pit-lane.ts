@@ -157,8 +157,9 @@ export class V4PitLane {
     const inLane = this.state !== null;
     let onLap = false;
     if (!inLane && !f.offTrack && f.surfaceCodes) for (let i = 0; i < 4 && !onLap; i++) onLap = onLapGround(f.surfaceCodes[i]);
-    // Back on the lap once its middle is: a wheel over the exit road's line is still a car coming out
-    if (onLap && this.offRoadM <= 0) this.visit = false;
+    // Back on the lap once its middle is: with a wheel over the pit road's line it is still coming out, or turning in
+    onLap = onLap && this.offRoadM <= 0;
+    if (onLap) this.visit = false;
     let off = f.offTrack && !inLane && !(this.visit && this.besideLane());
     if (this.entryVerdictS > 0) {
       this.entryVerdictS = Math.max(0, this.entryVerdictS - Math.max(0, f.dtS));

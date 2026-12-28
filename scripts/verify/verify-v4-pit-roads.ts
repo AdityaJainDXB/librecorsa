@@ -126,6 +126,11 @@ console.log("the entry road");
   const entry = lanePoint(lane.leaveM + 40);
   check("... and in the lane nothing is deleted", !at(v4, entry.x, entry.z, { off: true }) && v4.pitLane !== null);
 
+  // A wheel over the line on the way in: the car's middle is still past the edge
+  const wheel = new V4PitLane();
+  at(wheel, e.x, e.z, { off: true });
+  check("one wheel back over the line on the way in: it still waits", !at(wheel, e.x, e.z, { off: false, codes: [0, 3, 3, 3] }) && !at(wheel, entry.x, entry.z, { off: true }));
+
   const back = new V4PitLane();
   at(back, e.x, e.z, { off: true });
   let frames = 0;
