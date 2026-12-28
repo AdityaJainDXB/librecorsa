@@ -106,6 +106,7 @@
       "bronze": "Đ",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "ĐUA",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "Vật lý V1",
       "bulb": "Ý tưởng cho game",
       "creator": "Đã tạo ra game",
+      "circuitCreator": "Đã làm một đường đua trong game",
       "goat": "Tay đua giàu thành tích nhất",
       "stig": "P1 Middle Gear Lap Board",
       "supporter": "Ủng hộ game"

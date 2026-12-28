@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "الأعظم",
+      "circuitCreator": "حلبة",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} zero {FL×#} one {FL} two {FL×#} few {FL×#} many {FL×#} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "فيزياء V1",
       "bulb": "فكرة للعبة",
       "creator": "صنع اللعبة",
+      "circuitCreator": "صنع حلبة في اللعبة",
       "goat": "السائق الأكثر تتويجًا",
       "stig": "P1 في Middle Gear Lap Board",
       "supporter": "يدعم اللعبة"

@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "TRACK",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "Physics V1",
       "bulb": "Contributed an idea",
       "creator": "Created LibreCorsa",
+      "circuitCreator": "Made a circuit in the game",
       "goat": "Most decorated driver",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "Supports LibreCorsa"

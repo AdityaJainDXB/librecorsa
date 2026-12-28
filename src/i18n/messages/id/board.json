@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "TREK",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "Fisika V1",
       "bulb": "Ide game",
       "creator": "Membuat game ini",
+      "circuitCreator": "Membuat sirkuit di game ini",
       "goat": "Pembalap peraih medali terbanyak",
       "stig": "P1 Middle Gear Lap Board",
       "supporter": "Mendukung game ini"

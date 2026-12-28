@@ -106,6 +106,7 @@
       "bronze": "铜",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "赛道",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "物理 V1",
       "bulb": "游戏点子",
       "creator": "打造本游戏",
+      "circuitCreator": "制作了游戏中的一条赛道",
       "goat": "奖牌最多的车手",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "赞助本游戏"

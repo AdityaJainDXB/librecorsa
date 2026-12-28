@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "PİST",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {FL} other {FL×#}}",
@@ -137,6 +138,7 @@
       "og": "Fizik V1",
       "bulb": "Oyun fikri",
       "creator": "Oyunu yaptı",
+      "circuitCreator": "Oyundaki bir pisti yaptı",
       "goat": "En çok madalyalı pilot",
       "stig": "Middle Gear Lap Board P1",
       "supporter": "Oyunu destekliyor"

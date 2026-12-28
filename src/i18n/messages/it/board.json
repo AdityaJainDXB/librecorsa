@@ -106,6 +106,7 @@
       "bronze": "B",
       "og": "OG",
       "goat": "GOAT",
+      "circuitCreator": "PISTA",
       "stig": "S.T.I.G."
     },
     "flCompact": "{count, plural, =1 {GV} other {GV×#}}",
@@ -137,6 +138,7 @@
       "og": "Fisica V1",
       "bulb": "Idea per il gioco",
       "creator": "Ha creato il gioco",
+      "circuitCreator": "Ha creato un circuito del gioco",
       "goat": "Pilota più decorato",
       "stig": "P1 del Middle Gear Lap Board",
       "supporter": "Sostiene il gioco"
