@@ -24,6 +24,7 @@ import { SHARED_DRIVER_URL } from "@/lib/render/shared-driver-hands";
 import { F1_WHEEL_DASH_URLS } from "@/lib/render/simhub-dash/choices";
 import { TYRE_WRAP_FILES } from "@/lib/render/tyre-wrap";
 import { CIRCUIT_VENUES, TRACKS, VENUE_HERO_WIDTHS, venueHeroUrl } from "@/lib/track-registry";
+import { roadBakeUrl } from "@/lib/road-bakes";
 import { venueModelFiles } from "@/lib/venue-models";
 
 /** The site's hosted folders (crates/lc-desktop `HOSTED_FOLDERS`): everything else comes with the pages */
@@ -163,6 +164,7 @@ export async function offlineFiles(readJson: ReadJson = fetchJson): Promise<Offl
       add(pair.layoutUrl);
       add(pair.sharedUrl);
     }
+    add(roadBakeUrl(track.id));
     for (const screen of CIRCUIT_SCREENS[track.id] ?? []) {
       add(screen.webm);
       add(screen.mp4);
@@ -199,7 +201,7 @@ export async function offlineFiles(readJson: ReadJson = fetchJson): Promise<Offl
   for (const track of TRACKS) {
     if (!venueModelFiles(track.id)) continue;
     for (const url of [...files]) {
-      if (url.startsWith(`/tracks/${track.id}/${track.id}.`) && url.endsWith(".glb") && !url.includes(".layout.") && !url.includes(".shared.")) files.delete(url);
+      if (url.startsWith(`/tracks/${track.id}/${track.id}.`) && url.endsWith(".glb") && !url.includes(".layout.") && !url.includes(".shared.") && !url.includes(".road.")) files.delete(url);
     }
   }
   return { files: [...files], unreadable };

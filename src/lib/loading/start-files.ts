@@ -9,6 +9,7 @@ import { modelBuildUrl } from "@/lib/model-builds";
 import { ktx2Expected } from "@/lib/render/ktx2";
 import { loadCarChoice } from "@/lib/settings/car-choice";
 import { loadOnboarded, loadPlayerSettings } from "@/lib/settings/player-settings";
+import { roadBakeUrl } from "@/lib/road-bakes";
 import { ACTIVE_TRACK_ID, getActiveTrackMetadata } from "@/lib/track-data";
 import { isFreeRoamMap } from "@/lib/track-registry";
 import { venueModelFiles } from "@/lib/venue-models";
@@ -31,6 +32,8 @@ function circuitFiles(): string[] {
   const split = venueModelFiles(ACTIVE_TRACK_ID);
   const ktx2 = ktx2Expected();
   const scenery = (mesh?.scenery ?? []).map((file) => (ktx2 ? ktx2SceneryUrl(file) : undefined) ?? file);
+  const road = roadBakeUrl(ACTIVE_TRACK_ID);
+  if (road) scenery.push(road);
   if (ktx2) {
     const one = (quality === "high" || quality === "ultra" ? ktx2HiresModelUrl(url) : undefined) ?? ktx2ModelUrl(url);
     if (one) return [one, ...scenery];
