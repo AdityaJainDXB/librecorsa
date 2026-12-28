@@ -7,7 +7,7 @@
     "raceAiDetail": "{opponents} KI · {laps, plural, one {# Runde} other {# Runden}} · {skill}{start}",
     "raceAiPickCircuit": "Erst Strecke wählen",
     "freeRoamDownload": "{map} · {mb} MB Download",
-    "freeRoamDevice": "Nur am Computer",
+    "freeRoamDevice": "Nicht auf Headsets",
     "multiplayer": "Mehrspieler",
     "multiplayerEntered": "Angemeldet",
     "multiplayerInLobby": "{count} in der Lobby",
