@@ -181,7 +181,7 @@ async function main(): Promise<void> {
   const badge: DriverBadge = { type: "circuit_creator", count: 1, note: "Mugello" };
   check("types: the Worker and the game list the same ones", SERVER_BADGE_TYPES.join(",") === BADGE_TYPES.join(","), BADGE_TYPES.join(","));
   check("types: given by hand on both sides", SERVER_MANUAL_BADGE_TYPES.join(",") === MANUAL_BADGE_TYPES.join(",") && MANUAL_BADGE_TYPES.includes("circuit_creator"));
-  check("order: right after the Creator, ahead of every medal", BADGE_TYPES[0] === "creator" && BADGE_TYPES[1] === "circuit_creator" && BADGE_TYPES.indexOf("circuit_creator") < BADGE_TYPES.indexOf("weekly_gold"));
+  check("order: after the Creator and the GOAT, ahead of every medal", BADGE_TYPES[0] === "creator" && BADGE_TYPES[2] === "circuit_creator" && BADGE_TYPES.indexOf("circuit_creator") < BADGE_TYPES.indexOf("weekly_gold"));
   const all = BADGE_TYPES.map((type) => ({ type, count: 1 }));
   check("order: the game sorts as the list reads", sortBadges([...all].reverse()).map((b) => b.type).join(",") === BADGE_TYPES.join(","));
 

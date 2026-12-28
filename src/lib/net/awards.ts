@@ -35,7 +35,7 @@ import {
   type VehicleClassId,
 } from "@/lib/cars/vehicle-class";
 
-const TYPES = ["creator", "circuit_creator", "goat", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
+const TYPES = ["creator", "goat", "circuit_creator", "stig", "weekly_gold", "weekly_silver", "weekly_bronze", "track_record", "og", "bulb", "supporter"] as const;
 export type BadgeType = (typeof TYPES)[number];
 /** In the order they are shown (ORDER below) */
 export const BADGE_TYPES: readonly BadgeType[] = TYPES;
@@ -168,8 +168,8 @@ export interface HallOfFameAnswer {
   recordHolders: HallOfFameRecordHolders;
 }
 
-/** The badge order everywhere, as BADGE_TYPES: the Creator and Circuit creator (who the driver is) first, the GOAT, The Stig, then medals, best first */
-const ORDER: Record<BadgeType, number> = { creator: 0, circuit_creator: 1, goat: 2, stig: 3, weekly_gold: 4, weekly_silver: 5, weekly_bronze: 6, track_record: 7, og: 8, bulb: 9, supporter: 10 };
+/** The badge order everywhere, as BADGE_TYPES: the Creator (who the driver is) first, the GOAT, the Circuit creator, The Stig, then medals, best first */
+const ORDER: Record<BadgeType, number> = { creator: 0, goat: 1, circuit_creator: 2, stig: 3, weekly_gold: 4, weekly_silver: 5, weekly_bronze: 6, track_record: 7, og: 8, bulb: 9, supporter: 10 };
 export const sortBadges = (badges: readonly DriverBadge[]): DriverBadge[] => [...badges].sort((a, b) => ORDER[a.type] - ORDER[b.type]);
 
 const BADGE_NAME: Record<BadgeType, string> = {
