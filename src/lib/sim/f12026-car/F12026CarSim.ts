@@ -119,7 +119,7 @@ import {
 } from './brake-hydraulics';
 import { createGroundHit, type GroundHit, type GroundQuery, PIT_MARGIN_SOURCE, type TrackSurfaceKind, type WallQuery } from './TrackColliderQuery';
 import { trackColliders } from '../track-colliders';
-import { AI_LITE_LEVERS, defaultColdPressurePsi, type FollowedPose, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
+import { AI_LITE_LEVERS, type FollowedPose, MIN_ROLLING_RADIUS_M, type VehicleEvent, type VehicleInputs, VehiclePhysics } from './VehiclePhysics';
 import type { ContactBox } from '../contact-box';
 import { contactBoxOfBody } from './body-outline';
 import { KERB_PROFILE_L, kerbProfileM, surfaceRippleM } from '../track-surfaces';
@@ -2914,23 +2914,24 @@ export class F12026CarSim implements SimulatorCar {
     if (this.config.electricDrive?.accounting) this.vehicle.ersEnergyJ = this.config.ers.ERS_MAX_CHARGE;
   }
 
-  private defaultColdPsiForCompound(): number {
-    return defaultColdPressurePsi(this.compoundData);
+  /** What the compound on now comes at, front and rear, whatever it is set to */
+  private ownColdPressures(): WheelPressures {
+    return axlePressures(this.vehicle.ownColdPressurePsi(0), this.vehicle.ownColdPressurePsi(1));
   }
 
   set tireCompound(compound: TireCompound) {
-    const prevDefault = this.defaultColdPsiForCompound();
+    const prevDefault = this.ownColdPressures();
     const deltas = { ...this.coldPsi };
-    for (const k of ["fl", "fr", "rl", "rr"] as const) deltas[k] -= prevDefault;
+    for (const k of ["fl", "fr", "rl", "rr"] as const) deltas[k] -= prevDefault[k];
     // A compound the car has no slot for (another car's super soft) is its soft
     this.compound = this.config.compoundSlots[compound] ? compound : 'soft';
     this.vehicle.setCompound(compoundForSlot(this.config.compoundSlots, this.compound));
     this.refreshBrakingGuide(this.lastGuideWaterMm, true);
-    const nextDefault = this.defaultColdPsiForCompound();
+    const nextDefault = this.ownColdPressures();
     const pr = this.profile;
     for (const k of ["fl", "fr", "rl", "rr"] as const) {
       // Clamped as the setup sheet states it (as setTyreSetup does), kept at the tyres' own reference temperature
-      const sheet = clamp(this.setupPsi(nextDefault + deltas[k], true), pr.coldPsiRange[0], pr.coldPsiRange[1]);
+      const sheet = clamp(this.setupPsi(nextDefault[k] + deltas[k], true), pr.coldPsiRange[0], pr.coldPsiRange[1]);
       this.coldPsi[k] = pr.setupPressureRefC === undefined ? Math.round(sheet * 10) / 10 : this.setupPsi(sheet, false);
     }
     this.applyColdPressures();
@@ -2960,6 +2961,15 @@ export class F12026CarSim implements SimulatorCar {
     this.config.brakes.front_bias = frontShare;
     this.vehicle.ebbUser = 0;
     this.telemetry.liveTuner = this.getLiveTunerState();
+  }
+
+  /** V4 drives the car, whose slicks come at these cold pressures; a pressure the player has set stays */
+  public useV4ColdPressures(psi: readonly [number, number] | undefined): void {
+    if (!psi) return;
+    this.vehicle.setSlickColdPressures(psi[0], psi[1]);
+    const next = this.ownColdPressures();
+    for (const k of ["fl", "fr", "rl", "rr"] as const) if (this.ownPsi[k]) this.coldPsi[k] = next[k];
+    this.applyColdPressures();
   }
 
   public getLiveTunerState(): LiveTunerState {

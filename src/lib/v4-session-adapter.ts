@@ -289,11 +289,13 @@ export interface V4PlayOptions {
   /** The road's temperature the track evolution starts from (°C; default `DEFAULT_BASE_TRACK_TEMP_C`) */
   baseTrackTempC?: () => number | null;
   /**
-   * The circuit as V4's AI track (`aiTrackJson`, v4-field-link.ts) for a car whose rules go by its place on the lap
-   * (flaps, a lap's energy): V4 has no other place for it, so without this no DRS or Straight Mode zone ever opens and
-   * a lap's energy is never reset. Null: a car with no such rules
+   * The circuit as V4's AI track (`aiTrackJson`, v4-field-link.ts): the car's place on the lap. V4 has no other place for
+   * it, so without this every tyre has the grip of an even road, no DRS or Straight Mode zone ever opens and a lap's
+   * energy is never reset. Null: none
    */
   lapTrack?: () => string | null;
+  /** The racing line of the car set up (`fieldLine`, v4-field-link.ts), where the road's rubber lies for it; null: none */
+  playerLine?: () => Float64Array | null;
   /**
    * What the session has told the game's car (v4-session-inputs.ts), read each frame and sent to the sim when it
    * changes: the TS car's `v4SessionState`, the circuit it was built with (`v4CircuitRules`, once per circuit) and the
@@ -418,6 +420,8 @@ export class V4PlaySession {
   private spawnedVehicle: VehicleModelId | null = null;
   /** The converted car's own physics car 0 was spawned on */
   private spawnedOwn: CarSimProfile | null = null;
+  /** The car whose racing line V4 has been given */
+  private lineOf: VehicleModelId | null = null;
   private spawnedChassis: ChassisSetup | null = null;
   private registered = new Set<number>();
   /** V4 has measured what its driver may plan the spawned car's own physics on */
@@ -486,7 +490,16 @@ export class V4PlaySession {
   private fxReady = false;
   private drawnTel: V4VisualBase["telemetry"] | null = null;
   /** What `drawnVisuals` hands the bridge: the TS car's corners and telemetry, the driven wheels of the car V4 runs */
-  private readonly visualBase: { telemetry: V4VisualBase["telemetry"]; tyreVisuals?: V4VisualBase["tyreVisuals"]; maxSteerAngleRad: number; drivenWheels: readonly [number, number]; dryMassKg?: number; pageLapClock?: boolean; rules2026?: boolean } = {
+  private readonly visualBase: {
+    telemetry: V4VisualBase["telemetry"];
+    tyreVisuals?: V4VisualBase["tyreVisuals"];
+    maxSteerAngleRad: number;
+    drivenWheels: readonly [number, number];
+    dryMassKg?: number;
+    pageLapClock?: boolean;
+    rules2026?: boolean;
+    lowGrip?: boolean;
+  } = {
     telemetry: null as unknown as V4VisualBase["telemetry"],
     tyreVisuals: undefined,
     maxSteerAngleRad: 0,
@@ -1267,7 +1280,7 @@ export class V4PlaySession {
    * its telemetry (v4-visual-bridge.ts), or null when the TS car gives no corner mounting points (the rig then seats
    * the wheels on the road as before). Call only after `drawnPose()` gave true
    */
-  drawnVisuals(pos: Vec3Like, quat: QuatLike, base: V4VisualBase, ground: GroundQuery | null, dtS: number): V4VisualBridge | null {
+  drawnVisuals(pos: Vec3Like, quat: QuatLike, base: V4VisualBase, ground: GroundQuery | null, dtS: number, lowGrip?: boolean): V4VisualBridge | null {
     const p = this.pose;
     this.drawnTel = null;
     this.fxReady = false;
@@ -1283,6 +1296,7 @@ export class V4PlaySession {
     // With the page's lap clock, the sectors are that clock's too (never the sim's beside the page's lap time)
     vb.pageLapClock = this.drive.sabHud?.hasLapClock === true;
     vb.rules2026 = config ? config.ers.regulations === "f1-2026" : undefined;
+    vb.lowGrip = lowGrip;
     const tyres = this.visual.update(p, pos, quat, vb, ground, dtS, this.hudReadings(), this.drive.sabHud?.raw ?? null);
     this.drawnTel = this.visual.telemetry;
     if (this.drawnTel) this.hudTold?.setBrakeSlip(worstBrakingSlip(this.drawnTel, V4_BRAKE_PEAKS));
@@ -1452,6 +1466,18 @@ export class V4PlaySession {
     }
   }
 
+  /** The car's racing line for V4 (`playerLine`), once for each car */
+  private sendPlayerLine(vehicle: VehicleModelId): void {
+    if (vehicle === this.lineOf) return;
+    this.lineOf = vehicle;
+    try {
+      const line = this.opts.playerLine?.() ?? null;
+      if (line !== null) this.drive.setPlayerLine(line);
+    } catch (err) {
+      this.log.warn("[sim] V4: the car's racing line was not taken; the road's rubber lies along its middle:", err);
+    }
+  }
+
   /** The car's place on the lap for V4 (`lapTrack`), once; a sim that won't take it drives the car without */
   private async sendLapTrack(): Promise<void> {
     // (the world keeps one for the cars after; one a field sent has its lines after it, which a second would forget)
@@ -1489,6 +1515,7 @@ export class V4PlaySession {
     const newCar = vehicle !== this.spawnedVehicle || own !== this.spawnedOwn;
     const config = own?.config ?? CAR_CONFIGS[vehicle];
     // Before the spawn, and before any field's lines go in (`load_ai_track_json` forgets them)
+    this.sendPlayerLine(vehicle);
     await this.sendLapTrack();
     if (newCar || this.visual.driveline === null) {
       this.visual.turbo = config?.engine.turbo ? new V4Turbo(config) : null;

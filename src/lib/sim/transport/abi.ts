@@ -46,7 +46,7 @@ export const SAB_FIELD_CMD_OFFSET = 27_456;
 export const SAB_TOTAL_BYTES = 27_648;
 
 /** SHA-256 of `layoutFingerprintText()`, pinned in abi.rs (`PINNED_LAYOUT_SHA256`) */
-export const EXPECTED_ABI_SHA256 = 'fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695';
+export const EXPECTED_ABI_SHA256 = '7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16';
 
 // ---- field tables
 
@@ -280,7 +280,21 @@ export const HudFrame = defineStruct('HudFrame', 1536, 64, [
   ['track_limit_flags', 1176, 'u32', 1],
   /** Max signed metres each wheel's inboard edge exceeded track limits [FL, FR, RL, RR] */
   ['wheel_off_edge_m', 1180, 'f32', 4],
-  ['_reserved', 1196, 'u8', 340],
+  ['total_power_kw', 1196, 'f32', 1],
+  /** J left of a capped lap's deployment; −1 on a car with no cap */
+  ['ers_deploy_left_j', 1200, 'f32', 1],
+  ['ers_recharge_left_j', 1204, 'f32', 1],
+  /** 0: no recharge limit, and no reading of what is left */
+  ['ers_recharge_limit_j', 1208, 'f32', 1],
+  ['brake_core_temp_c', 1212, 'f32', 4],
+  ['brake_pad_mu', 1228, 'f32', 4],
+  /** [corner][inner, mid, outer] */
+  ['tyre_band_wear', 1244, 'f32', 12],
+  /** 0..1: physical kerb hit level [FL, FR, RL, RR] */
+  ['wheel_kerb_hit', 1292, 'f32', 4],
+  /** Hz: physical kerb hit rate [left, right] */
+  ['kerb_hit_hz', 1308, 'f32', 2],
+  ['_reserved', 1316, 'u8', 220],
 ] as const);
 
 export const TrackSectorEntry = defineStruct('TrackSectorEntry', 32, 4, [

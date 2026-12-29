@@ -625,8 +625,28 @@ abi_struct! {
         track_limit_flags: u32 = 1176,
         /// m: max inboard tread distance past the track edge per wheel (FL, FR, RL, RR) since the last publish.
         wheel_off_edge_m: [f32; 4] = 1180,
+        /// kW: the drivetrain's power out of the gearbox, engine and motor together (`driveshaft_power_w`).
+        total_power_kw: f32 = 1196,
+        /// J: what is left of the lap's deployment on a car whose lap is capped, as far as the store holds it; −1 on a
+        /// car with no cap (under the 2026 rules the lap has none: the whole store is left).
+        ers_deploy_left_j: f32 = 1200,
+        /// J: what this lap may still recharge under the 2026 rules.
+        ers_recharge_left_j: f32 = 1204,
+        /// J: that recharge limit; 0 where the car has none, and no reading of what is left.
+        ers_recharge_limit_j: f32 = 1208,
+        /// °C: each brake disc's core, FL, FR, RL, RR.
+        brake_core_temp_c: [f32; 4] = 1212,
+        /// Each pad's friction as a share of its best (`mu_factor`), FL, FR, RL, RR.
+        brake_pad_mu: [f32; 4] = 1228,
+        /// 0 new .. 1 worn out, `[corner][inner, mid, outer]` as `tyre_surface_temp_c`: each tread band's wear
+        /// (`tyre_wear` is the three's mean).
+        tyre_band_wear: [[f32; 3]; 4] = 1244,
+        /// 0..1: each tyre's physical kerb hit level (`read_kerb_hits`), FL, FR, RL, RR.
+        wheel_kerb_hit: [f32; 4] = 1292,
+        /// Hz: each side's physical kerb hit rate (`read_kerb_hits`), [left, right].
+        kerb_hit_hz: [f32; 2] = 1308,
         /// Reserved.
-        _reserved: [u8; 340] = 1196,
+        _reserved: [u8; 220] = 1316,
     }
 }
 
@@ -1334,7 +1354,7 @@ mod tests {
 
     /// Pinned so any layout change is a deliberate, reviewed edit (an [`ABI_VERSION`] bump unless it only takes
     /// reserved bytes; see there). NEON-ARCH cross-checks this hash against the TS mirror.
-    const PINNED_LAYOUT_SHA256: &str = "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695";
+    const PINNED_LAYOUT_SHA256: &str = "7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16";
 
     #[test]
     fn layout_fingerprint() {

@@ -114,7 +114,7 @@ async fn launcher_identity_and_single_instance_probe() {
     assert_eq!(id["version"], lc_desktop::VERSION);
     assert_eq!(id["port"], p);
     assert_eq!(id["sidecar"], true);
-    assert_eq!(id["abiSha256"], "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695");
+    assert_eq!(id["abiSha256"], "7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16");
     assert_eq!(id["abiVersion"], 2);
     assert_eq!(id["ffb"], false);
     assert!(lc_desktop::server::is_launcher(p).await);

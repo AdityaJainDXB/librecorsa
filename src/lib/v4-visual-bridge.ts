@@ -88,6 +88,8 @@ export interface V4VisualBase {
   dryMassKg?: number;
   /** Whether the car's power unit runs the 2026 rules (the Boost and Overtake are two controls), from its config */
   rules2026?: boolean;
+  /** Race control's live Low Grip Conditions (overrides stale `telemetry.lowGrip` when the TS shadow step is skipped) */
+  lowGrip?: boolean;
 }
 
 /**
@@ -105,6 +107,9 @@ export type V4HudReadings = Pick<CarTelemetry, "mgukPowerKw" | "ersBatteryPercen
       | "wheelSlipAnglesDeg"
       | "wheelLoadsN"
       | "suspensionTravelMm"
+      | "frontDownforceN"
+      | "wheelKerbHit"
+      | "kerbHitHz"
       | "engineStalled"
       | "clutch"
       | "lapInvalid"
@@ -624,9 +629,9 @@ export class V4VisualBridge {
     if (hud) this.hudLapAndTyres(t, hud, base.pageLapClock ? null : raw ?? null);
     this.wallTime(t, raw ?? null);
     if (raw) this.simTimeMs = raw.simTimeS * 1000;
-    this.overtakeLamp(t, base.telemetry, raw ?? null);
+    this.overtakeLamp(t, base.telemetry, raw ?? null, base.lowGrip);
     if (raw) this.energy(t, base, raw);
-    this.neutral(t, base, pose, raw ?? null);
+    this.neutral(t, base, pose, hud ?? null, raw ?? null);
     return tyres;
   }
 
@@ -635,10 +640,11 @@ export class V4VisualBridge {
    * somewhere else on the lap. Off in Low Grip, where V4 gives none. In use by the driver's press or while the Automatic
    * Overtake fires. No state (not the 2026 rules): the TS car's
    */
-  private overtakeLamp(t: CarTelemetry, baseTel: CarTelemetry, raw: V4HudRaw | null): void {
+  private overtakeLamp(t: CarTelemetry, baseTel: CarTelemetry, raw: V4HudRaw | null, liveLowGrip?: boolean): void {
     const state = raw?.overtakeState ?? HUD_OVERTAKE_STATE.NONE;
     const v4 = state !== HUD_OVERTAKE_STATE.NONE;
-    t.overtakeAvailable = v4 ? state !== HUD_OVERTAKE_STATE.UNAVAILABLE && baseTel.lowGrip !== true : baseTel.overtakeAvailable;
+    const lowGrip = liveLowGrip ?? baseTel.lowGrip;
+    t.overtakeAvailable = v4 ? state !== HUD_OVERTAKE_STATE.UNAVAILABLE && lowGrip !== true : baseTel.overtakeAvailable;
     const auto = raw !== null && (raw.flagBits & HUD_FLAG.OVERTAKE_AUTO) !== 0;
     t.overtakeInUse = v4 ? state === HUD_OVERTAKE_STATE.IN_USE || auto : baseTel.overtakeInUse;
   }
@@ -904,11 +910,11 @@ export class V4VisualBridge {
   }
 
   /**
-   * What V4 doesn't publish: worked out from what it does (the turbo, the driveline, the tyres' dirt), else neutral
-   * rather than the shadow's (per-wheel kerb ridge hits: listeners fall back to the surfaces; the TC's throttle cut); car
-   * contacts V4's; the TC / ABS lamps V4's
+   * What V4 publishes through the HUD frame (front downforce, physical kerb hits) or works out from it (the turbo, the
+   * driveline, the tyres' dirt), else neutral rather than the shadow's (the TC's throttle cut; kerb hits/downforce when
+   * no HUD frame has arrived yet); car contacts V4's; the TC / ABS lamps V4's
    */
-  private neutral(t: CarTelemetry, base: V4VisualBase, pose: V4PoseLike, raw: V4HudRaw | null): void {
+  private neutral(t: CarTelemetry, base: V4VisualBase, pose: V4PoseLike, hud: V4HudReadings | null, raw: V4HudRaw | null): void {
     const baseTel = base.telemetry;
     const c = this.clock;
     const loaded = Number.isFinite(c[LOAD_T]);
@@ -931,12 +937,17 @@ export class V4VisualBridge {
     // Out of the pit box on the motor alone: the engine is off, and its speed reads none, as the TS car's
     t.iceOff = line !== null && line.electric;
     if (t.iceOff) t.rpm = 0;
-    t.wheelKerbHit = undefined;
-    t.kerbHitHz = undefined;
+    t.wheelKerbHit = hud?.wheelKerbHit;
+    t.kerbHitHz = hud?.kerbHitHz;
     // Car-to-car contact: V4's own with the cars of a V4 field (`contactSource`), never the shadow's
     t.carContact = this.contactSource?.() ?? undefined;
-    // (no front downforce from V4: the FFB's downforce compensation rests rather than follow the shadow's)
-    t.frontDownforceN = NaN;
+    // V4's front aero downforce from the HUD frame when finite; NaN (neutral compensation) otherwise, never the shadow's
+    // (in branches, never `hud?.frontDownforceN`: a double merged with undefined boxes 16 B on every frame drawn)
+    if (hud !== null && hud.frontDownforceN !== undefined && Number.isFinite(hud.frontDownforceN)) {
+      t.frontDownforceN = hud.frontDownforceN;
+    } else {
+      t.frontDownforceN = NaN;
+    }
     t.tireDirtyLevel = line !== null ? line.dirt : CLEAN_TYRES;
     const ch = baseTel.f12026;
     if (ch) {

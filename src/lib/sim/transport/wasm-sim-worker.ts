@@ -223,6 +223,7 @@ function vehicleCode(v: unknown): number {
 export const FIELD_CALLS: ReadonlySet<string> = new Set([
   "load_ai_track_json",
   "load_ai_line",
+  "set_road_line",
   "enable_ai_driver",
   "set_ai_driver_json",
   "disable_ai_driver",

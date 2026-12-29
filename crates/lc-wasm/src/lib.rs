@@ -195,8 +195,8 @@ impl WasmSimWorld {
         self.world.init_track_evolution(track_length_m, base_track_temp_c);
     }
 
-    /// The road's rubber at a start and its evolution's rate (`SimWorld::set_track_surface_json`): `{preset,
-    /// timeScale}`.
+    /// The road's rubber at a start, its evolution's rate, whether it is even and the rain on it
+    /// (`SimWorld::set_track_surface_json`): `{preset, timeScale, even?, rain?}`.
     ///
     /// # Errors
     /// JSON that is not a surface.
@@ -430,6 +430,15 @@ impl WasmSimWorld {
     /// No AI track, a bad id, or points that are not a line.
     pub fn load_ai_line(&mut self, line_id: u32, s_n: &[f64]) -> Result<u32, JsValue> {
         self.world.load_ai_line(line_id, s_n).map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// The line grid place `car_idx`'s car finds the road's rubber along while a player drives it
+    /// (`SimWorld::set_road_line`): one from [`Self::load_ai_line`], or 0, the middle of the road.
+    ///
+    /// # Errors
+    /// A bad index, or a line past the last.
+    pub fn set_road_line(&mut self, car_idx: u32, line_id: u32) -> Result<(), JsValue> {
+        self.world.set_road_line(car_idx as usize, line_id).map_err(|e| JsValue::from_str(&e))
     }
 
     /// Measure a private V4 flying lap from `{fuelKg, waterMm?}`, returning `{lapS, fuelKgPerLap}`.
@@ -668,7 +677,7 @@ mod tests {
         );
         assert_eq!(
             abi_layout_fingerprint_hex(),
-            "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695"
+            "7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16"
         );
         assert_eq!(abi_total_bytes(), 27_648);
         assert_eq!(wasm_has_threads(), cfg!(feature = "wasm-threads"));

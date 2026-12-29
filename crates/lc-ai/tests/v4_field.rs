@@ -963,8 +963,9 @@ fn places_from_the_page_are_read_whole_or_refused() {
 }
 
 /// The race over, its cars taken out without seating them: the player's next drive is the same to the last bit, and so
-/// is the next race's car at a place one left. With the road's rubber counted the drive agrees to a nanometre: a car
-/// seated on its springs still creeps, and lays a trace of rubber where it stands.
+/// is the next race's car at a place one left. With the road's rubber counted the drive agrees to a nanometre too: a car
+/// that has left gives its wake trail no pose of its own, so the cars still driving meet the same air either way, and
+/// leave the same road (retiring seats a car a hair from where withdrawing leaves it).
 #[test]
 fn a_withdrawn_car_leaves_the_next_drive_as_a_retired_one_does() {
     let after = |raced: &(SimWorld, Vec<u8>), out: fn(&mut SimWorld, usize)| {

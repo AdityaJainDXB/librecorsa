@@ -38,11 +38,12 @@ Structs are listed with dependencies first: `SimSharedHeader`, `InputCommand`, `
 `HudFrame`, `TrackSectorEntry`, `TrackSectorFluxBuffer`, then `SimSharedBuffer`. Nested arrays flatten, so
 `[[f32;3];4]` is `kind=f32 count=12` and `[[CarPoseFrame;20];3]` is `kind=CarPoseFrame count=60`.
 
-The SHA-256 of the text (14,783 bytes) is pinned on both sides:
+The SHA-256 of the text (15,367 bytes) is pinned on both sides:
 
-    fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695
+    7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16
 
-Any layout change means updating both sides, re-pinning the digest and bumping `ABI_VERSION`. The flag bits and the
+Any layout change means updating both sides and re-pinning the digest. Taking reserved bytes for a new field keeps
+`ABI_VERSION`; moving, resizing or removing a field bumps it. The flag bits and the
 WebSocket frame header below are outside the fingerprint, because they move no struct offsets.
 
 ## Constants
@@ -257,7 +258,20 @@ Every section offset is a multiple of 64.
 | 1156 | 4 | `coolant_temp_c` | f32 |
 | 1160 | 4 | `power_derate` | f32 |
 | 1164 | 4 | `brake_bias_front` | f32 |
-| 1168 | 368 | `_reserved` | u8[368] |
+| 1168 | 4 | `lost_recoveries` | u32 |
+| 1172 | 4 | `wall_contact_s` | f32 |
+| 1176 | 4 | `track_limit_flags` | u32 |
+| 1180 | 16 | `wheel_off_edge_m` | f32[4] |
+| 1196 | 4 | `total_power_kw` | f32 |
+| 1200 | 4 | `ers_deploy_left_j` | f32 (−1: the lap has no cap) |
+| 1204 | 4 | `ers_recharge_left_j` | f32 |
+| 1208 | 4 | `ers_recharge_limit_j` | f32 (0: no limit) |
+| 1212 | 16 | `brake_core_temp_c` | f32[4] |
+| 1228 | 16 | `brake_pad_mu` | f32[4] |
+| 1244 | 48 | `tyre_band_wear` | f32[12] ([corner][inner, mid, outer]) |
+| 1292 | 16 | `wheel_kerb_hit` | f32[4] (0..1, FL/FR/RL/RR) |
+| 1308 | 8 | `kerb_hit_hz` | f32[2] (Hz, [left, right]) |
+| 1316 | 220 | `_reserved` | u8[220] |
 
 ### TrackSectorEntry — 32 B, align 4
 

@@ -76,8 +76,11 @@ export interface V4FieldSession {
 const LINE_DS_M = 5;
 /** The line every AI car drives (`load_ai_line`'s id; 0 is V4's built-in centre line) */
 const FIELD_LINE_ID = 1;
-/** The line V4's driver takes the player's own car round on (`drivePlayer`): its own, a field or none */
-const PLAYER_LINE_ID = 2;
+/**
+ * The line V4's driver takes the player's own car round on (`drivePlayer`): its own, a field or none. Not the one the
+ * road's rubber lies along for that car (`PLAYER_LINE_ID`, v4-drive-controller.ts), which stays where it is
+ */
+const PLAYER_DRIVER_LINE_ID = 3;
 /** How long the first car waits for the quickest players' lines (ms): the circuit's own is driven where they aren't in */
 const PLAYER_LINES_WAIT_MS = 2000;
 /** The player's car's driver: its pace on the Autopilot key, and round to the pits after the flag (the slowest there is) */
@@ -997,11 +1000,11 @@ export class V4FieldLink implements V4FieldPort {
     await this.sendAiTrack(drive);
     // (its line again each time: a race since may have given V4 the circuit anew, without it)
     const path = await this.playersLine(plan === "measured" ? null : want.vehicle, want.line);
-    const line = this.aiTrack === "sent" && (await this.call(drive, "load_ai_line", [PLAYER_LINE_ID, fieldLine(this.track, want.line, path)]));
+    const line = this.aiTrack === "sent" && (await this.call(drive, "load_ai_line", [PLAYER_DRIVER_LINE_ID, fieldLine(this.track, want.line, path)]));
     // (a model's figures say nothing of a converted car: a careful share, on what V4 measured of it)
     const gripScale = plan === "measured" ? OWN_PHYSICS_PLAN_GRIP : this.planGrip(want.vehicle, want.line, path);
     const json = JSON.stringify({ skill, aggression: 0.5, ...(gripScale !== undefined ? { gripScale } : {}) });
-    if (line && (await this.call(drive, "enable_ai_driver", [0, PLAYER_LINE_ID, json]))) {
+    if (line && (await this.call(drive, "enable_ai_driver", [0, PLAYER_DRIVER_LINE_ID, json]))) {
       this.playerDriven = spawn;
       this.playerCoolDown = coolDown;
     } else this.playerRefused = spawn;
