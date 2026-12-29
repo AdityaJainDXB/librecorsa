@@ -1198,7 +1198,7 @@
     "layout": "Grand Prix",
     "country": "Italy",
     "city": "Scarperia e San Piero",
-    "lengthM": 5243.52,
+    "lengthM": 5247.59,
     "turns": 15,
     "direction": "clockwise",
     "dataUrl": "/tracks/mugello/track_data.json",
@@ -1210,7 +1210,7 @@
       "short": null,
       "license": "CC BY 4.0",
       "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
-      "note": "Kerbs, run-offs, painted lines and walls were measured on the aerial photo of Regione Toscana (Geoscopio WMS). Fonte dei dati: Regione Toscana."
+      "note": "The pit lane's lines and boards and the timing lines were measured on the aerial photo of Regione Toscana (Geoscopio WMS). Fonte dei dati: Regione Toscana."
     },
     "quality": "sim"
   }
