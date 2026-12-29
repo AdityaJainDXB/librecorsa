@@ -3796,6 +3796,18 @@ export class VehiclePhysics {
     return defaultColdPressurePsi(this.tyres[axle].data);
   }
 
+  /** Sets every slick's own cold pressure, front and rear (`pressureData.setPsi`); the rain tyres keep theirs */
+  public setSlickColdPressures(front: number, rear: number): void {
+    for (const t of Object.values(this.config.tyreCompounds)) {
+      if (t.wetTraits) continue;
+      t.pressureData.setPsi = front;
+      t.rearOverride = { ...t.rearOverride, pressureData: { ...t.rearOverride?.pressureData, setPsi: rear } };
+    }
+    // Made again from the data as it now is
+    this.tyreByCompound.clear();
+    this.tyres = this.tyreRuntimes(this.compound);
+  }
+
   /** Blanket (or garage) temperature, cold pressure that reaches the optimum with the core at the window centre */
   private setTyreBlanketState(): void {
     const discC =

@@ -6,7 +6,7 @@ LibreCorsa supports keyboards, gamepads, touch screens, and racing wheels with p
 
 Open **Settings** from the title menu or the pause menu (`Esc`, or `Menu` / `Options` on a controller).
 
-- **Where input settings are:** **Controls** has the tabs **Device**, **Keyboard**, **Controller**, and **Touch**. **Wheel & FFB** has wheel calibration, pedals, and force feedback. Driving assists live under **Driving**.
+- **Where input settings are:** **Controls** has the tabs **Device**, **Keyboard**, **Controller**, and **Touch**, plus **Phone Link** on Windows. **Wheel & FFB** has wheel calibration, pedals, and force feedback. Driving assists live under **Driving**.
 - **Active device:** Choose your driving device under **Controls > Device**. Viewing another input tab does not switch your active device.
 - **Connected devices:** Lists every controller and wheel visible to the browser. If yours is missing, press any button on it to wake it.
 - **Run setup:** Under **Controls > Device**, replays the first-launch wizard (device selection, calibration, assists, HUD layout, and driver profile).
@@ -109,6 +109,17 @@ Pressing gear up and gear down simultaneously shifts into neutral. All controlle
 - **Controller steering assist:** Under **Driving > Assists**. On by default, it caps steering lock to available front-tyre grip and helps catch slides. Fine-tune it under **Driving > Steering help**.
 
 ![Controls > Controller, scrolled to Button layout: GT style selected out of GT classic, Formula style, Forza style and Bumper shift, Pedals set to Triggers, and the button of each action below](media/controls/controller-layout.png)
+
+## Phone as a steering wheel (SteerLink)
+
+[SteerLink](https://steerlink.pages.dev/) by Hyeonwoo Im is a free Windows app that turns a phone into a wireless steering wheel. The PC sees it as an Xbox controller. It is a separate project with its own download and licence. On Windows, set it up under **Controls > Phone Link**:
+
+1. **Get SteerLink:** Install it on the PC you play on and follow its steps to pair your phone.
+2. **SteerLink controls:** Click **Apply**. The game then drives with a controller in the **Bumper shift** layout: left stick steers, `RT` and `LT` are throttle and brake, `RB` and `LB` change gear. This replaces your controller layout, and **Undo** puts the old one back until you reload the page.
+3. **Automatic gearbox:** Turn it off to change gear on your phone.
+4. **UDP telemetry:** Turn it on for SteerLink's shift lights and shift sound. SteerLink listens on port `20790`, the game's default. A browser cannot send UDP itself, so a [relay](TELEMETRY.md) has to run on the PC. The LibreCorsa desktop app includes one.
+
+**Input check** at the bottom of the tab shows the steering and pedals as the game reads them.
 
 ## DualSense and DualShock 4
 

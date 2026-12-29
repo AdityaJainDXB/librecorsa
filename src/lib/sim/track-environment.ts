@@ -211,10 +211,11 @@ export class TrackEnvironment {
   /** Water depth (mm) under `sim`, or `offLineM` off the racing line where deeper */
   private waterFor(sim: FieldSim, offLineM = 0): number {
     const w = this.weather;
-    const sample = this.track.getSampleAtDistance(sim.sMeters);
+    const p = this.places.get(sim) ?? sim;
+    const sample = this.track.getSampleAtDistance(p.sMeters);
     const lineM = aiLineOffsetM(sample);
-    const under = w.waterAt(sim.sMeters, sim.lateralOffsetM, lineM);
-    return offLineM > 0 ? Math.max(under, w.waterAt(sim.sMeters, lineM + offLineM, lineM)) : under;
+    const under = w.waterAt(p.sMeters, p.lateralOffsetM, lineM);
+    return offLineM > 0 ? Math.max(under, w.waterAt(p.sMeters, lineM + offLineM, lineM)) : under;
   }
 
   /**

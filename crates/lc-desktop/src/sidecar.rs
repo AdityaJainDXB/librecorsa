@@ -599,6 +599,10 @@ impl Session {
                 let n = self.world.load_ai_line(arg_u32(args, 0, name)?, &arg_f64_vec(args, 1, name)?)?;
                 json!(n)
             }
+            "set_road_line" => {
+                self.world.set_road_line(arg_usize(args, 0, name)?, arg_u32(args, 1, name)?)?;
+                Value::Null
+            }
             "enable_ai_driver" => {
                 self.world.enable_ai_driver_on_line(arg_usize(args, 0, name)?, arg_u32(args, 1, name)?, &arg_json(args, 2, name)?)?;
                 Value::Null
@@ -856,7 +860,7 @@ mod tests {
 
     #[test]
     fn fingerprint_is_the_pages() {
-        assert_eq!(abi_sha256_hex(), "fb79262de5717678c93232b912be186a15592c5bc1a5ceee0226c383ca40a695");
+        assert_eq!(abi_sha256_hex(), "7b72a6e351866c478a19e8eaff1e65b1ed5eeca63a186667140f8f130e9a7e16");
     }
 
     #[test]

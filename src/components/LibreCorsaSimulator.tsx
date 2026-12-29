@@ -3236,8 +3236,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * base revision
    */
   const loadTrialBoard = useCallback(
-    (trial: TimeTrialEvent, version: number = currentBoardBase(trial.trackId)) =>
-      fetchRemoteBoard(trial.trackId, trial.vehicle, { event: trial.id, name: settingsRef.current.profile.name, limit: 20, version }).catch(() => null),
+    (trial: TimeTrialEvent, version: number = currentBoardBase(trial.trackId), physics?: number) =>
+      fetchRemoteBoard(trial.trackId, trial.vehicle, { event: trial.id, name: settingsRef.current.profile.name, limit: 20, version, physics }).catch(() => null),
     []
   );
   // Which active time trial is currently being driven on track (for the HUD target card and diagnostics)
@@ -3359,7 +3359,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
         trackName: challengeTrackName(event.trackId),
         carTitle: weekCar(event).title,
         available: TRACKS.some((t) => t.id === event.trackId) && CARS.some((c) => c.physics === event.vehicle),
-        loadBoard: (version: number) => loadTrialBoard(event, version),
+        loadBoard: (version: number, physics?: number) => loadTrialBoard(event, version, physics),
         onDrive: () => queueGuard("timeTrial", () => goChallenge(event, null)),
       })),
     [openTrials, loadTrialBoard, queueGuard, goChallenge]

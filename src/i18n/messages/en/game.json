@@ -126,6 +126,7 @@
     "physicsNew": "Physics {version} (New)",
     "physicsOlderLaps": "Physics {version} · Older laps",
     "oldTrackLimits": "Old track limits",
+    "beforeNewTyres": "Before the new tyres",
     "oldLayout": "Old layout",
     "renameUnreachable": "Couldn't reach the online board. Try again in a moment",
     "renameFailed": "Couldn't change your name (error {status})",

@@ -126,6 +126,7 @@
     "physicsNew": "物理 {version}（新）",
     "physicsOlderLaps": "物理 {version} · 過去のラップ",
     "oldTrackLimits": "旧トラックリミット",
+    "beforeNewTyres": "新タイヤ導入前",
     "oldLayout": "旧レイアウト",
     "renameUnreachable": "オンラインボードに接続できませんでした。しばらくしてからもう一度お試しください。",
     "renameFailed": "名前を変更できませんでした（エラー {status}）",

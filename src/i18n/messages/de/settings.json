@@ -25,7 +25,8 @@
         "keyboard": "Tastatur",
         "controller": "Controller",
         "wheel": "Lenkrad",
-        "touch": "Touch"
+        "touch": "Touch",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force Feedback"
@@ -1365,6 +1366,28 @@
       "title": "Fahrhilfe",
       "resetWhat": "die Fahrhilfe"
     }
+  },
+  "phoneLink": {
+    "description": "Nutze dein Smartphone als kabelloses Lenkrad mit SteerLink, einer kostenlosen Windows-App von Hyeonwoo Im.",
+    "get": "SteerLink holen",
+    "getHint": "Installiere es auf diesem PC und folge den Schritten zum Koppeln deines Smartphones.",
+    "open": "Website öffnen",
+    "controls": "Steuerung",
+    "layout": "SteerLink-Steuerung",
+    "layoutHint": "Linker Stick lenkt, Trigger sind die Pedale, Bumper schalten. Ersetzt deine Controller-Belegung.",
+    "layoutReady": "Lenkung, Pedale und Gänge passen zu SteerLink.",
+    "applied": "Übernommen",
+    "apply": "Übernehmen",
+    "undo": "Rückgängig",
+    "gearboxHint": "Ist es aus, schaltest du am Smartphone.",
+    "shiftCues": "Schaltlichter und Schaltton",
+    "telemetryHint": "Sendet Live-Telemetrie an SteerLink, damit dein Smartphone den Schaltpunkt anzeigt und hörbar macht.",
+    "portHint": "Die Telemetrie geht an Port {port}. SteerLink lauscht auf {steerLinkPort}.",
+    "usePort": "{port} verwenden",
+    "relayReady": "Die Telemetrie wird gesendet, während du fährst.",
+    "relayTaken": "Ein anderer LibreCorsa-Tab sendet Telemetrie. Schließe ihn und lade diese Seite neu.",
+    "relayOff": "Keine Bridge",
+    "relayOffLine": "Für die Telemetrie muss auf diesem PC eine Bridge laufen. Die LibreCorsa-<link>Desktop-App</link> enthält eine."
   },
   "display": {
     "layout": {

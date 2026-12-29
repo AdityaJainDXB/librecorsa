@@ -23,6 +23,7 @@ use lc_sim::PhysicsModel;
 use lc_sim::brake_hydraulics::abs_wheel_slip;
 use lc_sim::vehicle::state::WheelState;
 use lc_sim::vehicle::{VehicleInputs, VehiclePhysics};
+use lc_track::{TrackEvolution, TrackEvolutionSample};
 
 use crate::beside::BesideSpeeds;
 use crate::energy_rules::ErsIntent;
@@ -30,6 +31,7 @@ use crate::js;
 use crate::planner::{DrivePlan, G};
 use crate::spline::{AiTrack, sample_grid};
 use crate::wet_plan::{WaterWatch, rubber_grip};
+use crate::world::share_of_best;
 
 /// A car's place on the lap for the others to read (`(s, lateral, speed)`), and how fast it moves across the road (m/s,
 /// + right).
@@ -174,7 +176,10 @@ const AI_ABS_V4_TARGET: f64 = 0.95;
 const AI_ABS_V4_TARGET_REAR: f64 = 0.85;
 const AI_ABS_V4_KP: f64 = 0.3;
 const AI_ABS_V4_KI: f64 = 10.0;
-const AI_ABS_V4_FLOOR: f64 = 0.2;
+/// The least pressure the valve leaves a wheel, as for the player's ABS (`AidControl::abs_floor`): low enough that the
+/// lightest wheel can be let back to its peak. At 0.2 the inside front of a braked turn, carrying about 1 kN, stayed
+/// locked; 0.15 still did
+const AI_ABS_V4_FLOOR: f64 = 0.12;
 /// Reference speed (m/s) for V4 AI-ABS plant-gain scheduling: wheel slip rate per unit brake scales as μ / v,
 /// so scaling the PI gain down with speed below this and inversely with pad μ keeps loop gain uniform.
 const AI_ABS_V4_REF_SPEED_MS: f64 = 20.0;
@@ -184,6 +189,11 @@ const AI_ABS_V4_SPEED_GAIN_MIN: f64 = 0.4;
 /// every bit). Read whole, the 0-3 % a field's tyres move through on a start changed every car's pace, and on a 20-car
 /// Istanbul start one car ran into another at 3.4 m/s.
 const TYRE_GRIP_UNFELT: f64 = 0.01;
+/// How many places of the road ahead a V4 driver reads its grip at, how far ahead at the most (m), and how many 500 Hz
+/// steps pass between two readings (the road 200 m on is the same 20 ms later).
+const ROAD_READ_POINTS: usize = 5;
+const ROAD_READ_M: f64 = 200.0;
+pub(crate) const ROAD_READ_STEPS: u64 = 10;
 /// The share of an axle's load on its outside wheel in a fast turn (this model's own, a GT3's at about 1.5 g).
 const OUTSIDE_LOAD: f64 = 0.75;
 
@@ -211,9 +221,21 @@ fn projected_line_miss(away: f64, outward: f64, clearance: f64, half_track: f64)
 /// its loaded front reached 143 °C and 0.90 of its grip, and on a 100 m ring at the plan's speed it ran 1.5 m wide of
 /// its line.
 pub(crate) fn tyre_condition_grip(w: &[WheelState; 4]) -> Option<f64> {
+    weaker_axle(w, w.each_ref().map(|q| q.condition_grip))
+}
+
+/// The share of its grip the rubber and the marbles under a V4 car leave it now (its weaker axle's); its plan was measured
+/// with all of it.
+fn road_grip_here(v: &VehiclePhysics) -> f64 {
+    weaker_axle(&v.wheels, v.wheel_evo_grip).unwrap_or(1.0)
+}
+
+/// `grip`, a share per wheel (LF, RF, LR, RR), of the weaker axle: each axle's two wheels weighted by their load; none
+/// while an axle is off the ground.
+fn weaker_axle(w: &[WheelState; 4], grip: [f64; 4]) -> Option<f64> {
     let axle = |a: usize, b: usize| {
         let fz = w[a].fz + w[b].fz;
-        if fz > 1.0 { Some((w[a].fz * w[a].condition_grip + w[b].fz * w[b].condition_grip) / fz) } else { None }
+        if fz > 1.0 { Some((w[a].fz * grip[a] + w[b].fz * grip[b]) / fz) } else { None }
     };
     let g = js::min(axle(0, 1)?, axle(2, 3)?);
     if g.is_finite() && g > 0.0 { Some(g) } else { None }
@@ -310,6 +332,9 @@ pub struct AiDriverState {
     pub abs_when_held: bool,
     /// Its tyres' grip as it first drove ([`tyre_condition_grip`]; 0 until then), kept through a reset.
     pub tyre_grip_ref: f64,
+    /// V4: the share of its grip the road's rubber, marbles and wet groove leave it on its way to the next corner; its
+    /// plan was measured with all of it ([`Self::read_road`]). `None` until it has read it, or with no track evolution (1).
+    pub road_grip: Option<f64>,
     /// The water it plans on, and the plan it was given to go back to ([`crate::wet_plan`]); its `plan` is that one's
     /// line at the speeds the water leaves it.
     pub water: WaterWatch,
@@ -350,6 +375,7 @@ impl AiDriverState {
             beside: None,
             abs_when_held: false,
             tyre_grip_ref: 0.0,
+            road_grip: None,
             water: WaterWatch::default(),
         }
     }
@@ -360,6 +386,33 @@ impl AiDriverState {
         let (tyre_grip_ref, water) = (self.tyre_grip_ref, core::mem::take(&mut self.water));
         *self = Self::new(Arc::clone(&self.plan), self.cfg);
         (self.tyre_grip_ref, self.water) = (tyre_grip_ref, water);
+    }
+
+    /// V4: reads the road it is about to drive ([`Self::road_grip`]), as a driver sees the marbles and knows the rubber:
+    /// the least grip under its two sides where it aims to be, from here to where it would stand still braking at its
+    /// limit (at [`ROAD_READ_POINTS`] places, [`ROAD_READ_M`] at the most). It brakes for a corner on the grip of the
+    /// corner and of the way there, not on the grip under it now.
+    pub(crate) fn read_road(&mut self, t: &AiTrack, e: &TrackEvolution, v: &VehiclePhysics, s: f64, severity: f64) {
+        let speed = v.speed_ms();
+        let stop = speed * speed / (2.0 * js::max(1.0, self.plan.limits.braking(speed, G)));
+        let step = js::min(ROAD_READ_M, stop) / (ROAD_READ_POINTS - 1) as f64;
+        let half = 0.25 * (v.config.chassis.track_width_front + v.config.chassis.track_width_rear);
+        // As wet as its own tyres have it (the car's `wetness` alone is 0 on a road given only its depth of water)
+        let wetness = (0..4).map(|i| v.wheel_wetness(i)).sum::<f64>() / 4.0;
+        let mut at = TrackEvolutionSample::default();
+        let mut least = f64::INFINITY;
+        for i in 0..ROAD_READ_POINTS {
+            let there = s + step * i as f64;
+            let line = sample_grid(&self.plan.n, there, self.plan.ds) + self.cfg.line_offset_m;
+            let n = self.lane_at(t, there, self.lane);
+            let mut sum = 0.0;
+            for side in [-half, half] {
+                e.sample_into(there, n + side, line, wetness, severity, &mut at);
+                sum += share_of_best(at.grip_multiplier, wetness);
+            }
+            least = js::min(least, 0.5 * sum);
+        }
+        self.road_grip = Some(if least.is_finite() { js::clamp(least, 0.5, 1.0) } else { 1.0 });
     }
 
     /// Its line at `s` (m, + right): the plan's, its standing offset, and its owner's bias held to the road (or to
@@ -852,7 +905,7 @@ impl AiDriverState {
             let share = v.wheels[2..].iter().fold(0.0, |m, q| js::max(m, q.slip_angle_rad.abs() / js::max(0.02, q.peak_slip_angle_rad)));
             let near = js::min(1.0, (share - WET_REAR_SLIP[0]) / (WET_REAR_SLIP[1] - WET_REAR_SLIP[0]));
             if near > 0.0 {
-                let grip = plan.limits.lateral(speed, G) * js::min(1.0, tyre_condition_grip(&v.wheels).unwrap_or(1.0) * rubber);
+                let grip = plan.limits.lateral(speed, G) * js::min(1.0, tyre_condition_grip(&v.wheels).unwrap_or(1.0) * rubber * road_grip_here(v));
                 let most = (WET_TURN_MOST[0] + (WET_TURN_MOST[1] - WET_TURN_MOST[0]) * near) * grip / js::max(25.0, speed * speed);
                 kappa = js::clamp(kappa, -most, most);
             }
@@ -914,13 +967,20 @@ impl AiDriverState {
         let skill = if plan.limits.wet.is_some() { js::min(1.0, self.cfg.skill) } else { self.cfg.skill };
         // A flat tyre or a bent corner: at the grip its worse axle has left with that wheel on the outside of the turn
         let tyre_grip = if v.model == PhysicsModel::V4 { tyre_grip * damaged_axle_grip(&v.damage_grip) } else { tyre_grip };
+        // V4: the road's own grip, less than its plan counts on wherever its rubber is not all down, on marbles and on a
+        // wet groove: ahead of it in its pace, under it in its guard
+        let (tyre_grip_now, tyre_grip) = if v.model == PhysicsModel::V4 {
+            (tyre_grip_now * road_grip_here(v), tyre_grip * self.road_grip.unwrap_or(1.0))
+        } else {
+            (tyre_grip_now, tyre_grip)
+        };
         let pace = if df_lost > 0.0 && df_lost.is_finite() {
             let aero_share = js::max(0.0, 1.0 - plan.limits.lateral(0.0, G) / plan.limits.lateral(speed, G));
             skill * js::max(0.5, 1.0 - aero_share * df_lost).sqrt()
         } else {
             skill
         };
-        let pace = if tyre_grip < 1.0 { pace * tyre_grip.sqrt() } else { pace };
+        let pace = if tyre_grip == 1.0 { pace } else { pace * tyre_grip.sqrt() };
         let alien = js::clamp((self.cfg.skill - 0.95) / 0.1, 0.0, 1.0);
         let lead = js::max(3.0, speed * 0.15);
         // The pedals' feed-forward is a share of what a whole pedal does on a dry road, on a wet one too

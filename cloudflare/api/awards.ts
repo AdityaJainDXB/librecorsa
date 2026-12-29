@@ -47,7 +47,7 @@
  * and there are no badges given by hand.
  */
 import trackIndex from "../../public/tracks/index.json";
-import { CIRCUIT_REVISION_STEP, PHYSICS_VERSIONS, shippingLapPhysicsVersion } from "../../src/lib/sim/lap-types";
+import { CAR_REVISION_STEP, CIRCUIT_REVISION_STEP, mostCarRevisions, PHYSICS_VERSIONS, shippingLapPhysicsVersion } from "../../src/lib/sim/lap-types";
 import { isVehicleModelId, type VehicleModelId } from "../../src/types/f1";
 import { VEHICLE_CLASS_IDS, vehicleClassOf, type VehicleClassId } from "../../src/lib/cars/vehicle-class";
 import { MIDDLE_GEAR_CHALLENGE, challengeAt } from "../../src/lib/net/weekly-challenge";
@@ -256,18 +256,21 @@ export function tallyRecordHolders(
 }
 
 /**
- * The named physics version of a lap revision: "v1", "v2" (the circuit's restarts and the LC26's and LC-LMDH's offsets
- * set aside), else "r<n>" for a revision older than every named one
+ * The named physics version of a lap revision: "v1", "v2" (the circuit's restarts, the cars' own and the LC26's and
+ * LC-LMDH's offsets set aside), else "r<n>" for a revision older than every named one
  */
 export function physicsIdOf(revision: number): string {
   const p = ((revision % CIRCUIT_REVISION_STEP) + CIRCUIT_REVISION_STEP) % CIRCUIT_REVISION_STEP;
-  const named = PHYSICS_VERSIONS.find(
-    (v) =>
-      p === v.physics ||
-      p === v.physics + v.lc26Offset ||
-      ("priorLc26Offsets" in v && v.priorLc26Offsets.some((o) => p === v.physics + o)) ||
-      p === v.physics + v.lmdhOffset ||
-      ("priorLmdhOffsets" in v && v.priorLmdhOffsets.some((o) => p === v.physics + o)),
+  const named = PHYSICS_VERSIONS.find((v) =>
+    // With none of a car's own restarts under that version, or some (src/lib/car-board-resets.ts)
+    Array.from({ length: mostCarRevisions(v.physics) + 1 }, (_, n) => p - CAR_REVISION_STEP * n).some(
+      (q) =>
+        q === v.physics ||
+        q === v.physics + v.lc26Offset ||
+        ("priorLc26Offsets" in v && v.priorLc26Offsets.some((o) => q === v.physics + o)) ||
+        q === v.physics + v.lmdhOffset ||
+        ("priorLmdhOffsets" in v && v.priorLmdhOffsets.some((o) => q === v.physics + o)),
+    ),
   );
   return named ? named.name.toLowerCase() : `r${p}`;
 }

@@ -1834,6 +1834,18 @@ export class SimVisualFxManager {
   }
 
   /**
+   * A car's rig onto its peer's newest place, between this frame's pose of it and the draw (the V4 AI cars, placed again
+   * from the player's late pose), carried `leadS` on by its velocity (Predict display time)
+   */
+  public moveOpponent(peer: InterpolatedPeerState, leadS: number): void {
+    const root = this.opponentCars.get(peer.peerId)?.rig.root;
+    if (!root) return;
+    root.position.copy(peer.position);
+    if (leadS > 0 && peer.linearVelocity) root.position.addScaledVector(peer.linearVelocity, leadS);
+    root.quaternion.copy(peer.quaternion);
+  }
+
+  /**
    * Poses a car's rig for this frame from its peer state. A car Max visible cars hides is only kept current in the
    * cheap values its pose eases or integrates (wheel spin, body pitch and roll, disc heat, level of detail): hidden,
    * left out of the scene's matrix walk, and its rig, dirt, contact shadow and spray not updated

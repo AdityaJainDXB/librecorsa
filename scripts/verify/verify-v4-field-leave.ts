@@ -96,7 +96,7 @@ async function main(): Promise<void> {
   check(
     "drive-session.ts leaves a race as this check does",
     /prev\.field\.dispose\?\.\(\);\s*physics\.aiSpeedCapMs = Infinity;\s*physics\.aiLineBiasM = 0;[^}]*?physics\.setRaceFuel\?\.\(null\);/.test(page) &&
-      page.includes("if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track);")
+      page.includes("if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track, console, playerLinesFile);")
   );
 
   await race.close();

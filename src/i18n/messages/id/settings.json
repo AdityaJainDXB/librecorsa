@@ -25,7 +25,8 @@
         "keyboard": "Keyboard",
         "controller": "Kontroler",
         "wheel": "Setir",
-        "touch": "Sentuh"
+        "touch": "Sentuh",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force feedback"
@@ -1365,6 +1366,28 @@
       "title": "Bantuan mengemudi",
       "resetWhat": "bantuan mengemudi"
     }
+  },
+  "phoneLink": {
+    "description": "Pakai ponselmu sebagai setir nirkabel dengan SteerLink, aplikasi Windows gratis buatan Hyeonwoo Im.",
+    "get": "Dapatkan SteerLink",
+    "getHint": "Pasang di PC ini, lalu ikuti langkahnya untuk menyambungkan ponselmu.",
+    "open": "Buka situs web",
+    "controls": "Kontrol",
+    "layout": "Kontrol SteerLink",
+    "layoutHint": "Stik kiri untuk menyetir, trigger untuk pedal, bumper untuk pindah gigi. Menggantikan tata letak kontrolermu.",
+    "layoutReady": "Setir, pedal, dan gigi sudah cocok dengan SteerLink.",
+    "applied": "Diterapkan",
+    "apply": "Terapkan",
+    "undo": "Urungkan",
+    "gearboxHint": "Saat nonaktif, kamu memindah gigi dari ponsel.",
+    "shiftCues": "Lampu dan suara gigi",
+    "telemetryHint": "Mengirim telemetri langsung ke SteerLink agar ponselmu menampilkan dan membunyikan titik pindah gigi.",
+    "portHint": "Telemetri dikirim ke port {port}. SteerLink memakai port {steerLinkPort}.",
+    "usePort": "Pakai {port}",
+    "relayReady": "Telemetri dikirim selama kamu mengemudi.",
+    "relayTaken": "Tab LibreCorsa lain sedang mengirim telemetri. Tutup tab itu, lalu muat ulang halaman ini.",
+    "relayOff": "Tidak ada bridge",
+    "relayOffLine": "Telemetri butuh bridge yang berjalan di PC ini. <link>Aplikasi desktop</link> LibreCorsa sudah menyertakannya."
   },
   "display": {
     "layout": {

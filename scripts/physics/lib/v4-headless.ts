@@ -43,7 +43,7 @@ import { type BuiltTrackData, getActiveTrackData, planCheckFor, type RawTrackJso
 import { trackDefaultTimeOfDay } from '../../../src/lib/track-registry';
 import type { PlayersLine } from '../../../src/lib/sim/player-lines';
 import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from '../../../src/lib/sim/v4-plan-grip';
-import { serializeCarConfigEnvelopeJson, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare } from '../../../src/lib/v4-aids-serializer';
+import { serializeCarConfigEnvelopeJson, serializeDriverAidsJson, serializeLiveControlsJson, v4BrakeFrontShare, v4ColdPressures } from '../../../src/lib/v4-aids-serializer';
 import { V4_PAD_STEER_DEFAULT } from '../../../src/lib/input/v4-pad-steer';
 import { aiTrackJson, fieldLine, fieldTrackJson } from '../../../src/lib/v4-field-link';
 import { fitSessionCar, giveOvertakingRules, v4EnvironmentState } from '../../../src/lib/v4-page-session';
@@ -153,6 +153,7 @@ function sessionCar(c: Circuit, vehicle: VehicleModelId, own: CarSimProfile | nu
   const profile = own ?? (def.physics === vehicle ? def.simProfile : undefined);
   const car = createVehicleSim(vehicle, c.track, c.root, def.bodyPlan, profile);
   car.useV4Brakes?.(v4BrakeFrontShare(vehicle, profile));
+  car.useV4ColdPressures?.(v4ColdPressures(vehicle, profile));
   giveOvertakingRules(car, def.id);
   const { chassis } = fitSessionCar(car, { vehicle, prev: null, settings, playerAids: new PlayerAidLevels(), v4: true, lineWaterMm: () => env.weather.lineWaterMm });
   // A qualifying session's energy allowances (drive-session.ts, each driving frame)
@@ -295,12 +296,15 @@ async function pageStart(vehicle: VehicleModelId, c: Circuit, start: Omit<StartP
     colliders: () => c.colliders,
     trackLine: () => c.track,
     baseTrackTempC: () => env.trackEvolution.baseTrackTempC,
-    // drive-session.ts's line, which verify-v4-lap-place.ts holds: a car with flaps is placed on the lap, no other is
-    lapTrack: () => (car.overtakingRules === undefined ? null : aiTrackJson(c.track)),
+    // drive-session.ts's lines, which verify-v4-lap-place.ts holds: every car is placed on the lap, and the road's rubber
+    // lies along its class's racing line
+    lapTrack: () => aiTrackJson(c.track),
+    playerLine: () => fieldLine(c.track, car.racingLineId ?? 'f1'),
     session: {
       state: (out) => {
         car.v4SessionState!(out);
-        v4EnvironmentState(out, env);
+        // (a car alone with no race and no qualifying: a practice's road)
+        v4EnvironmentState(out, env, true);
         return true;
       },
       damageLevel: () => damage,

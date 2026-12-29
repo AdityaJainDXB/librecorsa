@@ -1,14 +1,16 @@
 /**
- * A session with no field still gives V4 a place on the lap for a car whose rules go by it (v4-session-adapter.ts
- * `lapTrack`). V4 knows where a car is on the lap from its AI track alone: without it no DRS or Straight Mode zone ever
- * opens and a lap's energy is never reset.
+ * A session with no field still gives V4 the car's place on the lap (v4-session-adapter.ts `lapTrack`). V4 knows where a
+ * car is on the lap from its AI track alone: without it no DRS or Straight Mode zone ever opens, a lap's energy is never
+ * reset, and its tyres never find the road's rubber and marbles.
  *
- *  1. The page hands the AI track in for a car with flaps only, and every car with a per-lap energy limit has flaps
+ *  1. The page hands in the AI track and the car's racing line for every car
  *  2. V4PlaySession sends it once, before the spawn; not for a car without; a sim that refuses it still spawns the car
  *  3. On the real st build and RISE Motordrome (skipped where either is missing): the world the session set up opens the
  *     LC26's Straight Mode and the LC25's DRS in a zone
  *  4. A car changed to one with flaps while a field is placed: the session sends no second track, which would forget the
  *     field's lines, so every AI car gets its driver
+ *  5. The racing line of the player's car, which the road's rubber lies along: with the AI track, before the spawn, again
+ *     after a field's own track, and another car's once it is set up
  *
  *   npx tsx scripts/verify/verify-v4-lap-place.ts
  */
@@ -16,12 +18,10 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import "three/webgpu";
-import { CARS, carOvertakingRules } from "../../src/lib/cars/car-registry";
-import { carPhysics } from "../../src/lib/cars/f1-mod-physics";
-import { createVehicleSim, VEHICLE_MODELS } from "../../src/lib/cars/vehicle-models";
+import { createVehicleSim } from "../../src/lib/cars/vehicle-models";
 import { AERO_QUEUE_FLAG, HudFrame, INPUT_FLAG, InputCommand, InputCommandView, SAB_CMD_OFFSET, SAB_HUD_OFFSET, SAB_POSES_OFFSET, SAB_TOTAL_BYTES, SimSharedBufferView } from "../../src/lib/sim/transport/abi";
 import { applySessionInput, type V4SessionInput, type WasmSessionWorld } from "../../src/lib/sim/transport/session-inputs";
-import { V4DriveController } from "../../src/lib/v4-drive-controller";
+import { PLAYER_LINE_ID, V4DriveController } from "../../src/lib/v4-drive-controller";
 import { V4PlaySession } from "../../src/lib/v4-session-adapter";
 import { DEFAULT_TRACK_FILE, getActiveTrackData, type BuiltTrackData } from "../../src/lib/track-data";
 import type { V4FieldCar } from "../../src/lib/sim/v4-field-car";
@@ -93,8 +93,13 @@ class Drive {
   async sessionInput(m: V4SessionInput) {
     return this.world ? applySessionInput(this.world, m) : true;
   }
-  /** The controller's own `fieldCall` (it notes a track as it is asked for), over `live()`'s */
+  /** The controller's own `fieldCall` (it notes a track as it is asked for) and the player's line, over `live()`'s */
   fieldCall = V4DriveController.prototype.fieldCall;
+  setPlayerLine = V4DriveController.prototype.setPlayerLine;
+  private sendPlayerLine = (V4DriveController.prototype as unknown as { sendPlayerLine: () => void }).sendPlayerLine;
+  /** Each line 2 the world was given (its first offset), and the line it was told the player's car is on */
+  playerLines: number[] = [];
+  roadLine = 0;
   /** As lc-ai's world takes them: a track forgets the field's lines, and no driver goes on a line not loaded */
   live() {
     return {
@@ -104,7 +109,10 @@ class Drive {
           if (this.refuseTrack) throw new Error("track refused");
           (this.world as unknown as Record<string, (...a: unknown[]) => void> | null)?.[name](...args);
           this.lines.clear();
-        } else if (name === "load_ai_line") this.lines.add(args[0] as number);
+        } else if (name === "load_ai_line") {
+          this.lines.add(args[0] as number);
+          if (args[0] === PLAYER_LINE_ID) this.playerLines.push((args[1] as Float64Array)[1]);
+        } else if (name === "set_road_line") this.roadLine = args[1] as number;
         else if (name === "enable_ai_driver") {
           if (!this.lines.has(args[1] as number)) throw new Error(`AI driver: line ${String(args[1])} is not loaded`);
           this.driven.push(args[0] as number);
@@ -159,13 +167,8 @@ async function setUp(drive: Drive, vehicle: VehicleModelId, lapTrack: (v: Vehicl
 
 function pageChecks(): void {
   const page = readFileSync("src/lib/drive-session.ts", "utf8");
-  check("1. /play hands V4 the AI track for a car with flaps, and for no other", /lapTrack: \(\) => \(physics\.overtakingRules === undefined \? null : aiTrackJson\(track\)\),/.test(page));
-  const limited = CARS.filter((c) => {
-    const ers = VEHICLE_MODELS[carPhysics(c.id)].simProfile?.config.ers;
-    return [ers?.deployPerLapJ, ers?.harvestPerLapJ].some((j) => j !== undefined && j > 0 && Number.isFinite(j));
-  });
-  const without = limited.filter((c) => (carOvertakingRules(c) ?? "none") === "none");
-  check("1. every car with a per-lap energy limit has flaps, so it gets the AI track", limited.length > 0 && without.length === 0, `limited ${limited.map((c) => c.id)}; without flaps ${without.map((c) => c.id)}`);
+  check("1. /play hands V4 the AI track for every car", /\n\s+lapTrack: \(\) => aiTrackJson\(track\),/.test(page));
+  check("1. and the racing line of the car's class", /\n\s+playerLine: \(\) => fieldLine\(track, physics\.racingLineId \?\? "f1"\),/.test(page));
 }
 
 // ---- 2. the session
@@ -314,11 +317,34 @@ async function fieldChecks(): Promise<void> {
   check("4. the world has one track, the field's, so the new car has its place on the lap", drive.calls.filter((c) => c === "aiTrack").length === 1, drive.calls.join());
 }
 
+// ---- 5. the racing line of the player's car
+
+async function lineChecks(): Promise<void> {
+  const track = { id: "t", totalLengthM: 1000, pitLane: null, getSampleAtDistance: (s: number) => ({ position: { x: 0, y: 0, z: s }, binormal: { x: 1, y: 0, z: 0 }, width: 12, bankingRad: 0 }) } as unknown as BuiltTrackData;
+  const drive = new Drive();
+  let made = 0;
+  const offset = { "mx5-cup": 1, "lc26": 2 } as Record<string, number>;
+  let vehicle: VehicleModelId = "mx5-cup";
+  const s = await setUp(drive, vehicle, () => aiTrackJson(track), { playerLine: () => (made++, new Float64Array([0, offset[vehicle], 500, offset[vehicle]])) });
+  drive.spawning = async () => check("5. the line is there before the car is spawned", drive.lines.has(PLAYER_LINE_ID) && drive.roadLine === PLAYER_LINE_ID, `lines ${[...drive.lines]}, road line ${drive.roadLine}`);
+  await s.configure();
+  drive.spawning = null;
+  check("5. a car alone: its line, once", drive.playerLines.join() === "1" && made === 1, `${drive.playerLines} (made ${made})`);
+  const link = new V4FieldLink(() => s.play, track, { info: () => undefined, warn: () => undefined });
+  link.place(1, { vehicleId: "mx5-cup", racingLineId: "gt3", worldQuaternion: { x: 0, y: 0, z: 0, w: 1 }, worldPosition: { x: 0, y: 0, z: 10 }, vxMs: 0 } as unknown as V4FieldCar);
+  await settle(200);
+  check("5. a field's track forgets it: sent again after it, beside the field's", drive.playerLines.join() === "1,1" && drive.lines.has(1) && drive.lines.has(PLAYER_LINE_ID) && drive.driven.join() === "1", `${drive.playerLines}; lines ${[...drive.lines]}; driven ${drive.driven}`);
+  vehicle = s.car.vehicle = "lc26";
+  await s.configure();
+  check("5. another car: its own line", drive.playerLines.at(-1) === 2 && made === 2, `${drive.playerLines} (made ${made})`);
+}
+
 async function main(): Promise<void> {
   pageChecks();
   await sessionChecks();
   await realChecks();
   await fieldChecks();
+  await lineChecks();
   console.log(failures === 0 ? "\nV4 lap place: all checks passed" : `\nV4 lap place: ${failures} check(s) failed`);
   process.exit(failures === 0 ? 0 : 1);
 }
