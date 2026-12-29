@@ -62,8 +62,8 @@ export function modelBuildUrl(model: string | undefined): string | undefined {
  */
 export const TRACK_DATA_BUILDS: Readonly<Record<string, string>> = {
   // RISE Motordrome v0.5
-  "/tracks/rwanda_official/track_data.json": "082b29f4",
-  "/tracks/rwanda_official_short/track_data.json": "62ed832a",
+  "/tracks/rwanda_official/track_data.json": "ea97d3a2",
+  "/tracks/rwanda_official_short/track_data.json": "1adc0c70",
 };
 
 /** The track data the game loads for a circuit's `dataUrl` (relative to the base path) */

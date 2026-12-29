@@ -175,11 +175,11 @@ export const RACE_PAIRS_2026_W51: readonly RacePair[] = [
   // Single-seaters: the 2026 prototype, the 2025 car and the 2007 grid
   { trackId: "grobnik", vehicle: "lc26", lapS: 64.9 },
   { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
-  { trackId: "rwanda_official_short", vehicle: "lc26", lapS: 93.3 },
+  { trackId: "rwanda_official_short", vehicle: "lc26", lapS: 91.3 },
   { trackId: "willow_springs", vehicle: "lc26", lapS: 57.5 },
   { trackId: "monaco", vehicle: "lc26", lapS: 78.4 },
   { trackId: "qiddiya", vehicle: "lc26", lapS: 145.4, ownDriver: true },
-  { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
+  { trackId: "rwanda_official", vehicle: "lc26", lapS: 106.5 },
   { trackId: "las_vegas", vehicle: "lc25", lapS: 98.2, ownDriver: true },
   { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
   { trackId: "oschersleben", vehicle: "lc25", lapS: 66.3, ownDriver: true },
@@ -437,14 +437,15 @@ export const LONG_RACE_PAIRS: readonly RacePair[] = [
   { trackId: "istanbul_park", vehicle: "lc-lmdh", lapS: 106.2, ownDriver: true },
   { trackId: "valencia", vehicle: "mtr-496r", lapS: 122.4, ownDriver: true },
   { trackId: "okayama", vehicle: "nissan-r33-jgtc", lapS: 95.7 },
-  { trackId: "rwanda_official", vehicle: "lc26", lapS: 107.9 },
+  { trackId: "rwanda_official", vehicle: "lc26", lapS: 106.5 },
   { trackId: "valencia", vehicle: "lc25", lapS: 98.1, ownDriver: true },
   { trackId: "riverside", vehicle: "lc26", lapS: 77.7 },
 ];
 
 /** The long-race pool used before RACE_PAIRS_FROM_MS (frozen so pre-W51 races stay unchanged) */
 export const LONG_RACE_PAIRS_BEFORE_2026_W51: readonly RacePair[] = [
-  ...LONG_RACE_PAIRS,
+  // (RISE's lap on the circuit as it was then)
+  ...LONG_RACE_PAIRS.map((p) => (p.trackId === "rwanda_official" ? { ...p, lapS: 107.9 } : p)),
   { trackId: "riverside", vehicle: "nissan-r33-jgtc", lapS: 100.8, ownDriver: true },
   { trackId: "grobnik", vehicle: "nissan-r33-jgtc", lapS: 89.9, ownDriver: true },
 ];
