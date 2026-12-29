@@ -203,7 +203,8 @@ const TrialRow: React.FC<TrialRowProps> = ({ trial, times, selected, onSelect, o
           <Clipped text={trial.trackName} className="line-clamp-2 text-lc-ui font-semibold" />
           <Clipped text={trial.carTitle} className="line-clamp-2 text-lc-ui-sm text-lc-slate @3xl:line-clamp-1" />
         </div>
-        <YourTime board={board} className="@3xl:hidden" />
+        {/* An empty board says it once, in the line below */}
+        {times && fastestMs === null ? null : <YourTime board={board} className="@3xl:hidden" />}
         <span className="text-lc-ui-sm text-lc-fog">
           {!times ? (
             <Skeleton shape="line" className="my-1 w-24" />
