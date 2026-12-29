@@ -115,8 +115,11 @@ const near = (a: number, b: number, eps = 1e-9) => Math.abs(a - b) <= eps;
 {
   const src = readFileSync(new URL("../drive-session.ts", import.meta.url), "utf8");
   const parts = [
-    "const v4Grid = driving && v4Play?.ready ? aiFieldOf(raceNow()) : null;",
-    "const gridWaits = v4Grid instanceof V4AiField && v4Grid.startWaits(dtSeconds);",
+    "const aiGrid = driving && v4Play?.ready ? aiFieldOf(raceNow()) : null;",
+    "const v4Grid = aiGrid instanceof V4AiField ? aiGrid : null;",
+    "const placeWaits = v4Grid !== null && v4Grid.startWaits(dtSeconds);",
+    // (nor while the models of a field of several cars are loading)
+    "const gridWaits = (v4Grid !== null && fieldModelsWait(dtSeconds)) || placeWaits;",
     "const v4Hold = driving && (gridWaits || !v4Reads());\n      v4SimClock.held = v4Hold || leadHolds();",
     // (the frame's own time but for a flying lap's lead-in, which holds the car until GO)
     "const carDtS = leadHeld ? 0 : leadGo ? leadIn.driverDtS : dtSeconds;",
