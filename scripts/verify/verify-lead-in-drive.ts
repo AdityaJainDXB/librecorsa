@@ -155,6 +155,9 @@ async function onV4(): Promise<void> {
   // (a corner whose practice starts with the wheel still turned)
   const corner = await attempt(fresh, () => DT, 0, () => fresh.putCorner(10));
   await fresh.close();
+  const manual = await startLeadInRig(circuit, "lc26", { manualGears: true });
+  const stick = await attempt(manual, () => DT);
+  await manual.close();
 
   const span = (v: number[]) => Math.max(...v) - Math.min(...v);
   const c = first.count;
@@ -176,6 +179,10 @@ async function onV4(): Promise<void> {
   check("no step in the steering", jump((s) => s.steer) < 0.05, `${jump((s) => s.steer).toFixed(3)} a frame`);
   check("no step in the throttle", jump((s) => s.throttle) < 0.25, `${jump((s) => s.throttle).toFixed(2)} a frame`);
   check("the pedal is the driver's after the fade", first.after.at(-1)!.throttle < 0.02);
+  const gears = first.count.map((s) => s.gear).filter((g, i, all) => i === 0 || g !== all[i - 1]);
+  check("an automatic does not hunt through the count", gears.length <= 3 && gears.every((g, i) => i === 0 || g > gears[i - 1]), `gears ${gears.join(", ")}`);
+  const held = stick.after.map((s) => s.gear);
+  check("manual gears: GO in the gear the car was driven in, which then stays", held[0] === first.go.gear && held.every((g) => g === held[0]), `gear ${held[0]} at GO, ${held.at(-1)} after`);
   const bend = [...corner.count.slice(-1), ...corner.after];
   const turned = Math.abs(bend[0].steer);
   const unwind = Math.max(...bend.slice(1).map((s, i) => Math.abs(s.steer - bend[i].steer)));
