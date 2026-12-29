@@ -41,8 +41,8 @@ export function betterOnPlayersLine(own: LineRun, tried: readonly { grip: number
  * edge of the road are not what they were alone. Eleven of each car raced the first lap from the grid on every circuit.
  * Where they ran wide, spun or hit each other the most, they raced it again on 0.03 and 0.06 less (a car on its own line:
  * on the players' at 0.91 and 0.88) from two starts, and on the best of these from a third. These are the cars that raced
- * clearly better so, for at most 3 % of the lap (December 2026). The AMG at Le Mans raced two laps, on V4's revision 10.
- * By circuit and car, in place of `betterOnPlayersLine`'s answer
+ * clearly better so, for at most 3 % of the lap (December 2026). The AMG at Le Mans and the FR3.5 at Lusail raced two laps, on
+ * V4's revision 10. By circuit and car, in place of `betterOnPlayersLine`'s answer
  */
 export const RACE_GRIPS: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   barbagallo: { lc25: 0.97 },
@@ -57,7 +57,7 @@ export const RACE_GRIPS: Readonly<Record<string, Readonly<Record<string, number>
   korea_short: { 'ferrari-488-gte': 0.97, 'ligier-jsp4': 0.97 },
   las_vegas: { 'f1-2007': 0.97, lc26: 0.91 },
   le_mans_82: { 'amg-gt3': 0.94, 'aston-vantage-gte': 0.88, 'audi-r8-hit': 0.88 },
-  lusail: { 'bmw-m1-procar': 0.91, 'f1-2007': 0.94, liana: 0.91 },
+  lusail: { 'bmw-m1-procar': 0.91, 'f1-2007': 0.94, 'fr35-2014': 0.94, liana: 0.91 },
   okayama: { 'chaparral-2d-67': 0.88 },
   qiddiya: { 'fr35-2014': 0.91, 'mx5-gt4': 0.97 },
   riverside: { 'chaparral-2d': 0.88, liana: 0.91 },
