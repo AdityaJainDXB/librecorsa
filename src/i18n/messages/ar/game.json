@@ -126,6 +126,7 @@
     "physicsNew": "فيزياء {version} (جديدة)",
     "physicsOlderLaps": "فيزياء {version} · لفات أقدم",
     "oldTrackLimits": "حدود الحلبة القديمة",
+    "beforeNewTyres": "قبل الإطارات الجديدة",
     "renameUnreachable": "تعذر الوصول إلى لوحة الأزمنة عبر الإنترنت. أعد المحاولة بعد لحظة",
     "renameFailed": "تعذر تغيير الاسم (HTTP {status})",
     "errors": {

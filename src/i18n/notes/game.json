@@ -69,6 +69,7 @@
   "board.physics": "A lap board's physics version in the board picker, e.g. 'Physics V1'. {version} is 'V1' or 'V2' and stays as it is. Use the same word for physics as the 'Physics V1' badge.",
   "board.physicsNew": "The board picker's name for the physics version driven now, e.g. 'Physics V2 (New)'. {version} stays as it is.",
   "board.physicsOlderLaps": "The board picker's name for a circuit's board from before that circuit's boards started again, under one physics version. {version} stays as it is.",
+  "board.beforeNewTyres": "The end of the board picker's name for a car's board from before it got new tyres, e.g. 'Physics V4 · Before the new tyres'. Short.",
   "badges.weeklyGold": "Badge name: first place in a weekly time-trial challenge.",
   "badges.weeklySilver": "Badge name: second place in a weekly challenge.",
   "badges.weeklyBronze": "Badge name: third place in a weekly challenge.",

@@ -126,6 +126,7 @@
     "physicsNew": "物理 {version}（新）",
     "physicsOlderLaps": "物理 {version} · 較舊的單圈",
     "oldTrackLimits": "舊賽道邊界",
+    "beforeNewTyres": "換新輪胎之前",
     "renameUnreachable": "無法連線至線上圈速榜，請稍後再試",
     "renameFailed": "無法變更名稱（HTTP {status}）",
     "errors": {
