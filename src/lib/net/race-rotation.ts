@@ -284,6 +284,7 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "chang|mtr-496r",
   "grobnik|mtr-496r",
   "le_mans_82|mtr-496r",
+  "madring|lc26",
   "monaco|liana",
   "norisring|nissan-r33-jgtc",
   "oschersleben|mtr-496r",
@@ -291,6 +292,7 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "spielberg_south|liana",
   "spielberg_south|nissan-r32-jtcc",
   "vir|lc-lmdh",
+  "yas_marina_gp|lc26",
 ]);
 
 /** The key of a pair in WEEKLY_PAIRS_WITHOUT_PLAN */
