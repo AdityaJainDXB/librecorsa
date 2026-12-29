@@ -230,7 +230,19 @@ const CardPhoto: React.FC<{ trackId: string }> = ({ trackId }) => {
 };
 
 const CARD = "relative isolate flex min-w-0 flex-col overflow-hidden rounded-lc-card border bg-lc-carbon/82 inset-shadow-lc-edge";
-/** One of a card's two buttons: without its icon where three cards share a small screen */
+
+/** The race's name on its photo, and how often it starts beside it; under it in a language whose words don't fit the row */
+const RaceName: React.FC<{ series: RaceSeriesId; children?: React.ReactNode }> = ({ series, children }) => {
+  const tx = useTranslations("hud.openRaces");
+  return (
+    <div className="relative flex flex-wrap justify-between gap-x-3 gap-y-1 px-3.5 pt-3.5 @3xl:absolute @3xl:inset-x-4.5 @3xl:top-4 @3xl:p-0">
+      <h3 className="lc-h1 m-0 text-lc-chalk">{tx("name", { series })}</h3>
+      {children ? <span className="hidden text-lc-ui-sm font-medium text-lc-chalk hud-text-shadow @3xl:block">{children}</span> : null}
+    </div>
+  );
+};
+
+/** A card's button: without its icon where three cards share a small screen */
 const HALF = "@3xl:@max-6xl:[&_span[aria-hidden]]:hidden";
 const CARD_BODY = "relative flex flex-1 flex-col gap-2.5 p-3.5 @3xl:mt-43 short:@3xl:mt-28 @3xl:gap-3 @3xl:px-4.5 @3xl:pt-3 @3xl:pb-4.5";
 
@@ -295,11 +307,11 @@ const RaceCard: React.FC<
           <CarThumb car={car} className="drop-shadow-lc-car" />
         </div>
       ) : null}
-      <h3 className="lc-h1 relative m-0 px-3.5 pt-3.5 text-lc-chalk @3xl:absolute @3xl:start-4.5 @3xl:top-4 @3xl:p-0">{tx("name", { series })}</h3>
-      <span className="absolute end-4 top-4 hidden text-lc-ui-sm font-medium text-lc-chalk @3xl:block">{enteredMark ?? tx("every", { series })}</span>
+      <RaceName series={series}>{enteredMark ?? tx("every", { series })}</RaceName>
       <div className={cx(CARD_BODY, "-mt-1")}>
         <div className="flex min-w-0 flex-col gap-1 pe-40 @3xl:gap-1.5 @3xl:pe-0">
-          <h4 className="lc-h3 m-0">
+          {/* Circuit names are English: a Turkish page would write their capitals with a dotted I */}
+          <h4 lang="en" className="lc-h3 m-0">
             <Clipped text={p.trackName(race.trackId)} className="line-clamp-2 @3xl:line-clamp-1" />
           </h4>
           <span className="flex min-w-0 items-center gap-2.5 text-lc-ui text-lc-fog">
@@ -385,7 +397,7 @@ const RaceCard: React.FC<
               </Button>
             </>
           ) : needsTime ? (
-            qualify("qualifyToEnter", variant, "w-full")
+            qualify("qualifyToEnter", variant, cx(HALF, "w-full"))
           ) : (
             <>
               <Button variant={variant} className={HALF} icon={<Icon name="chequered" />} disabled={!open} onClick={() => onEnter(bookable)}>
@@ -422,7 +434,7 @@ const RaceCardSkeleton: React.FC<{ series: RaceSeriesId }> = ({ series }) => {
   const tx = useTranslations("hud.openRaces");
   return (
     <div role="listitem" aria-label={tx("name", { series })} aria-busy className={cx(CARD, "border-white/9")}>
-      <h3 className="lc-h1 relative m-0 px-3.5 pt-3.5 text-lc-chalk @3xl:absolute @3xl:start-4.5 @3xl:top-4 @3xl:p-0">{tx("name", { series })}</h3>
+      <RaceName series={series} />
       <div aria-hidden className={CARD_BODY}>
         <Skeleton shape="line" className="h-5 w-1/2" />
         <Skeleton shape="line" className="w-1/3" />

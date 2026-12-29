@@ -256,7 +256,9 @@ const MiddleGearStrip: React.FC<TrialRowProps> = ({ trial, times, selected, onSe
       ) : null}
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <h3 className="lc-h3 m-0">{tx("title", { kind: "middleGear" })}</h3>
+          <h3 lang="en" className="lc-h3 m-0">
+            {tx("title", { kind: "middleGear" })}
+          </h3>
           <Badge size="sm" tone={{ color: "amber" }}>
             {tx("alwaysOpen")}
           </Badge>
