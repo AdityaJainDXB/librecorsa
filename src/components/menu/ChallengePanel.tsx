@@ -36,10 +36,11 @@ export interface ChallengeTrialItem {
   /** This copy of the game has this trial's circuit and car */
   available: boolean;
   /**
-   * Reads this trial's board of base revision `version` (lap-types.ts `BoardChoice`) with the player's place on it;
+   * Reads this trial's board of base revision `version` (lap-types.ts `BoardChoice`; `physics`: the car's revision, where it is
+   * not that board's newest) with the player's place on it;
    * null when it can't be read
    */
-  loadBoard: (version: number) => Promise<RemoteBoard | null>;
+  loadBoard: (version: number, physics?: number) => Promise<RemoteBoard | null>;
   /** Sets the game up to this trial's rules and goes out on track */
   onDrive: () => void;
 }
