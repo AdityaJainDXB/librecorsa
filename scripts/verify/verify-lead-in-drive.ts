@@ -51,7 +51,9 @@ function handOver(): void {
   check(`ends at the driver's after ${LEAD_IN_HANDOVER_S} s`, shareAt === 1 && sent.at(-1)!.throttle === wheel.throttle && sent.at(-1)!.analogSteer === wheel.analogSteer);
   check("without a step (60 Hz)", step("throttle") < 0.1 * 0.7 + 1e-9 && step("analogSteer") < 0.1 * 0.35 + 1e-9, `throttle ${step("throttle").toFixed(3)}, steering ${step("analogSteer").toFixed(3)}`);
   const pad = handOverInputs({ throttle: 1, padSteer: 0.5 }, ai, 0);
-  check("a stick's steering goes as it is, its pedals fade", pad.padSteer === 0.5 && pad.analogSteer === undefined && pad.throttle === ai.throttle);
+  check("a stick that steers goes as it is, its pedals fade", pad.padSteer === 0.5 && pad.analogSteer === undefined && pad.throttle === ai.throttle);
+  const centred = [0, 0.5, 0.999].map((share) => handOverInputs({ throttle: 1, padSteer: 0 }, ai, share).analogSteer!);
+  check("a centred stick's wheel unwinds from the AI's angle", centred[0] === ai.steer && Math.abs(centred[1] - ai.steer / 2) < 1e-9 && Math.abs(centred[2]) < 0.001);
 }
 
 async function phases(): Promise<void> {
@@ -119,10 +121,10 @@ interface Run {
   after: CarState[];
 }
 
-async function attempt(rig: LeadInRig, frameS: (i: number) => number, throttleAfter = 0): Promise<Run> {
+async function attempt(rig: LeadInRig, frameS: (i: number) => number, throttleAfter = 0, put: () => unknown = rig.putDown): Promise<Run> {
   let go = null as CarState | null;
   rig.onHandBack((s) => (go ??= s));
-  rig.putDown();
+  put();
   const count: CarState[] = [];
   const after: CarState[] = [];
   let out = false;
@@ -150,6 +152,8 @@ async function onV4(): Promise<void> {
   const fresh = await startLeadInRig(circuit, "lc26");
   const third = await attempt(fresh, () => 1 / 90);
   const fourth = await attempt(fresh, () => DT, 0);
+  // (a corner whose practice starts with the wheel still turned)
+  const corner = await attempt(fresh, () => DT, 0, () => fresh.putCorner(10));
   await fresh.close();
 
   const span = (v: number[]) => Math.max(...v) - Math.min(...v);
@@ -172,6 +176,10 @@ async function onV4(): Promise<void> {
   check("no step in the steering", jump((s) => s.steer) < 0.05, `${jump((s) => s.steer).toFixed(3)} a frame`);
   check("no step in the throttle", jump((s) => s.throttle) < 0.25, `${jump((s) => s.throttle).toFixed(2)} a frame`);
   check("the pedal is the driver's after the fade", first.after.at(-1)!.throttle < 0.02);
+  const bend = [...corner.count.slice(-1), ...corner.after];
+  const turned = Math.abs(bend[0].steer);
+  const unwind = Math.max(...bend.slice(1).map((s, i) => Math.abs(s.steer - bend[i].steer)));
+  check("a turned wheel unwinds to a centred stick without a step", turned > 0.02 && unwind < 0.2 * turned, `${turned.toFixed(3)} at GO, ${unwind.toFixed(4)} a frame`);
 }
 
 function session(): void {

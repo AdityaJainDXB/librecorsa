@@ -110,9 +110,9 @@ const signed = (v: number): number => (Number.isFinite(v) ? Math.max(-1, Math.mi
 
 /**
  * The driver's inputs with the AI's pedals and steering passing into them: the AI's at `share` 0, the driver's own at 1.
- * A steering that is the rim's own angle (a wheel, mouse, touch or tilt: `analogSteer`) is passed over the same way. A
- * stick or the keys ask the sim's steering aid for an angle, which it turns to from where the AI left the wheel no faster
- * than hands turn it, so theirs go as they are
+ * A steering that is the rim's own angle (a wheel, mouse, touch or tilt: `analogSteer`) is passed over the same way, and
+ * so is a centred stick's or keys': the wheel unwinds from the AI's angle. A stick or a key that is steering asks the
+ * sim's steering aid for an angle, which it turns to from there no faster than hands turn it, so that goes as it is
  */
 export function handOverInputs(inputs: Partial<ControlInputs>, ai: LeadInPedals, share: number): Partial<ControlInputs> {
   if (share >= 1) return inputs;
@@ -122,6 +122,10 @@ export function handOverInputs(inputs: Partial<ControlInputs>, ai: LeadInPedals,
     brake: mix(ai.brake, unit(inputs.brake ?? 0), share),
   };
   if (inputs.analogSteer !== undefined) out.analogSteer = mix(ai.steer, signed(inputs.analogSteer), share);
+  else if (!inputs.padSteer && !inputs.kbSteer && !inputs.steerLeft && !inputs.steerRight) {
+    out.analogSteer = mix(ai.steer, 0, share);
+    out.steerRim = true;
+  }
   return out;
 }
 
