@@ -890,7 +890,10 @@ impl AiDriverState {
         // ---- Speed: `planSpeedTarget` on the open envelope (a tow runs past the top speed), at this driver's pace
         // In dirty air the downforce lost is grip lost: the speeds it can carry fall with the root of the grip left,
         // the share of its grip that is downforce at this speed read off its own limits
-        let df_lost = 1.0 - v.aero_wake.total_downforce_multiplier;
+        // (V4: of its front axle, which loses the most of it and gives up first. On the whole car's, a queue of 2007 F1 cars
+        // ran up to 2.6 m wide one after another out of a bend at Jeddah that the first of them, in clean air, held)
+        let air = &v.aero_wake;
+        let df_lost = 1.0 - if v.model == PhysicsModel::V4 { js::min(air.front_downforce_multiplier, air.total_downforce_multiplier) } else { air.total_downforce_multiplier };
         // On V4 its speeds fall with the root of its tyres' grip now against as it first drove
         // ([`tyre_condition_grip`]) past the first [`TYRE_GRIP_UNFELT`] of it, and its line guard's limit with all of it.
         // On a wet plan, against its tyres at their best: that is what the plan counts on, and a rain tyre may start
