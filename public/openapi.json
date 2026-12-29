@@ -343,13 +343,82 @@
         "operationId": "getUpcomingRaces",
         "tags": ["Races"],
         "summary": "Get upcoming scheduled races and lobby queue",
-        "description": "Returns the server clock timestamp, next scheduled race start time, count and names of waiting drivers across splits, and the next three scheduled races (track, vehicle, laps, weekly flag, optional fixedSetup).",
+        "description": "From 4 January 2027: the server clock and `series`, the next start of Race A, B and C, each with its race, the drivers entered, its qualifying board, the last grid's times and the cars and circuits of the days ahead. Before that day: the next scheduled race's start, the count and names of waiting drivers across splits, and the next three scheduled races.",
         "responses": {
           "200": {
             "description": "Upcoming scheduled races and waiting lobby status.",
             "content": {
               "application/json": {
                 "schema": { "$ref": "#/components/schemas/RaceWaitingResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/championship": {
+      "get": {
+        "operationId": "getChampionship",
+        "tags": ["Races"],
+        "summary": "Get the weekly championship over Race A, B and C",
+        "description": "Returns the week's table: every finisher of an open race scores points, and a driver's ten best results of the week (Monday 00:00 UTC to the next) count.",
+        "parameters": [
+          {
+            "name": "week",
+            "in": "query",
+            "required": false,
+            "description": "ISO week ID matching `^\\d{4}-W\\d{2}$` (e.g. `2027-W01`). Defaults to the running week.",
+            "schema": { "type": "string", "pattern": "^\\d{4}-W\\d{2}$" }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "A driver name whose own line comes back as `me`.",
+            "schema": { "type": "string" }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The week's championship table.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/ChampionshipResponse" }
+              }
+            }
+          },
+          "400": { "$ref": "#/components/responses/BadRequest" },
+          "404": { "$ref": "#/components/responses/NotFound" },
+          "429": { "$ref": "#/components/responses/RateLimited" },
+          "500": { "$ref": "#/components/responses/InternalError" }
+        }
+      }
+    },
+    "/api/trials/spread": {
+      "get": {
+        "operationId": "getTrialSpread",
+        "tags": ["Leaderboards"],
+        "summary": "Get how a time trial's laps are spread",
+        "description": "Returns the drivers on a time trial's board in slices of pace from the fastest lap up.",
+        "parameters": [
+          {
+            "name": "event",
+            "in": "query",
+            "required": true,
+            "description": "The time trial's ID (e.g. `2027-W01`, or `middle-gear`).",
+            "schema": { "type": "string", "maxLength": 32 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The spread of the trial's laps, one a driver.",
+            "content": {
+              "application/json": {
+                "schema": { "$ref": "#/components/schemas/TrialSpreadResponse" }
               }
             }
           },
@@ -909,6 +978,128 @@
         }
       },
       "RaceWaitingResponse": {
+        "oneOf": [{ "$ref": "#/components/schemas/RaceSeriesWaitingResponse" }, { "$ref": "#/components/schemas/RaceSlotWaitingResponse" }]
+      },
+      "RaceSeriesWaitingResponse": {
+        "type": "object",
+        "required": ["ok", "now", "series"],
+        "properties": {
+          "ok": { "type": "boolean", "const": true },
+          "now": { "type": "integer" },
+          "series": {
+            "type": "object",
+            "required": ["a", "b", "c"],
+            "properties": {
+              "a": { "$ref": "#/components/schemas/RaceSeriesNext" },
+              "b": { "$ref": "#/components/schemas/RaceSeriesNext" },
+              "c": { "$ref": "#/components/schemas/RaceSeriesNext" }
+            }
+          }
+        }
+      },
+      "RaceSeriesNext": {
+        "type": "object",
+        "required": ["index", "startsMs", "race", "waiting", "names", "splits", "qualifying", "lastGrid", "then"],
+        "properties": {
+          "index": { "type": "integer" },
+          "startsMs": { "type": "integer" },
+          "race": {
+            "type": "object",
+            "required": ["trackId", "vehicle", "laps", "series"],
+            "properties": {
+              "trackId": { "type": "string" },
+              "vehicle": { "type": "string" },
+              "car": { "type": "string" },
+              "laps": { "type": "integer" },
+              "raceMinutes": { "type": "integer" },
+              "series": { "type": "string", "enum": ["a", "b", "c"] },
+              "combo": { "type": "string" },
+              "fixedSetup": { "type": "boolean", "const": true },
+              "pitStops": { "type": "integer" },
+              "timeScale": { "type": "number" }
+            }
+          },
+          "waiting": { "type": "integer", "minimum": 0 },
+          "names": { "type": "array", "items": { "type": "string" } },
+          "seats": { "type": "integer", "minimum": 1 },
+          "splits": { "type": "array", "items": { "type": "integer", "minimum": 0 } },
+          "qualifying": {
+            "type": "object",
+            "required": ["id", "trackId", "vehicle", "startsMs", "endsMs"],
+            "properties": {
+              "id": { "type": "string", "description": "The board's ID, `event` in GET /api/laps." },
+              "trackId": { "type": "string" },
+              "vehicle": { "type": "string" },
+              "startsMs": { "type": "integer" },
+              "endsMs": { "type": "integer" }
+            }
+          },
+          "lastGrid": {
+            "type": ["object", "null"],
+            "required": ["cars", "timesMs"],
+            "properties": {
+              "cars": { "type": "integer" },
+              "timesMs": { "type": "array", "items": { "type": "integer" } }
+            }
+          },
+          "then": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["fromMs", "trackId", "vehicle"],
+              "properties": {
+                "fromMs": { "type": "integer" },
+                "trackId": { "type": "string" },
+                "vehicle": { "type": "string" },
+                "car": { "type": "string" }
+              }
+            }
+          }
+        }
+      },
+      "ChampionshipRow": {
+        "type": "object",
+        "required": ["rank", "name", "points", "races", "wins"],
+        "properties": {
+          "rank": { "type": "integer", "minimum": 1 },
+          "name": { "type": "string" },
+          "points": { "type": "integer" },
+          "races": { "type": "integer" },
+          "wins": { "type": "integer" }
+        }
+      },
+      "ChampionshipResponse": {
+        "type": "object",
+        "required": ["ok", "week", "startsMs", "endsMs", "total", "rows", "me"],
+        "properties": {
+          "ok": { "type": "boolean", "const": true },
+          "week": { "type": "string" },
+          "startsMs": { "type": "integer" },
+          "endsMs": { "type": "integer" },
+          "total": { "type": "integer" },
+          "rows": { "type": "array", "items": { "$ref": "#/components/schemas/ChampionshipRow" } },
+          "me": { "oneOf": [{ "$ref": "#/components/schemas/ChampionshipRow" }, { "type": "null" }] }
+        }
+      },
+      "TrialSpreadResponse": {
+        "type": "object",
+        "required": ["ok", "event", "drivers", "spread"],
+        "properties": {
+          "ok": { "type": "boolean", "const": true },
+          "event": { "type": "string" },
+          "drivers": { "type": "integer", "minimum": 0 },
+          "spread": {
+            "type": ["object", "null"],
+            "required": ["fastestMs", "step", "bars"],
+            "properties": {
+              "fastestMs": { "type": "integer" },
+              "step": { "type": "number", "description": "Width of a bar, as a share of the fastest lap." },
+              "bars": { "type": "array", "items": { "type": "integer", "minimum": 0 } }
+            }
+          }
+        }
+      },
+      "RaceSlotWaitingResponse": {
         "type": "object",
         "required": ["ok", "now", "startsMs", "waiting", "names", "splits", "races"],
         "properties": {

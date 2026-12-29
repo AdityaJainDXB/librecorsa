@@ -133,7 +133,8 @@ This is the physics the game ran before V4. It still runs underneath for the ses
 - **`src/lib/sim/multiplayer-sync.ts`** supports three transports: room codes over WebRTC (paired via the site's room server, or the public PeerJS broker without it), manual offer/answer copy-paste, or `BroadcastChannel` between local tabs.
 - **Car states** broadcast at 60 Hz as binary packets (`src/lib/net/state-codec.ts`). Byte 0 is `PROTOCOL_VERSION`; hosts and the race server reject any mismatch.
 - **Messages** (lobby, start, results) and their sanitisers live in `net/wire.ts`, which the Cloudflare Worker imports too.
-- **Open races** follow a clock-derived schedule (`net/race-schedule.ts`) with circuit and car pairings from `net/race-rotation.ts`: an hourly timed long race (`sim/race-length.ts`) on the hour, the weekly challenge (`net/weekly-challenge.ts`) at half past, and a weekly shuffle of pairings in between (a daily one before 14 December 2026, `raceListAt`).
+- **Open races** are Race A, B and C. Their clock, lengths and rules are in `net/race-series.ts`, their circuits and cars in `net/series-rotation.ts` (daily for A and B, weekly for C), and the server turns them on from the date in `RACE_SERIES`; before it, the older clock runs (`net/race-schedule.ts`, `net/race-rotation.ts`). `sim/race-bookings.ts` holds the places a player takes ahead, each on its own socket to that race's server. Points are in `net/championship.ts`, the screens in `src/components/races/`.
+- **Time trials:** `net/weekly-challenge.ts` has the week's three (race cars, Classics and Special stage), `net/qualifying-events.ts` finds any trial by its id, a race's qualifying board included, and `net/trial-targets.ts` works out the Gold, Silver and Bronze times.
 
 ## The online side
 
