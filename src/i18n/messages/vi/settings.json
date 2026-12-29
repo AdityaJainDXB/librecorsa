@@ -25,7 +25,8 @@
         "keyboard": "Bàn phím",
         "controller": "Tay cầm",
         "wheel": "Vô lăng",
-        "touch": "Cảm ứng"
+        "touch": "Cảm ứng",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Phản hồi lực"
@@ -1365,6 +1366,28 @@
       "title": "Trợ giúp lái",
       "resetWhat": "trợ giúp lái"
     }
+  },
+  "phoneLink": {
+    "description": "Dùng điện thoại làm vô lăng không dây với SteerLink, ứng dụng Windows miễn phí của Hyeonwoo Im.",
+    "get": "Tải SteerLink",
+    "getHint": "Cài đặt trên PC này rồi làm theo các bước để ghép nối điện thoại.",
+    "open": "Mở trang web",
+    "controls": "Điều khiển",
+    "layout": "Điều khiển SteerLink",
+    "layoutHint": "Cần trái để đánh lái, cò là bàn đạp, nút vai để sang số. Thay thế bố cục tay cầm của bạn.",
+    "layoutReady": "Lái, bàn đạp và số đã khớp với SteerLink.",
+    "applied": "Đã áp dụng",
+    "apply": "Áp dụng",
+    "undo": "Hoàn tác",
+    "gearboxHint": "Khi tắt, bạn sang số trên điện thoại.",
+    "shiftCues": "Đèn và âm báo chuyển số",
+    "telemetryHint": "Gửi dữ liệu đo từ xa trực tiếp tới SteerLink để điện thoại hiển thị và phát âm báo thời điểm sang số.",
+    "portHint": "Dữ liệu đang gửi tới cổng {port}. SteerLink nhận ở cổng {steerLinkPort}.",
+    "usePort": "Dùng {port}",
+    "relayReady": "Dữ liệu được gửi trong khi bạn lái.",
+    "relayTaken": "Một thẻ LibreCorsa khác đang gửi dữ liệu. Hãy đóng thẻ đó rồi tải lại trang này.",
+    "relayOff": "Không có bridge",
+    "relayOffLine": "Cần có bridge chạy trên PC này để gửi dữ liệu. <link>Ứng dụng máy tính</link> LibreCorsa có sẵn bridge."
   },
   "display": {
     "layout": {

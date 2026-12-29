@@ -25,7 +25,8 @@
         "keyboard": "キーボード",
         "controller": "コントローラー",
         "wheel": "ステアリング",
-        "touch": "タッチ"
+        "touch": "タッチ",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "フォースフィードバック"
@@ -1365,6 +1366,28 @@
       "title": "走行ヘルプ",
       "resetWhat": "走行ヘルプ"
     }
+  },
+  "phoneLink": {
+    "description": "Hyeonwoo Im制作の無料Windowsアプリ「SteerLink」で、スマートフォンをワイヤレスステアリングとして使えます。",
+    "get": "SteerLinkを入手",
+    "getHint": "このPCにインストールし、アプリの手順に従ってスマートフォンをペアリングしてください。",
+    "open": "ウェブサイトを開く",
+    "controls": "操作",
+    "layout": "SteerLink用の操作",
+    "layoutHint": "左スティックで操舵、トリガーがペダル、バンパーで変速。現在のコントローラー配置を置き換えます。",
+    "layoutReady": "操舵、ペダル、変速はSteerLinkに対応しています。",
+    "applied": "適用済み",
+    "apply": "適用",
+    "undo": "元に戻す",
+    "gearboxHint": "オフのときはスマートフォンで変速します。",
+    "shiftCues": "シフトライトとシフト音",
+    "telemetryHint": "SteerLinkにライブテレメトリーを送信し、スマートフォンでシフトポイントを光と音で知らせます。",
+    "portHint": "テレメトリーの送信先はポート{port}です。SteerLinkは{steerLinkPort}で受信します。",
+    "usePort": "{port}を使う",
+    "relayReady": "走行中にテレメトリーを送信します。",
+    "relayTaken": "別のLibreCorsaタブがテレメトリーを送信しています。そのタブを閉じて、このページを再読み込みしてください。",
+    "relayOff": "ブリッジなし",
+    "relayOffLine": "テレメトリーにはこのPCで動作するブリッジが必要です。LibreCorsaの<link>デスクトップアプリ</link>に内蔵されています。"
   },
   "display": {
     "layout": {

@@ -12,6 +12,7 @@ import * as display from "./panes/DisplayPane";
 import * as audio from "./panes/AudioPane";
 import { DataTab, DriverTab } from "./panes/ProfilePane";
 import { DesktopSettings } from "./DesktopSettings";
+import { PhoneLinkTab } from "./PhoneLinkSettings";
 
 export type SettingsCategory = "driving" | "controls" | "wheel" | "display" | "hud" | "interface" | "audio" | "profile";
 
@@ -32,7 +33,7 @@ export interface Category {
 }
 
 /** Read names when the locale changes. Keep the same destinations for direct links, browsing and search. */
-export function settingsSections(touch: boolean, accounts: boolean, desktop: boolean): Category[] {
+export function settingsSections(touch: boolean, accounts: boolean, desktop: boolean, windows: boolean): Category[] {
   const touchTab: SettingsTab = {
     id: "touch",
     label: t("settings.screen.tabs.controls.touch"),
@@ -85,6 +86,11 @@ export function settingsSections(touch: boolean, accounts: boolean, desktop: boo
           ],
         },
         ...(!touch ? [touchTab] : []),
+        // SteerLink runs on Windows only: nothing about it appears anywhere else
+        ...(windows ? [{
+          id: "phoneLink", label: t("settings.screen.tabs.controls.phoneLink"), page: <PhoneLinkTab />,
+          entries: () => ["SteerLink", t("settings.phoneLink.controls"), t("settings.phoneLink.shiftCues")],
+        }] : []),
       ],
     },
     {

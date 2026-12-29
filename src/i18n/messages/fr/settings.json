@@ -25,7 +25,8 @@
         "keyboard": "Clavier",
         "controller": "Manette",
         "wheel": "Volant",
-        "touch": "Tactile"
+        "touch": "Tactile",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force Feedback"
@@ -1365,6 +1366,28 @@
       "title": "Aide à la conduite",
       "resetWhat": "l’aide à la conduite"
     }
+  },
+  "phoneLink": {
+    "description": "Utilisez votre téléphone comme volant sans fil avec SteerLink, une application Windows gratuite de Hyeonwoo Im.",
+    "get": "Obtenir SteerLink",
+    "getHint": "Installez-la sur ce PC et suivez ses étapes pour associer votre téléphone.",
+    "open": "Ouvrir le site",
+    "controls": "Commandes",
+    "layout": "Commandes SteerLink",
+    "layoutHint": "Le stick gauche dirige, les gâchettes sont les pédales, les bumpers changent de rapport. Remplace la configuration de votre manette.",
+    "layoutReady": "Direction, pédales et rapports correspondent à SteerLink.",
+    "applied": "Appliqué",
+    "apply": "Appliquer",
+    "undo": "Annuler",
+    "gearboxHint": "Désactivée, vous changez de rapport sur le téléphone.",
+    "shiftCues": "Témoins et son de passage de rapport",
+    "telemetryHint": "Envoie la télémétrie en direct à SteerLink pour que le téléphone affiche et signale le moment de changer de rapport.",
+    "portHint": "La télémétrie part vers le port {port}. SteerLink écoute sur le {steerLinkPort}.",
+    "usePort": "Utiliser {port}",
+    "relayReady": "La télémétrie est envoyée pendant que vous conduisez.",
+    "relayTaken": "Un autre onglet LibreCorsa envoie la télémétrie. Fermez-le, puis rechargez cette page.",
+    "relayOff": "Aucun pont",
+    "relayOffLine": "La télémétrie a besoin d’un pont sur ce PC. L’<link>application de bureau</link> LibreCorsa en inclut un."
   },
   "display": {
     "layout": {
