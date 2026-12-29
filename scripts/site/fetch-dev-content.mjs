@@ -10,12 +10,14 @@
  *   npm run fetch-dev-content -- --write-list   rewrites dev-content.json from the folders in public/ (after a file
  *                                               was added to or removed from them on R2)
  *
- * The files are the ones in dev-content.json, beside this script, from the site named there.
+ * The files are the ones in dev-content.json, beside this script, from the site named there. A rebuilt circuit's model
+ * and track data are hosted under a new name (`<name>.<build>.glb`, src/lib/model-builds.ts), which is the one the list
+ * has; the scripts read the plain name, so each is written under both.
  *
  * The site's models are sealed (docs/HOSTED-CONTENT.md): each is opened with the content key on the way in, so the
  * scripts read plain GLBs. Without the key a sealed model is left out, and the suites that need it skip.
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isSealed, loadContentKeys, open } from "../lib/content-seal.mjs";
@@ -27,6 +29,12 @@ const LIST = path.join(HERE, "dev-content.json");
 /** Downloads at once */
 const PARALLEL = 6;
 const TRIES = 3;
+
+/** The plain name of a rebuilt circuit's model or track data, null for any other file */
+const plainName = (rel) => {
+  const m = /^(tracks\/([^/]+)\/(?:\2|track_data))\.[0-9a-f]{8}\.(glb|json)$/.exec(rel);
+  return m ? `${m[1]}.${m[3]}` : null;
+};
 
 const args = new Set(process.argv.slice(2));
 const list = JSON.parse(readFileSync(LIST, "utf8"));
@@ -42,7 +50,10 @@ if (args.has("--write-list")) {
     // The phone model of a circuit is hosted on its own (src/lib/ktx2-models.ts) and no script reads it
     return walk(dir).filter((f) => !/\.ktx2\.[^/]*\.glb$/.test(f));
   });
-  list.files = files.map((f) => path.relative(PUBLIC, f).split(path.sep).join("/")).sort();
+  const all = files.map((f) => path.relative(PUBLIC, f).split(path.sep).join("/")).sort();
+  // The site keeps a rebuilt file's plain name for older copies of the game: the list has the new one
+  const rebuilt = new Set(all.map(plainName));
+  list.files = all.filter((f) => !rebuilt.has(f));
   writeFileSync(LIST, `${JSON.stringify(list, null, 2)}\n`);
   console.log(`dev-content.json: ${list.files.length} files in ${list.folders.join(", ")}`);
   process.exit(0);
@@ -90,6 +101,8 @@ async function fetchOne(rel) {
   try {
     writeFileSync(part, body);
     renameSync(part, dest);
+    const plain = plainName(rel);
+    if (plain) copyFileSync(dest, path.join(PUBLIC, plain));
   } finally {
     rmSync(part, { force: true });
   }

@@ -23,6 +23,8 @@ export interface ModelBuild {
 export const MODEL_BUILDS: readonly ModelBuild[] = [
   // Site-wide chunks split into 500 m cells (scripts/tracks/split-track-chunks.mjs): the Strip's lag
   { model: "/tracks/las_vegas/las_vegas.glb", build: "25c79e3f" },
+  // RISE Motordrome v0.5, both laps; its track data has a new name too (TRACK_DATA_BUILDS)
+  { model: "/tracks/rwanda_official/rwanda_official.glb", build: "a74f884c" },
   // Lap walls put back on the ground: buried ones the cars drove over, hovering ones they drove under. Only the wall
   // heights differ from the track data's model
   { model: "/tracks/borgloh/borgloh.glb", build: "9dbe2792", walls: true },
@@ -59,6 +61,9 @@ export function modelBuildUrl(model: string | undefined): string | undefined {
  * `/tracks/<id>/track_data.<build>.json`, `<build>` being the first 8 hex digits of its sha256.
  */
 export const TRACK_DATA_BUILDS: Readonly<Record<string, string>> = {
+  // RISE Motordrome v0.5
+  "/tracks/rwanda_official/track_data.json": "082b29f4",
+  "/tracks/rwanda_official_short/track_data.json": "62ed832a",
 };
 
 /** The track data the game loads for a circuit's `dataUrl` (relative to the base path) */
