@@ -127,6 +127,7 @@
     "physicsOlderLaps": "Fizik {version} · Eski turlar",
     "oldTrackLimits": "Eski pist sınırları",
     "beforeNewTyres": "Yeni lastiklerden önce",
+    "oldLayout": "Eski pist düzeni",
     "renameUnreachable": "Çevrimiçi tabloya ulaşılamadı. Birazdan tekrar dene",
     "renameFailed": "İsim değiştirilemedi (HTTP {status})",
     "errors": {

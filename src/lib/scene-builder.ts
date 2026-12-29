@@ -110,6 +110,8 @@ const DECAL_NODES: Record<string, number> = {
   Track_Kerbs_Visual: -1,
   // RISE Motordrome's kerb blocks lie 5 mm over the hump the cars drive on (scripts/tracks/rwanda-official/bl_kerbs.py)
   Track_Kerb_Blocks: -2,
+  // ... and at a distance flat strips stand in for the blocks
+  Track_Kerb_Far: -2,
   Track_Runoff_Paint: -1,
 };
 /**
@@ -161,6 +163,7 @@ export const SHADOW_RECEIVE_ONLY = new Set([
   "Track_Kerbs",
   "Track_Kerbs_Visual",
   "Track_Kerb_Blocks",
+  "Track_Kerb_Far",
 ]);
 
 /**
@@ -673,7 +676,8 @@ function loadTrackGlb(
             mat.polygonOffsetUnits = mat.userData.depthOffset;
           }
         }
-        if (offset !== undefined) obj.renderOrder = 1;
+        // Decals write no depth: the service roads' lines are drawn after the roads they lie on
+        if (offset !== undefined) obj.renderOrder = topName === "Ground_Road_Lines" ? 2 : 1;
         // Cables built as geometry: kept about a pixel wide, faded to their coverage (wire-aa.ts)
         if (!isDecal) applyWireAa(obj);
         // The harbour, ponds and pools: Ultra draws them as moving water (circuit-water.ts; WebGPU only)

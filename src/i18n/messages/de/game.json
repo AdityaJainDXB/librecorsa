@@ -127,6 +127,7 @@
     "physicsOlderLaps": "Physik {version} · Ältere Runden",
     "oldTrackLimits": "Alte Streckenlimits",
     "beforeNewTyres": "Vor den neuen Reifen",
+    "oldLayout": "Alte Streckenvariante",
     "renameUnreachable": "Die Online-Bestenliste ist nicht erreichbar. Versuche es gleich noch einmal",
     "renameFailed": "Der Name konnte nicht geändert werden (HTTP {status})",
     "errors": {

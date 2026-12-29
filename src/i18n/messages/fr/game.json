@@ -127,6 +127,7 @@
     "physicsOlderLaps": "Physique {version} · Tours plus anciens",
     "oldTrackLimits": "Anciennes limites de piste",
     "beforeNewTyres": "Avant les nouveaux pneus",
+    "oldLayout": "Ancien tracé",
     "renameUnreachable": "Impossible de joindre le classement en ligne. Réessayez dans un instant",
     "renameFailed": "Le nom n’a pas pu être modifié (HTTP {status})",
     "errors": {

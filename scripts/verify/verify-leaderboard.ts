@@ -68,10 +68,13 @@ import { DEFAULT_PLAYER_SETTINGS } from '../../src/lib/settings/player-settings'
 
 /** The circuit of the real lap */
 const TRACK = 'rwanda_official_short';
-/** The revision the laps here are driven under: the board of the car they are driven in (the LC26's own) */
-const CURRENT = lapPhysicsVersion('lc26', TRACK);
 /** Circuits' own board restarts, open for the checks that put one in (and take it out again) */
 const RESETS = CIRCUIT_BOARD_RESETS as Record<string, CircuitBoardReset[]>;
+// The restarts the game ships, for the check on them; TRACK's own are out for the rest, which puts one in where it needs it
+const SHIPPED = { ...RESETS };
+delete RESETS[TRACK];
+/** The revision the laps here are driven under: the board of the car they are driven in (the LC26's own) */
+const CURRENT = lapPhysicsVersion('lc26', TRACK);
 
 const failures: string[] = [];
 const check = (name: string, ok: boolean, detail = '') => {
@@ -255,11 +258,10 @@ check('board class', real.conditions !== undefined && lapBoardClass(real.conditi
       plain[0].current && !plain[1].current && !plain[2].current && !plain[3].current
   );
 
-  // A circuit's own restart (src/lib/circuit-board-resets.ts): every circuit is at 0 for the Physics V4 reset, so one is
-  // put in for these checks and taken out again
+  // A circuit's own restart (src/lib/circuit-board-resets.ts): one is put in for these checks and taken out again
   check(
     'circuits: none started again before Physics V2, each restart well formed',
-    Object.values(CIRCUIT_BOARD_RESETS).every((list) => list.every((r) => r.physics >= 8 && PHYSICS_VERSIONS.some((v) => v.physics === r.physics) && r.oldBoard.trim().length > 0 && r.oldBoard.length <= 24))
+    Object.values(SHIPPED).every((list) => list.every((r) => r.physics >= 8 && PHYSICS_VERSIONS.some((v) => v.physics === r.physics) && r.oldBoard.trim().length > 0 && r.oldBoard.length <= 24))
   );
   RESETS[TRACK] = [{ physics: PHYSICS_VERSION, oldBoard: 'Old kerbs', why: 'a check' }];
   try {

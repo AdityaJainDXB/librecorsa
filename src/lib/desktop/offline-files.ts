@@ -14,7 +14,7 @@ import { CARS, carById, carLiveryThumbUrl, carSkinBaseUrl, carSkinThumbUrl, carT
 import carLiveries from "@/lib/home/car-liveries.json";
 import { ktx2HiresModelUrl, ktx2ModelUrl, ktx2SceneryUrl } from "@/lib/ktx2-models";
 import { LC25_MODEL_URL, LC26_MODEL_URL } from "@/lib/lc26-car-model";
-import { modelBuildUrl } from "@/lib/model-builds";
+import { modelBuildUrl, trackDataUrl } from "@/lib/model-builds";
 import { CIRCUIT_SCREENS } from "@/lib/render/circuit-screens";
 import { GT_TYRE_PACKS } from "@/lib/render/gt-tyre-sidewall";
 import { F1_UNFOLD_ENVELOPE_FILES } from "@/lib/render/livery-envelope-files";
@@ -157,7 +157,7 @@ export async function offlineFiles(readJson: ReadJson = fetchJson): Promise<Offl
 
   for (const track of TRACKS) {
     if (track.mod) continue;
-    if (track.dataUrl) read(circuit(track.dataUrl));
+    if (track.dataUrl) read(circuit(trackDataUrl(track.dataUrl)));
     const venue = venueModelFiles(track.id);
     if (venue) {
       const pair = venue.ktx2 ?? venue;

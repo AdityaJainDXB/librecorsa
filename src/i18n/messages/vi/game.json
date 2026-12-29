@@ -127,6 +127,7 @@
     "physicsOlderLaps": "Vật lý {version} · Vòng cũ hơn",
     "oldTrackLimits": "Giới hạn đường đua cũ",
     "beforeNewTyres": "Trước khi có lốp mới",
+    "oldLayout": "Bố cục đường đua cũ",
     "renameUnreachable": "Không thể kết nối tới bảng xếp hạng trực tuyến. Hãy thử lại sau giây lát",
     "renameFailed": "Không thể đổi tên (HTTP {status})",
     "errors": {
