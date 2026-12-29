@@ -900,5 +900,20 @@
   "title.desktopPhysics.wasm": "Part of the title screen's status line: the last drive's V4 physics ran in the browser page (WebAssembly).",
   "title.desktopPhysics.page": "Part of the title screen's status line: the last drive used the game's own physics in the browser page.",
   "title.freeRoamDownload": "Small line under 'Free roam' in the title menu. {map}: the map's name, not translated. {mb}: the size of its files in megabytes, downloaded the first time.",
-  "title.freeRoamDevice": "Small line under 'Free roam' in the title menu on a standalone VR headset, where it can't be started."
+  "title.freeRoamDevice": "Small line under 'Free roam' in the title menu on a standalone VR headset, where it can't be started.",
+  "challenge.title": "Name of a time trial. Race cars, Classics, Special stage: the three that change every week (modern racing cars; older and road cars; hill climbs and other unusual circuits). Middle Gear Lap Board: the one that stays, use the name the other strings give it.",
+  "challenge.newTrials": "Above the time trials. {timeLeft}: e.g. '3 d 4 h', already formatted.",
+  "challenge.target": "One of the three target times of a time trial. They are reached by being within a few per cent of the week's fastest lap; many drivers can reach each.",
+  "challenge.toTarget": "How much the player still has to find for the next target. {gap}: seconds, e.g. 0.611.",
+  "challenge.targetIs": "The time to beat for a player without a lap yet. {time}: a lap time.",
+  "challenge.goldReached": "The player has reached the best target time.",
+  "challenge.yourTime": "The player's lap in this time trial and their place. Keep the <b></b> and <s></s> tags.",
+  "challenge.noTimeYet": "The player hasn't set a lap in this time trial.",
+  "challenge.scale": "Screen-reader text for the chart of target times.",
+  "challenge.scaleMine": "The same with the player's own lap.",
+  "challenge.board": "Button: opens a time trial's list of lap times. Short.",
+  "challenge.fullBoard": "Button under the first ten times: opens the whole list.",
+  "challenge.medalsNote": "Under the first ten times.",
+  "challenge.alwaysOpen": "Badge on the Middle Gear Lap Board: it never ends, unlike the weekly trials.",
+  "challenge.middleGearLine": "Line on the Middle Gear Lap Board's strip. <badge></badge>: a badge that reads S.T.I.G. goes there; keep the tags, empty."
 }

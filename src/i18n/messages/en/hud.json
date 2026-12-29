@@ -56,7 +56,7 @@
     "lastGrid": "On the last grid: {place, selectordinal, one {#st} two {#nd} few {#rd} other {#th}} of {cars}",
     "noLastGrid": "Counts for every start until the car and circuit change",
     "noTime": "No qualifying time yet",
-    "noTimeBack": "You can enter now, but you’d start at the back",
+    "noTimeBack": "Without one you start at the back of the grid",
     "noTimeNeeded": "Race C needs one clean lap before you can enter",
     "timeFailed": "Couldn’t load your qualifying time.",
     "board": "Times",

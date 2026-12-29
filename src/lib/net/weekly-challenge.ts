@@ -422,6 +422,9 @@ export function weekTrialById(id: string): WeeklyChallenge | SideTrial | null {
 /** An id shaped like a side trial's, whichever week it names */
 export const isSideTrialId = (id: string): boolean => SIDE_TRIAL_ID_RE.test(id);
 
+/** Which of a week's trials an id names; null for a permanent trial's, a race's qualifying and anything else */
+export const weekTrialKindOf = (id: string): WeekTrialKind | null => (SIDE_TRIAL_ID_RE.exec(id)?.[2] as SideTrial["kind"] | undefined) ?? (challengeById(id) ? "race" : null);
+
 /** Every time trial open right now: the week's, plus every permanent trial */
 export function activeChallenges(nowMs: number): readonly TimeTrialEvent[] {
   return [...weekTrialsAt(nowMs), ...PERMANENT_CHALLENGES];

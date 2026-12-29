@@ -88,8 +88,10 @@ import {
   challengeAt,
   challengeById,
   isPermanentChallenge,
-  isPermanentChallengeId,
+  isQualifyingChallenge,
   trialOpen,
+  weekTrialKind,
+  weekTrialKindOf,
   weekTrialsAt,
   type QualifyingChallenge,
   type TimeTrialEvent,
@@ -516,7 +518,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
    * so a lap never misses the challenge's rules unseen
    */
   const trialLock = useMemo(
-    () => timeTrialLockOf(timeTrial, vehicleModel, raceKind, Boolean(timeTrial?.eventId && !isPermanentChallengeId(timeTrial.eventId))),
+    () => timeTrialLockOf(timeTrial, vehicleModel, raceKind, weekTrialKindOf(timeTrial?.eventId ?? "") === "race"),
     [timeTrial, vehicleModel, raceKind]
   );
   const trialLockRef = useRef(trialLock);
@@ -826,7 +828,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       showTrialUpload(trial.id, rec, upload);
       if (upload.state === "uploaded" && upload.place !== null) {
         const place = upload.place;
-        setChallengeTargetNow((prev) => targetAfterUpload(prev, rec.lapTimeMs, place, isPermanentChallenge(trial)));
+        setChallengeTargetNow((prev) => targetAfterUpload(prev, rec.lapTimeMs, place, !weekTrialKind(trial)));
       }
     },
     [showTrialUpload]
@@ -3253,7 +3255,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (!activeTrial || !boardOn) return setChallengeTargetNow(null);
     let live = true;
     void loadTrialBoard(activeTrial).then((board) => {
-      if (live && board) setChallengeTargetNow(challengeTarget(board, { permanent: isPermanentChallenge(activeTrial) }));
+      if (live && board) setChallengeTargetNow(challengeTarget(board, { permanent: !weekTrialKind(activeTrial) }));
     });
     return () => {
       live = false;
@@ -4107,7 +4109,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           : activeTrial
             ? isPermanentChallenge(activeTrial)
               ? "Middle Gear Lap Board"
-              : "Weekly challenge"
+              : isQualifyingChallenge(activeTrial)
+                ? "Open race qualifying"
+                : "Weekly challenge"
             : "Practice";
     return collectReportFacts({
       settings: settingsRef.current,
@@ -4269,7 +4273,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           onPostAgain: () => void postTrialLapAgain(),
           onFlyingLap: () => handleResetCar(true),
           flyingLapKey: flyingLapKeyLabel(settings),
-          permanent: isPermanentChallenge(activeTrial),
+          permanent: !weekTrialKind(activeTrial),
         }
       : null,
     // A round is raced from the lights; a test day is practice, round the circuit as the player likes

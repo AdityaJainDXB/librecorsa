@@ -183,6 +183,7 @@
     "report": "Report lap",
     "reportLabel": "Report {name}''s lap at {circuit} ({car})",
     "colReport": "Report",
+    "finished": "Finished {percent}% of races ({finishes} of {starts})",
     "safety": "Safety rating {grade} · {rating}/100 across {count, plural, one {# race} other {# races}}",
     "safetyTitle": "Rises with clean racing, especially wheel-to-wheel; drops with contact and race control penalties"
   },
