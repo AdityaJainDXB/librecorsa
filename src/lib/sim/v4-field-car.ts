@@ -9,7 +9,7 @@
  * - a placement (the grid, a teleport, a recovery) places the TS car as ever and V4's car there (`V4FieldPort.place`);
  * - contact and its damage are V4's: the field's push between cars does nothing here.
  *
- * No DOM; three.js only through the TS car.
+ * No DOM; of three.js only its maths, beside the TS car.
  */
 import type { AiErsIntent } from "./ai-racecraft";
 import type { RaceFuelLoad } from "./race-fuel";
