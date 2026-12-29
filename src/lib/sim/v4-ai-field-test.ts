@@ -465,7 +465,9 @@ function raceFuel(): void {
   }
   {
     // One lap over the tank: no fuel use, and the grid says so, with the car and how far its tank goes
-    const lead = leadInLaps(1e-9 + track.totalLengthM - 150, track.totalLengthM);
+    // (the run to the line from where the cars stand, as the field counts it)
+    const spots = (fuelRig(1).field as unknown as { cars: { sim: { sMeters: number } }[] }).cars;
+    const lead = leadInLaps(spots[0].sim.sMeters, track.totalLengthM);
     const most = raceFuelLapsPossible(AMG_LAP, lead);
     const r = fuelRig(most + 1);
     r.field.startRace(true);
