@@ -1,6 +1,7 @@
 /**
  * The fastest dry laps of every circuit and car on the online boards, on the AI grid, for the players' racing lines
- * (scripts/ai/player-lines.ts): the current physics' first, filled up with the version before it where it has too few.
+ * (scripts/ai/player-lines.ts): the current physics' first, filled up where it has too few with the boards a restart of
+ * the car's closed (their `version` is the same) and then the version before.
  *
  *   npx tsx scripts/ai/fetch-player-laps.ts [--top 15] [--track spielberg] [--car lc26] [--base https://librecorsa.org]
  *
@@ -14,7 +15,7 @@ import { join } from 'node:path';
 import { VEHICLE_MODEL_IDS, type VehicleModelId } from '../../src/types/f1';
 import { aiTrackFor } from '../../src/lib/sim/ai/ai-track';
 import { validateLapRecording } from '../../src/lib/sim/lap-recorder';
-import { boardPhysicsVersion, CIRCUIT_REVISION_STEP, PHYSICS_VERSION } from '../../src/lib/sim/lap-types';
+import { boardPhysicsVersion, CAR_REVISION_STEP, carRevision, CIRCUIT_REVISION_STEP, PHYSICS_VERSION } from '../../src/lib/sim/lap-types';
 import { getActiveTrackData, setActiveTrack, type RawTrackJson } from '../../src/lib/track-data';
 import { recordingOnGrid } from './lib/ghosts';
 import { encodeLap, PLAYER_LAPS_DIR } from './lib/player-laps';
@@ -96,13 +97,20 @@ async function main(): Promise<void> {
       const first = await list(boardPhysicsVersion(PHYSICS_VERSION, car));
       const got: string[] = [];
       let n = 0;
-      for (const version of [PHYSICS_VERSION, PHYSICS_VERSION - 1]) {
+      // The car's revision under each of the two versions, newest first: the one driven now, then any a restart of the
+      // car's boards closed (src/lib/car-board-resets.ts)
+      const boards = [PHYSICS_VERSION, PHYSICS_VERSION - 1].flatMap((version) =>
+        Array.from({ length: carRevision(car, version) - carRevision(car, version - 1) + 1 }, (_, back) => ({
+          version,
+          own: boardPhysicsVersion(version, car) - CAR_REVISION_STEP * back,
+        })),
+      );
+      for (const { version, own } of boards) {
         if (n >= TOP) break;
         // (a circuit whose boards started again: only its newest board, the laps on the circuit as it is)
-        const own = boardPhysicsVersion(version, car);
         const revision = Math.max(-1, ...(first.physics ?? []).filter((p) => p % CIRCUIT_REVISION_STEP === own));
         if (revision < 0) continue;
-        const board = revision === own && version === PHYSICS_VERSION ? first : await list(revision);
+        const board = revision === boardPhysicsVersion(PHYSICS_VERSION, car) ? first : await list(revision);
         for (const lap of board.laps ?? []) {
           if (n >= TOP) break;
           if (!lap.id || lap.conditions?.surface !== 'dry' || (lap.conditions.realism ?? 'full') !== 'full') continue;

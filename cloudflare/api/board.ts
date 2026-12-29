@@ -23,7 +23,7 @@
  *                         -> { ok: true, name: string | null, code: string | null, nameKey: string | null }
  *
  * One board per circuit, car and revision (lap-types.ts `lapPhysicsVersion`: the physics version, the circuit's own
- * restarts, the LC26's engine): every driver appears once, with their fastest lap and what it
+ * restarts, the car's own, the LC26's engine): every driver appears once, with their fastest lap and what it
  * was driven with (assists, realism, dry or wet). A driver keeps one stored lap per such class, so the board can be
  * narrowed ("no assists only") and still show everyone's best of that kind. A weekly challenge (`event`) has its own
  * board with the same rules. Laps go up on the board of the physics and the circuit as they are now only: older boards

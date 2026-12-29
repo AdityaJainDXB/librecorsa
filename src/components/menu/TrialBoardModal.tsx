@@ -5,7 +5,7 @@ import { useTranslations } from "use-intl/react";
 import { formatCount, pinOwnRow } from "@/lib/net/board-client";
 import { driverNameKey, type RemoteBoard } from "@/lib/net/leaderboard";
 import { boardRestartNoted, challengeConditionsLabel, isPermanentChallenge, weekTrialKind, type WeekTrialKind } from "@/lib/net/weekly-challenge";
-import { boardChoiceOf, boardChoices } from "@/lib/sim/lap-types";
+import { boardChoiceOf, boardChoices, revisionOnChoice } from "@/lib/sim/lap-types";
 import type { VehicleModelId } from "@/types/f1";
 import { LapConditionBadges } from "@/components/board/LapConditionBadges";
 import { BoardError, BoardSkeleton, BoardTable, MyPlace, type BoardRow } from "@/components/board/board-table";
@@ -68,26 +68,28 @@ const TrialBoard: React.FC<{
   const { event } = trial;
   const permanent = isPermanentChallenge(event);
   const [reload, setReload] = useState(0);
-  const choices = boardChoices(event.trackId);
+  const choices = boardChoices(event.trackId, event.vehicle);
   const [boardPick, setBoardPick] = useState<string | null>(null);
-  const choice = boardChoiceOf(event.trackId, boardPick);
+  const choice = boardChoiceOf(event.trackId, boardPick, event.vehicle);
   const older = !choice.current;
   const version = choice.base;
+  // The car's revision there: not the board's newest on one a restart of the car's boards closed
+  const physics = revisionOnChoice(choice, event.vehicle);
 
-  const [state, setState] = useState<{ of: number; board: RemoteBoard | null; loading: boolean; error: boolean }>({ of: version, board: null, loading: true, error: false });
+  const [state, setState] = useState<{ of: number; board: RemoteBoard | null; loading: boolean; error: boolean }>({ of: physics, board: null, loading: true, error: false });
   useEffect(() => {
     let live = true;
     setState((s) => ({ ...s, loading: true }));
-    void trial.loadBoard(version).then((board) => {
+    void trial.loadBoard(version, physics).then((board) => {
       if (!live) return;
-      setState((s) => ({ of: version, board: board ?? (s.of === version ? s.board : null), loading: false, error: board === null }));
+      setState((s) => ({ of: physics, board: board ?? (s.of === physics ? s.board : null), loading: false, error: board === null }));
     });
     return () => {
       live = false;
     };
-  }, [trial, boardVersion, reload, version]);
-  const board = state.of === version ? state.board : null;
-  const loading = state.loading || state.of !== version;
+  }, [trial, boardVersion, reload, version, physics]);
+  const board = state.of === physics ? state.board : null;
+  const loading = state.loading || state.of !== physics;
 
   const myKey = driverNameKey(driverName);
   const me = board?.me ?? null;
