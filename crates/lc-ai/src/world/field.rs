@@ -398,7 +398,7 @@ impl SimWorld {
         let v4_table = own.map(|l| l.table).or_else(|| if v4 { ggv_table_v4(&model) } else { None });
         // … and on the share of its grip its driver can hold
         let planned = if v4 && own.is_none() { ai_plan_share(&model).map_or(grip, |share| grip * share) } else { grip };
-        let limits = CarLimits::new(v4_table.unwrap_or_else(|| ggv_table(&model)), planned).with_lock_of(&slot.vehicle.config);
+        let limits = CarLimits::new(v4_table.unwrap_or_else(|| ggv_table(&model)), planned).with_lock_of(&slot.vehicle.config).with_full_pull_out(v4);
         let model = match own {
             Some(l) => format!("measured {} (V4)", l.measured),
             None if v4_table.is_some() => format!("{model} (V4)"),
