@@ -39,7 +39,10 @@
  *   (a start's steps, `SimStartNote`: `up` as this script runs, the rest while `init` goes on).
  *
  * `autoStep`: each new command advances the sim by its `frame_dt_s` (whole fixed steps, the rest carried, at most
- * 0.1 s a command). Off, only `step` moves it (replays, headless checks). In shared mode a new command is noticed
+ * 0.1 s a command). A long command runs in pieces (`PIECE_STEPS`), each published as it is done, so the page never
+ * waits for the whole of it for a newer pose; a publish before the command's last carries its `wall_ms` negated.
+ * A worker whose steps keep taking longer than the time they stand for takes less a command (`SLOW_COMMAND_DT_S`):
+ * the race runs in slow motion instead of in jumps. Off, only `step` moves it (replays, headless checks). In shared mode a new command is noticed
  * through `Atomics.waitAsync` on the wake word, never a blocking wait (that would starve the message queue). A worker
  * that is behind has its next command waiting already and never gets to that wait: it lets the messages in between two
  * commands instead, or the page's calls would go unanswered for as long as it stays behind.
@@ -90,6 +93,22 @@ export const FRAME_BYTES = FRAME_FIELD_AT + FieldFrame.size;
 export const MAX_STEPS_PER_CALL = 1000;
 /** Most sim time one command advances (s): a stalled page does not make the sim run away */
 export const MAX_COMMAND_DT_S = 0.1;
+/** A long command's steps run in pieces of this many (16 ms of sim), each with its own publish */
+export const PIECE_STEPS = 8;
+/** The most steps one piece takes: a 60 Hz page's frame (8 or 9) stays one publish, with no scrap of a piece after */
+export const MAX_PIECE_STEPS = 12;
+/**
+ * The worker is slower than real time once its commands have taken this much longer than the sim time they stood for
+ * (ms; time in hand counts back down). One command counts at most `SLOW_COMMAND_COUNT_MS`, so a single stall never
+ * says so and is caught up in full
+ */
+export const SLOW_AFTER_MS = 250;
+export const SLOW_COMMAND_COUNT_MS = 50;
+/**
+ * Most sim time a slow worker takes from a command that holds several page frames (s; never under one of those
+ * frames). It stays slow until its time in hand has made up all it was behind
+ */
+export const SLOW_COMMAND_DT_S = 0.032;
 
 /** How long a `line-busy` from the page holds the waits for the build's files (ms): it says so each second */
 const LINE_BUSY_MS = 2500;
@@ -167,7 +186,11 @@ const H = SimSharedHeader.f;
 const CMD_DT_AT = InputCommand.f.frame_dt_s.offset;
 const BACKEND_MODE_AT = HudFrame.f.backend_mode.offset;
 const CMD_WALL_AT = InputCommand.f.wall_ms.offset;
+const CMD_FOLDED_AT = InputCommand.f.folded_frames.offset;
 const HUD_WALL_AT = HudFrame.f.wall_ms.offset;
+const HUD_LIMITS_AT = HudFrame.f.track_limit_flags.offset;
+const HUD_OFF_EDGE_AT = HudFrame.f.wheel_off_edge_m.offset;
+const HUD_OFF_EDGE_STRIDE = HudFrame.f.wheel_off_edge_m.stride;
 const HUD_STEP_US_AT = HudFrame.f.sim_step_us.offset;
 const FIELD_SEQ_AT = FieldFrame.f.seq.offset;
 const FIELD_POSE_SEQ_AT = FieldFrame.f.pose_seq.offset;
@@ -284,6 +307,14 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
   let dead: RequestError | null = null;
   let disposed = false;
   let queue: Promise<void> = Promise.resolve();
+  /** How far the commands' steps have run over the sim time they stood for (ms, 0..`SLOW_AFTER_MS`), and the verdict */
+  let lagMs = 0;
+  let slow = false;
+  /** The track limits latched over this command's pieces so far, and over the whole of the command before */
+  let limits = 0;
+  let limitsBefore = 0;
+  const offEdge = new Float32Array(4);
+  const offEdgeBefore = new Float32Array(4);
 
   const post = (m: unknown, transfer?: Transferable[]): void => port.postMessage(m, transfer);
 
@@ -293,13 +324,38 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
     throw dead;
   }
 
-  /** Runs `steps` fixed steps with the command in the image, then hands the results out */
-  function run(steps: number): number {
+  /**
+   * The world latches the track limits (V4) over one `step_500hz` call, so a command in pieces would lose all but its
+   * last piece's: a part publish carries this command's so far and the whole of the command before (which the page may
+   * not have read), and the last carries the command's own, as one call would
+   */
+  function latchLimits(first: boolean, part: boolean): void {
+    if (first) {
+      limitsBefore = limits;
+      offEdgeBefore.set(offEdge);
+      limits = 0;
+      offEdge.fill(0);
+    }
+    limits = (limits | imageDv.getUint32(SAB_HUD_OFFSET + HUD_LIMITS_AT, true)) >>> 0;
+    imageDv.setUint32(SAB_HUD_OFFSET + HUD_LIMITS_AT, part ? (limits | limitsBefore) >>> 0 : limits, true);
+    for (let i = 0; i < 4; i++) {
+      const at = SAB_HUD_OFFSET + HUD_OFF_EDGE_AT + i * HUD_OFF_EDGE_STRIDE;
+      const m = imageDv.getFloat32(at, true);
+      if (m > offEdge[i]) offEdge[i] = m;
+      imageDv.setFloat32(at, part && offEdgeBefore[i] > offEdge[i] ? offEdgeBefore[i] : offEdge[i], true);
+    }
+  }
+
+  /**
+   * Runs `steps` fixed steps with the command in the image, then hands the results out. A command's pieces: `first` its
+   * first, `part` one with more to follow
+   */
+  function run(steps: number, first = true, part = false): number {
     if (!world || dead) throw dead ?? new RequestError("not-ready", "no world");
     imageDv.setUint32(IMAGE_FFB_COUNT_AT, 0, true);
     // The page's newest per-frame targets for the AI cars (copy mode: put in the image by its `field` message); the
-    // world latches them only when whole (`seq` = `seq_end`) and new
-    if (sabU8) image.set(sabU8.subarray(SAB_FIELD_CMD_OFFSET, SAB_FIELD_CMD_OFFSET + FieldCommand.size), SAB_FIELD_CMD_OFFSET);
+    // world latches them only when whole (`seq` = `seq_end`) and new. Taken at a command's start, for all its pieces
+    if (first && sabU8) image.set(sabU8.subarray(SAB_FIELD_CMD_OFFSET, SAB_FIELD_CMD_OFFSET + FieldCommand.size), SAB_FIELD_CMD_OFFSET);
     let tick: number;
     const t0 = now();
     try {
@@ -316,8 +372,11 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
     imageDv.setFloat32(SAB_HUD_OFFSET + HUD_STEP_US_AT, stepUs, true);
     imageDv.setUint32(SAB_HUD_OFFSET + BACKEND_MODE_AT, backendMode, true);
     // The page's frame time of the command these steps ran (V4 leaves the field 0): the page finds the frame a pose
-    // belongs to by it, to draw the pose at its own frame's time (v4-session-adapter.ts `drawnPose`)
-    imageDv.setFloat64(SAB_HUD_OFFSET + HUD_WALL_AT, imageDv.getFloat64(SAB_CMD_OFFSET + CMD_WALL_AT, true), true);
+    // belongs to by it, to draw the pose at its own frame's time (v4-session-adapter.ts `drawnPose`). Negated while the
+    // command has steps left: the frame's command is not done
+    const wall = imageDv.getFloat64(SAB_CMD_OFFSET + CMD_WALL_AT, true);
+    imageDv.setFloat64(SAB_HUD_OFFSET + HUD_WALL_AT, part ? -wall : wall, true);
+    latchLimits(first, part);
     const ffbN = Math.min(imageDv.getUint32(IMAGE_FFB_COUNT_AT, true), FFB_RING_LEN);
 
     if (sab && sabU8) {
@@ -368,11 +427,22 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
   /** autoStep: the command now in the image advances the sim by its frame time */
   function advance(): void {
     const dt = imageDv.getFloat64(SAB_CMD_OFFSET + CMD_DT_AT, true);
-    carryS += Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_COMMAND_DT_S) : 0;
+    let take = Number.isFinite(dt) && dt > 0 ? Math.min(dt, MAX_COMMAND_DT_S) : 0;
+    if (slow) take = Math.min(take, Math.max(SLOW_COMMAND_DT_S, take / Math.max(1, imageDv.getUint32(SAB_CMD_OFFSET + CMD_FOLDED_AT, true))));
+    carryS += take;
     const steps = Math.min(Math.floor(carryS / FIXED_DT_S + 1e-9), MAX_STEPS_PER_CALL);
     if (steps <= 0) return;
     carryS = Math.max(0, carryS - steps * FIXED_DT_S);
-    run(steps);
+    const t0 = now();
+    for (let left = steps; left > 0; ) {
+      const n = left > MAX_PIECE_STEPS ? PIECE_STEPS : left;
+      run(n, left === steps, left > n);
+      left -= n;
+    }
+    const over = Math.min(now() - t0 - steps * FIXED_DT_S * 1000, SLOW_COMMAND_COUNT_MS);
+    lagMs = Math.min(Math.max(lagMs + over, 0), SLOW_AFTER_MS);
+    if (lagMs >= SLOW_AFTER_MS) slow = true;
+    else if (lagMs === 0) slow = false;
   }
 
   /** Shared mode with autoStep: wakes on the wake word, steps when a new command is there */

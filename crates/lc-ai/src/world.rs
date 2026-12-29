@@ -188,6 +188,9 @@ pub const WALL_CONTACT_MIN_SPEED_MS: f64 = 2.0;
 /// 16 ms, the TS field's contact pass at 60 frames a second. At 500 Hz every step of a touch rolled the puncture
 /// dice and added its damage again; V4 only, so V3 stays the TS's bits. This model's own match of the TS cadence.
 pub const CONTACT_FEEL_STEPS: u64 = 8;
+/// From this many cars a step's per-car work goes across the pool; below it, it runs on the calling thread.
+#[cfg(feature = "parallel")]
+const PAR_MIN_CARS: usize = 4;
 
 /// A pair of grid places' contact episode: the last step they touched and the last step the cars felt it (each + 1,
 /// 0 never), and whether the episode is logged.
@@ -1079,7 +1082,17 @@ impl SimWorld {
         let pit_limit_ms = circuit.map_or(DEFAULT_PIT_LIMIT_KMH, |c| c.pit_limit_kmh) / 3.6;
         let v4 = self.physics_model == PhysicsModel::V4;
         let steps = self.steps;
+        let trails = &self.wake_trails[..];
+        let wetness = self.wetness;
         let run = |i: usize, slot: &mut CarSlot| {
+            // V4: each car reads the trails of the others (in slot order, left by `step_wakes_v4`) for its tow, dirty
+            // air and cooling, then steps. It reads no other car's slot, so any thread count gives the same bits.
+            if v4 {
+                let v = &slot.vehicle;
+                let w = sample_wake_field(i, [v.position.x, v.position.z], [v.ez.x, v.ez.z], v.speed_ms(), trails, n, wetness);
+                slot.vehicle.set_v4_wake(w);
+                slot.set_wake(Some(v4_aero_wake(&w)));
+            }
             // A car withdrawn from the race stands where it was parked
             if slot.field.withdrawn {
                 return;
@@ -1108,15 +1121,13 @@ impl SimWorld {
             slot.step_alone(&inputs[i], full, &env, evo, ai, pit_lane, pit_limit_ms);
         };
         #[cfg(feature = "parallel")]
-        {
+        if n >= PAR_MIN_CARS {
             use rayon::prelude::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
             self.slots.par_iter_mut().enumerate().for_each(|(i, s)| run(i, s));
+            return;
         }
-        #[cfg(not(feature = "parallel"))]
-        {
-            for (i, s) in self.slots.iter_mut().enumerate() {
-                run(i, s);
-            }
+        for (i, s) in self.slots.iter_mut().enumerate() {
+            run(i, s);
         }
     }
 
@@ -1664,14 +1675,11 @@ impl SimWorld {
     }
 
     /// V4, before the cars step: each car's trail takes the car's pose and sheds its parcels (one that has left the race
-    /// goes on without it, [`LagrangianWakeTrail::step_left`]), then each car reads the trails of the others (in slot
-    /// order) for its tow, dirty air and cooling. Each half runs per car, across the pool when `parallel` is on.
+    /// goes on without it, [`LagrangianWakeTrail::step_left`]). Each car then reads the others' trails as it steps
+    /// (`step_cars`). Too little work to wake the pool for.
     fn step_wakes_v4(&mut self) {
         let n = self.slots.len();
         let wind = self.wind_xz;
-        let wetness = self.wetness;
-        // Each car's trail takes only its own car; each car's sample reads every trail and writes only its own slot.
-        // Both run per car with nothing shared written, so any thread count gives the same bits.
         let emit = |slot: &CarSlot, trail: &mut LagrangianWakeTrail| {
             if slot.field.withdrawn {
                 trail.step_left(wind, FIXED_DT);
@@ -1694,36 +1702,8 @@ impl SimWorld {
             };
             trail.step(&e, wind, FIXED_DT);
         };
-        let trails = &mut self.wake_trails[..n];
-        let slots = &self.slots[..];
-        #[cfg(feature = "parallel")]
-        {
-            use rayon::prelude::{IndexedParallelIterator, IntoParallelRefIterator, IntoParallelRefMutIterator, ParallelIterator};
-            trails.par_iter_mut().zip(slots.par_iter()).for_each(|(t, s)| emit(s, t));
-        }
-        #[cfg(not(feature = "parallel"))]
-        {
-            for (t, s) in trails.iter_mut().zip(slots.iter()) {
-                emit(s, t);
-            }
-        }
-        let trails = &self.wake_trails[..];
-        let sample = |i: usize, slot: &mut CarSlot| {
-            let v = &slot.vehicle;
-            let w = sample_wake_field(i, [v.position.x, v.position.z], [v.ez.x, v.ez.z], v.speed_ms(), trails, n, wetness);
-            slot.vehicle.set_v4_wake(w);
-            slot.set_wake(Some(v4_aero_wake(&w)));
-        };
-        #[cfg(feature = "parallel")]
-        {
-            use rayon::prelude::{IndexedParallelIterator, IntoParallelRefMutIterator, ParallelIterator};
-            self.slots.par_iter_mut().enumerate().for_each(|(i, s)| sample(i, s));
-        }
-        #[cfg(not(feature = "parallel"))]
-        {
-            for (i, s) in self.slots.iter_mut().enumerate() {
-                sample(i, s);
-            }
+        for (t, s) in self.wake_trails[..n].iter_mut().zip(self.slots.iter()) {
+            emit(s, t);
         }
     }
 
@@ -1810,8 +1790,8 @@ impl SimWorld {
         }
     }
 
-    /// Phase 0: every car's place on the lap in slot order, then each car's wake from the cars ahead, road frame and
-    /// `clear_behind`. Sequential, into fixed scratch: no allocation.
+    /// Phase 0: every car's place on the lap in slot order, then its road frame, `clear_behind` and, on V3, its wake
+    /// from the cars ahead (V4 reads the trails' in `step_wakes_v4`). Sequential, into fixed scratch: no allocation.
     fn place_cars(&mut self) {
         let Some(f) = self.ai.as_deref_mut() else { return };
         let n = self.slots.len();
@@ -1861,7 +1841,7 @@ impl SimWorld {
         let total_cars = n + f.remote_count;
         for i in 0..n {
             let me = f.cars[i];
-            let wake = evaluate_aero_wake_deficit(me.s, f.emitters[i].lateral_offset_m, me.speed_ms, &f.emitters[..n], len, Some(i), self.wetness);
+            let wake = (!v4).then(|| evaluate_aero_wake_deficit(me.s, f.emitters[i].lateral_offset_m, me.speed_ms, &f.emitters[..n], len, Some(i), self.wetness));
             let mut clear = true;
             for (j, o) in f.cars[..total_cars].iter().enumerate() {
                 let d = f.track.delta_s(me.s, o.s);
@@ -1871,7 +1851,7 @@ impl SimWorld {
             }
             let slot = &mut self.slots[i];
             if !v4 {
-                slot.set_wake(Some(wake));
+                slot.set_wake(wake);
             }
             slot.clear_behind = clear;
         }
