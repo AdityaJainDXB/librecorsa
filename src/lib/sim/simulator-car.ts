@@ -273,8 +273,12 @@ export interface SimulatorCar {
    * Puts the car back at a recorded pose (world x, z and heading, + yaw = atan2(forward.x, forward.z)),
    * on the ground and rolling at `speedMs`, keeping the tyres' heat and wear. `s` is a hint for the track projection.
    */
-  /** `pitLane`: the car is put back in the pit lane (a flashback to a moment in it, a handover from the sim worker) */
-  restorePose?(pose: { x: number; z: number; yawRad: number; speedMs: number; s?: number; lapCount?: number; outLap?: boolean; pitLane?: boolean }): void;
+  /**
+   * `pitLane`: the car is put back in the pit lane (a flashback to a moment in it, a handover from the sim worker).
+   * `keepLap`: the lap is left as it is, neither spoilt nor told of a car put back (a lead-in's run-up put down behind a
+   * start the car was already put on, lead-in-drive.ts)
+   */
+  restorePose?(pose: { x: number; z: number; yawRad: number; speedMs: number; s?: number; lapCount?: number; outLap?: boolean; pitLane?: boolean; keepLap?: boolean }): void;
   /** A new set of the compound already on (a pit stop's): fresh tyres without a change of compound */
   fitNewTyres?(): void;
   /** The crew's stop: the battery of a car whose data has it filled in the pits is full again */

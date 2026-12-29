@@ -407,7 +407,7 @@ export class FollowedCar implements FieldSim {
 
   /** Put back at a recorded pose (a rewind, a recovery) */
   restorePose(pose: RestoredPose): void {
-    this.timesPutBack++;
+    if (!pose.keepLap) this.timesPutBack++;
     if (pose.outLap !== undefined) this.lineCrossingStartsLap = pose.outLap;
     if (pose.lapCount !== undefined && Number.isFinite(pose.lapCount)) this.telemetry.lapCount = Math.max(0, Math.floor(pose.lapCount));
     const p = this.track.projectWorldToTrack(pose.x, pose.z, pose.s ?? this.s);
