@@ -10206,10 +10206,14 @@ export class DriveSession {
       if (leadIn.active) physics.aiAutopilot = false;
       const leadDriven = leadDrive.driving;
       const leadGo = leadIn.update(!driving ? 0 : leadDriven ? leadDrive.elapsedS(v4Play) : v4Reads() ? dtSeconds : 0);
-      if (leadGo && leadDriven) leadDrive.go(v4CarTel);
+      if (leadGo && leadDriven) {
+        leadDrive.go(v4CarTel);
+        // (the AI drove up to this frame, so the whole of it is the driver's)
+        leadIn.driverDtS = dtSeconds;
+      }
       const leadHeld = leadHolds();
-      /** What the car is stepped by: nothing while it is held; a drawn run-up's GO frame by what is left of it after GO */
-      const carDtS = leadHeld ? 0 : leadGo && !leadDriven ? leadIn.driverDtS : dtSeconds;
+      /** What the car is stepped by: nothing while it is held, on the GO frame what is left of the frame after GO */
+      const carDtS = leadHeld ? 0 : leadGo ? leadIn.driverDtS : dtSeconds;
       wheelFfb.forceScale = leadIn.ffbScale;
       // The count on the HUD, with a beep on each of 3, 2, 1 and the green tone on GO (as a rolling start's)
       const leadCount = leadIn.count;
@@ -11026,9 +11030,13 @@ export class DriveSession {
           // (online, a state from before the frame is judged already or the frame before's: the frame's time waits for
           // the next state judged)
           const judged = driving && !leadIn.active && tailStateAheadMs() >= 0;
-          if (!judged) trackLimitsWaitS = driving && !leadIn.active ? trackLimitsWaitS + simDtS : 0;
-          // (a lead-in's barrier time is not the player's: judged from GO's own, as after a hand-over)
-          if (leadIn.active) wallJudgedFromV4 = false;
+          if (!judged) trackLimitsWaitS = driving ? trackLimitsWaitS + simDtS : 0;
+          // (none of a lead-in's time is the player's: no limits time waits for GO, and the barrier time is judged from
+          // GO's own, as after a hand-over)
+          if (leadIn.active) {
+            trackLimitsWaitS = 0;
+            wallJudgedFromV4 = false;
+          }
           if (judged) {
             // V4's car while it is the one driven (its telemetry, place on the lap, pose and barrier time); the race's
             // standing stays the AI race's, which ranks the TS car
@@ -11213,7 +11221,8 @@ export class DriveSession {
         (freeRoam || !isInOnlineRoom(multiplayerSync.status, peersOnTrack)) &&
         soloDamageLevel() !== "off";
       // (and every frame, the menus' too: a spawn before the drive takes it; the same as worked out before V4's command)
-      v4DamageLevel = aiField ? aiField.damageLevel : mpRace ? (mpRace.start.rules?.damage ?? "off") : soloDamageOn() && !leadDrive.driving ? soloDamageLevel() : "off";
+      v4DamageLevel = aiField ? aiField.damageLevel : mpRace ? (mpRace.start.rules?.damage ?? "off") : soloDamageOn() ? soloDamageLevel() : "off";
+      if (leadDrive.driving) v4DamageLevel = "off";
       // Laps: summary card, personal best (saved, and raced as the ghost) — practice only. While V4 drives the drawn car
       // they are V4's (its lap clock and the pose it published, of the last frame drawn): the TS car under V4 is a shadow on the same
       // inputs, off V4's line, and its laps are not the ones driven. No lap is recorded unless V4 drove it, and it is

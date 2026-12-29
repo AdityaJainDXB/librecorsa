@@ -193,8 +193,8 @@ function session(): void {
   console.log("drive-session.ts");
   const src = readFileSync(path.resolve("src/lib/drive-session.ts"), "utf8");
   check("the lead-in's AI is never the autopilot's (the lap is not marked AI)", /if \(leadIn\.active\) physics\.aiAutopilot = false;/.test(src));
-  check("nothing before GO is judged", /const judged = driving && !leadIn\.active/.test(src) && /if \(leadIn\.active\) wallJudgedFromV4 = false;/.test(src));
-  check("no damage while the AI drives", (src.match(/&& !leadDrive\.driving \? soloDamageLevel\(\)/g) ?? []).length === 2);
+  check("nothing before GO is judged", /const judged = driving && !leadIn\.active/.test(src) && /if \(leadIn\.active\) \{\s*trackLimitsWaitS = 0;\s*wallJudgedFromV4 = false;/.test(src));
+  check("no damage while the AI drives", /alone && !leadDrive\.driving \? soloDamageLevel\(\)/.test(src) && /if \(leadDrive\.driving\) v4DamageLevel = "off";/.test(src));
   check("automatic gears while the AI drives", /const shift = ai \|\| physics\.autoGearbox;/.test(src));
   check("a lap started under the AI never counts", /if \(leadRunUp\?\.crossesLine && leadDrive\.phase !== "off"\) \{\s*v4Lap\?\.invalidate\(\);\s*lapRecorder\.invalidateCurrentLap\(\);/.test(src));
 }
