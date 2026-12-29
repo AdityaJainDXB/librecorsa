@@ -21,9 +21,12 @@ export const SERIES_PAIRS: readonly RacePair[] = [
   { trackId: "las_vegas", vehicle: "lc26", lapS: 107.1, ownDriver: true },
   { trackId: "madring", vehicle: "lc26", lapS: 97, ownDriver: true },
   { trackId: "yas_marina_gp", vehicle: "lc26", lapS: 91.3, ownDriver: true },
+  { trackId: "madring", vehicle: "amg-gt3", lapS: 122.1, ownDriver: true },
+  { trackId: "yas_marina_gp", vehicle: "amg-gt3", lapS: 115.6, ownDriver: true },
   { trackId: "interlagos", vehicle: "lc26", lapS: 76.2, ownDriver: true },
   { trackId: "interlagos", vehicle: "lc-lmdh", lapS: 85.3, ownDriver: true },
-  { trackId: "mugello", vehicle: "amg-gt3", lapS: 107.5, ownDriver: true },
+  { trackId: "mugello", vehicle: "amg-gt3", lapS: 110.2, ownDriver: true },
+  { trackId: "mugello", vehicle: "lc25", lapS: 78.9, ownDriver: true },
   { trackId: "bathurst", vehicle: "copa-montana", lapS: 140, ownDriver: true },
   { trackId: "daytona", vehicle: "amg-gt3", lapS: 105.4, ownDriver: true },
   { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 110.3, ownDriver: true },
@@ -103,6 +106,9 @@ export const SPRINT_PAIRS: readonly string[] = [
   "madring lc26",
   "yas_marina_gp lc26",
   "mugello ferrari-488-gte",
+  "madring amg-gt3",
+  "yas_marina_gp amg-gt3",
+  "mugello lc25",
 ];
 
 /** The pairs Race C goes round when no real race weekend asks for its own */
