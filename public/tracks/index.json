@@ -1152,7 +1152,7 @@
     "layout": "Grand Prix (2021)",
     "country": "United Arab Emirates",
     "city": "Abu Dhabi",
-    "lengthM": 5281.16,
+    "lengthM": 5280.8,
     "turns": 16,
     "direction": "anticlockwise",
     "dataUrl": "/tracks/yas_marina_gp/track_data.json",
@@ -1175,7 +1175,7 @@
     "layout": "Grand Prix (2026)",
     "country": "Spain",
     "city": "Madrid",
-    "lengthM": 5384.18,
+    "lengthM": 5403.98,
     "turns": 22,
     "direction": "clockwise",
     "dataUrl": "/tracks/madring/track_data.json",
@@ -1198,7 +1198,7 @@
     "layout": "Grand Prix",
     "country": "Italy",
     "city": "Scarperia e San Piero",
-    "lengthM": 5247.88,
+    "lengthM": 5243.52,
     "turns": 15,
     "direction": "clockwise",
     "dataUrl": "/tracks/mugello/track_data.json",
@@ -1209,7 +1209,8 @@
       "url": null,
       "short": null,
       "license": "CC BY 4.0",
-      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/"
+      "licenseUrl": "https://creativecommons.org/licenses/by/4.0/",
+      "note": "Kerbs, run-offs, painted lines and walls were measured on the aerial photo of Regione Toscana (Geoscopio WMS). Fonte dei dati: Regione Toscana."
     },
     "quality": "sim"
   }
