@@ -188,7 +188,7 @@ function check(name: string, ok: boolean, detail = ""): void {
     "drive-session.ts builds the V4 grid of the race setup's opponents, capped",
     driveSrc.includes("raceSetupFor(raceOverride?.setup ?? settings.race, this.currentRace)") &&
       driveSrc.includes("Math.max(1, Math.min(opponents, quickRaceCapNow()))") &&
-      builder.includes("const drivers = driversNow(raceSetupNow().opponents);") &&
+      builder.includes("const drivers = driversNow(raceSetupNow().opponents, aiCars);") &&
       builder.includes("new V4AiField(link, track, player, drivers, ") &&
       driveSrc.includes("this.takeAiField = () => buildV4Field(physics);"),
   );

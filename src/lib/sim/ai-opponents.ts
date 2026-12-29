@@ -95,7 +95,8 @@ import {
   type RaceFuelState,
 } from '@/lib/sim/race-fuel';
 import type { PenaltyReason } from '@/lib/sim/penalty-ledger';
-import { aiQualifyingMs, qualifyingOrder, type QualifyingGridInput, type QualifyingResult } from '@/lib/sim/qualifying';
+import { AI_QUALI_SLOPE, aiQualifyingMs, qualifyingOrder, type QualifyingGridInput, type QualifyingResult } from '@/lib/sim/qualifying';
+import { v4LapRatio } from '@/lib/sim/v4-lap-times';
 import { aiTrackFor, gridIndex, sampleGrid, type AiTrack } from '@/lib/sim/ai/ai-track';
 import { buildSideLanes, type SideLanes } from '@/lib/sim/ai/side-lanes';
 import { carLimitsFor, GGV_TABLES, type CarLimits } from '@/lib/sim/ai/ggv';
@@ -1574,6 +1575,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       car.aggression = clamp(d.aggression ?? 0, -1, 1);
       car.consistencyBias = clamp(d.consistencyBias ?? 0, -0.2, 0.2);
       car.displayName = d.name;
+      if (d.car) car.peer.carId = d.car;
       car.hooks = driveHooksFor(sim, track);
       this.cars.push(car);
     }
@@ -2620,6 +2622,15 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
   }
 
   /**
+   * A car's lap here over the player's car's (v4-lap-times.ts), 1 in the same model: with several cars of a class on the
+   * grid, a driver's lap is the car's as much as their own
+   */
+  private lapRatioOf(car: FieldCar): number {
+    const { vehicleId } = car.sim;
+    return vehicleId && this.player.vehicleId ? v4LapRatio(this.trackId, vehicleId, this.player.vehicleId) : 1;
+  }
+
+  /**
    * Grid slots for the race: the AI cars by pace, or by a qualifying session's worth of scatter (each driver's pace
    * with a lap's spread of luck), and the player's slot among them
    */
@@ -2630,14 +2641,16 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     const q = this.qualifying;
     // After qualifying every AI car has its session's pace: its own, with a lap's worth of luck
     for (const c of ai) quali.set(c, this.gridOrder === 'qualifying' || q ? c.basePace * (1 + gaussian(rng) * 0.012) : c.basePace);
-    ai.sort((a, b) => (quali.get(b) as number) - (quali.get(a) as number));
+    // In order of the laps those paces are (`aiQualifyingMs`), each car's own
+    const lapPace = (c: FieldCar): number => (quali.get(c) as number) - (this.lapRatioOf(c) - 1) / AI_QUALI_SLOPE;
+    ai.sort((a, b) => lapPace(b) - lapPace(a));
     if (this.gridOrder === 'reversed' && !q) ai.reverse();
     const player = this.cars.find((c) => c.isPlayer);
     this.qualiResults = null;
     if (q && q.refLapMs !== null) {
       // The AI cars' laps from the reference at their session's pace, the player's own best clean lap among them
       const refLapMs = q.refLapMs;
-      const entries = ai.map((c) => ({ id: c.id, car: c, lapMs: aiQualifyingMs(refLapMs, q.refBase, quali.get(c) as number) }));
+      const entries = ai.map((c) => ({ id: c.id, car: c, lapMs: aiQualifyingMs(refLapMs * this.lapRatioOf(c), q.refBase, quali.get(c) as number) }));
       const all: { id: string; car: FieldCar; lapMs: number | null }[] = player ? [...entries, { id: player.id, car: player, lapMs: q.playerMs }] : entries;
       const order = qualifyingOrder(all);
       order.forEach((e, i) => (e.car.gridSlot = i));
@@ -6379,6 +6392,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
           teamColorHex: c.teamColorHex,
           isPlayer: c.isPlayer,
           vehicle: c.sim.vehicleId ?? this.player.vehicleId,
+          ...(c.peer.carId ? { carId: c.peer.carId } : {}),
           lap: Math.max(1, Math.min(this.lapCap, Math.floor(c.distM / L) + 1)),
           gapToLeaderS: gapFloor,
           intervalS,

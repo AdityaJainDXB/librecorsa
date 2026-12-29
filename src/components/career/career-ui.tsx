@@ -455,7 +455,9 @@ export const StandingsTable: React.FC<{
   showWins?: boolean;
   /** A podiums column beside the wins (with the wins only) */
   showPodiums?: boolean;
-}> = ({ rows, before, roundPoints, promotion, rivals, playerName, playerCode, compact, showWins, showPodiums }) => {
+  /** The car each driver races (by `who`), in a season with several: beside their name */
+  cars?: Readonly<Record<string, string>>;
+}> = ({ rows, before, roundPoints, promotion, rivals, playerName, playerCode, compact, showWins, showPodiums, cars }) => {
   const tx = useTranslations("menu.career");
   const format = useFormatter();
   const unranked = rows.length > 0 && rows.every((r) => r.starts === 0);
@@ -623,6 +625,14 @@ export const StandingsTable: React.FC<{
                 ) : null}
                 {driver.isPlayer && !compact ? (
                   <PlayerTag size="sm" className="border-lc-void/30 bg-lc-void text-lc-volt phone:hidden" />
+                ) : null}
+                {cars?.[row.who] ? (
+                  <span
+                    title={carTitle(cars[row.who])}
+                    className={cx("min-w-0 flex-1 truncate text-end text-lc-caption phone:hidden", driver.isPlayer ? "text-lc-void/80" : "text-lc-slate")}
+                  >
+                    {carTitle(cars[row.who])}
+                  </span>
                 ) : null}
               </div>
 
