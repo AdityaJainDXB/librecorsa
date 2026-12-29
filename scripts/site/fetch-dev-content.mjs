@@ -10,13 +10,15 @@
  *   npm run fetch-dev-content -- --write-list   rewrites dev-content.json from the folders in public/ (after a file
  *                                               was added to or removed from them on R2)
  *
- * The files are the ones in dev-content.json, beside this script, from the site named there. A rebuilt circuit's model
- * and track data are hosted under a new name (`<name>.<build>.glb`, src/lib/model-builds.ts), which is the one the list
- * has; the scripts read the plain name, so each is written under both.
+ * The files are the ones in dev-content.json, beside this script, from the site named there. A rebuilt circuit's files
+ * are hosted under a new name (`<name>.<build>.glb`, src/lib/model-builds.ts), which is the one the list has; the
+ * scripts read the plain name, so the model and the track data are written under that, and its scenery, which the track
+ * data names, under both.
  *
  * The site's models are sealed (docs/HOSTED-CONTENT.md): each is opened with the content key on the way in, so the
  * scripts read plain GLBs. Without the key a sealed model is left out, and the suites that need it skip.
  */
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -30,10 +32,24 @@ const LIST = path.join(HERE, "dev-content.json");
 const PARALLEL = 6;
 const TRIES = 3;
 
-/** The plain name of a rebuilt circuit's model or track data, null for any other file */
+/** The plain name of a rebuilt circuit's model, track data or scenery, null for any other file */
 const plainName = (rel) => {
-  const m = /^(tracks\/([^/]+)\/(?:\2|track_data))\.[0-9a-f]{8}\.(glb|json)$/.exec(rel);
+  const m = /^(tracks\/([^/]+)\/(?:\2|track_data|scenery\/[^/.]+))\.[0-9a-f]{8}\.(glb|json)$/.exec(rel);
   return m ? `${m[1]}.${m[3]}` : null;
+};
+/** The names in public/ a file of the list is kept under */
+const localNames = (rel) => {
+  const plain = plainName(rel);
+  if (!plain) return [rel];
+  return rel.includes("/scenery/") ? [rel, plain] : [plain];
+};
+/** Whether public/ has a file of the list: under a rebuilt file's plain name there may still be the one before it */
+const have = (rel) => {
+  const build = plainName(rel) && /\.([0-9a-f]{8})\.[a-z]+$/.exec(rel)[1];
+  return localNames(rel).every((name) => {
+    const file = path.join(PUBLIC, name);
+    return existsSync(file) && (!build || createHash("sha256").update(readFileSync(file)).digest("hex").startsWith(build));
+  });
 };
 
 const args = new Set(process.argv.slice(2));
@@ -60,7 +76,7 @@ if (args.has("--write-list")) {
 }
 
 const origin = String(list.origin).replace(/\/+$/, "");
-const wanted = list.files.filter((rel) => args.has("--force") || !existsSync(path.join(PUBLIC, rel)));
+const wanted = list.files.filter((rel) => args.has("--force") || !have(rel));
 if (!wanted.length) {
   console.log(`All ${list.files.length} files of ${list.folders.join(", ")} are in public/ already (--force fetches them again)`);
   process.exit(0);
@@ -73,7 +89,8 @@ class NoKey extends Error {}
 
 /** One file, written beside its place first so a cut-off download never stands in for it */
 async function fetchOne(rel) {
-  const dest = path.join(PUBLIC, rel);
+  const [name, copy] = localNames(rel);
+  const dest = path.join(PUBLIC, name);
   const part = `${dest}.part`;
   let body;
   for (let attempt = 1; ; attempt++) {
@@ -101,8 +118,7 @@ async function fetchOne(rel) {
   try {
     writeFileSync(part, body);
     renameSync(part, dest);
-    const plain = plainName(rel);
-    if (plain) copyFileSync(dest, path.join(PUBLIC, plain));
+    if (copy) copyFileSync(dest, path.join(PUBLIC, copy));
   } finally {
     rmSync(part, { force: true });
   }
