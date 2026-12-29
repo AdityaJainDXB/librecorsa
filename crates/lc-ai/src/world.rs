@@ -1686,7 +1686,7 @@ impl SimWorld {
             // A car withdrawn from the race or in the pit lane/box is off the road for the other drivers: nothing
             // beside, ahead or in a lane is ever at an infinite offset (its own road frame below is its real one)
             let seen_lat = if slot.field.withdrawn || slot.pit.skips_contacts() { f64::INFINITY } else { p.lateral_m };
-            f.cars[i] = CarProjection { s: p.s, lateral_m: seen_lat, speed_ms: speed };
+            f.cars[i] = CarProjection { s: p.s, lateral_m: seen_lat, speed_ms: speed, across_ms: v.velocity.x * f.track.at(&f.track.rx, p.s) + v.velocity.z * f.track.at(&f.track.rz, p.s) };
             f.emitters[i] = WakeEmitterCar { s_meters: p.s, lateral_offset_m: p.lateral_m, speed_ms: speed };
             f.hinted[i] = true;
             let line = slot.driver.as_ref().map_or(0.0, |d| crate::spline::sample_grid(&d.plan.n, p.s, d.plan.ds) + d.cfg.line_offset_m);
@@ -1713,7 +1713,7 @@ impl SimWorld {
                 let (pos, _) = body.at(t);
                 let p = f.track.project(pos[0], pos[2], None);
                 let speed = crate::js::hypot(body.vel[0], body.vel[2]);
-                f.cars[n + f.remote_count] = CarProjection { s: p.s, lateral_m: p.lateral_m, speed_ms: speed };
+                f.cars[n + f.remote_count] = CarProjection { s: p.s, lateral_m: p.lateral_m, speed_ms: speed, across_ms: body.vel[0] * f.track.at(&f.track.rx, p.s) + body.vel[2] * f.track.at(&f.track.rz, p.s) };
                 f.remote_count += 1;
             }
         }
