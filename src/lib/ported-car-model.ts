@@ -684,11 +684,12 @@ function alignWheelAxles(scene: THREE.Object3D): void {
       mesh.geometry = prevGeometry.clone();
       replacedGeometries.add(prevGeometry);
       mesh.geometry.applyMatrix4(R.clone().multiply(meshLocal));
-      mesh.removeFromParent();
-      wheel.add(mesh);
-      mesh.position.set(0, 0, 0);
-      mesh.quaternion.identity();
-      mesh.scale.set(1, 1, 1);
+      // The mesh stays where it hangs: a part of several materials is a group of meshes, and the wheel's blurred rim is
+      // found by that group's name (the MX-5 Cup's two left it empty, and the rim vanished at speed)
+      mesh.updateWorldMatrix(true, false);
+      const parentInWheel = toWheel.clone().multiply(mesh.parent!.matrixWorld);
+      parentInWheel.invert().decompose(mesh.position, mesh.quaternion, mesh.scale);
+      mesh.updateMatrix();
     }
     wheel.quaternion.multiply(align.clone().invert());
     wheel.updateMatrixWorld(true);
