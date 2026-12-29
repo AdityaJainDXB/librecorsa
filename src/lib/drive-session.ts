@@ -3098,9 +3098,9 @@ export class DriveSession {
     const buildV4Field = (car: SimulatorCar, aiCars?: AiCars): V4AiField => {
       const base = (car as { twin?: SimulatorCar }).twin ?? car;
       if (!(base instanceof F12026CarSim)) throw new Error(`[sim] V4 field: ${carIdNow} is not on the rigid-body engine`);
-      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile, base);
-      v4DriverLink = link;
       const drivers = driversNow(raceSetupNow().opponents, aiCars);
+      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile, base, drivers.map((d) => carPhysics(d.car ?? carIdNow)));
+      v4DriverLink = link;
       const cars = drivers.map((d, i) => V4FieldCar.of((d.car && d.car !== carIdNow ? classCarOf(d.car) : null) ?? base, i + 1, link));
       readyFieldModels(drivers);
       // The player's place is V4's car 0; the car the player drives goes where the field puts it, and V4's car with it

@@ -297,8 +297,8 @@ async function record(outDir: string | null): Promise<void> {
     // ---- the race, as drive-session.ts builds and runs it
     const base = ((car as { twin?: unknown }).twin ?? car) as unknown as Physics;
     const lines = playersLines ? readPlayerLines(JSON.parse(readFileSync(path.join("public/racing-lines", `${race.track}.json`), "utf8")), track) : null;
-    const link = new V4FieldLink(() => play, track, quiet, lines && Promise.resolve(lines), base as unknown as ConstructorParameters<typeof V4FieldLink>[4]);
     const models = quickRaceCars(race.car, classField ? "class" : "same", aiCount, seed);
+    const link = new V4FieldLink(() => play, track, quiet, lines && Promise.resolve(lines), base as unknown as ConstructorParameters<typeof V4FieldLink>[4], models.map((id) => carPhysics(id)));
     const drivers = aiDriversFor(aiCount).map((d, i) => ({ ...d, car: models[i] }));
     const sims = new Map<CarId, Physics>([[race.car, base]]);
     for (const id of models) if (!sims.has(id)) sims.set(id, createVehicleSim(carPhysics(id), track, root, carById(id).bodyPlan) as unknown as Physics);

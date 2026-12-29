@@ -310,7 +310,9 @@ export class V4FieldLink implements V4FieldPort {
      * The car whose line the whole field drives, in a field of several cars of a class: one line, as the racecraft has
      * them side by side on it. Not given: the first car placed
      */
-    line: Pick<V4FieldCar, "vehicleId" | "racingLineId" | "ownPhysics"> | null = null
+    line: Pick<V4FieldCar, "vehicleId" | "racingLineId" | "ownPhysics"> | null = null,
+    /** ... and that field's cars (`sharesPlayersLine`) */
+    private readonly models: readonly VehicleModelId[] = []
   ) {
     this.door = new V4PlaceDoor(log);
     if (line?.vehicleId) this.takeLineOf(line, line.vehicleId);
@@ -598,6 +600,15 @@ export class V4FieldLink implements V4FieldPort {
     if (!path) return circuit;
     const own = this.playerLinesIn?.lineFor(vehicle, line)?.aiGrip ?? null;
     return own ?? (path.aiGrip === null ? circuit : Math.min(path.aiGrip, circuit ?? DEFAULT_PLAN_GRIP));
+  }
+
+  /**
+   * Whether a field of several cars drives `path`, the players' line for the car whose line it takes: where V4's AI is
+   * better on it in every one of them, or that car has at least V4's usual share of its grip there. On a lower share the
+   * others are quicker on the circuit's: 2 to 4 s a lap for the GT3s at Monaco and VIR
+   */
+  private sharesPlayersLine(path: PlayersLine, line: RacingLineId): boolean {
+    return (path.aiGrip ?? 0) >= DEFAULT_PLAN_GRIP || this.models.every((m) => (this.playerLinesIn?.lineFor(m, line)?.aiGrip ?? null) !== null);
   }
 
   /**
@@ -1046,8 +1057,10 @@ export class V4FieldLink implements V4FieldPort {
     const cuts = await this.callFor(drive, "load_ai_track_json", [fieldTrackJson(this.track)]);
     if (cuts === undefined) return;
     this.barrierCuts = cuts instanceof Float64Array ? cuts : new Float64Array();
-    const path = await this.playersLine(this.lineCar, this.lineId ?? "f1");
-    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, this.lineId ?? "f1", path)]))) return;
+    const lineId = this.lineId ?? "f1";
+    const players = await this.playersLine(this.lineCar, lineId);
+    const path = players && this.sharesPlayersLine(players, lineId) ? players : null;
+    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, lineId, path)]))) return;
     this.playersPath = path;
     this.aiTrack = "sent";
     const lane = this.track.pitLane;
