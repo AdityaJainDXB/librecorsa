@@ -1,7 +1,7 @@
 [
   {
     "date": "2026-12-29",
-    "title": "29 December: happy early New Year, three new circuits, Race A, B and C, and new tyres for the GT cars",
+    "title": "29 December: happy early New Year, three new circuits, Race A, B and C, dark nights, and new tyres for the GT cars",
     "items": [
       "Happy early New Year! This is the last update before 2027. Thank you for driving, for every bug report, circuit, car and livery, and for supporting the game this year.",
       "Three new circuits: Mugello by A H Z A, and Yas Marina and Madrid's Madring by AdityaJain. The pit lanes and kerbs are measured from the real ones, and so are the run-offs at Yas Marina and Madring.",
@@ -12,6 +12,7 @@
       "The GT cars have new tyres, brakes and gears, set from real data, and a slide is easier to hold and catch. Their leaderboards start again: AMG GT3, M4 GT3, LC-GT3, M6 GT3, Vantage GTE, 488 GTE and 911 RSR. The times from before stay under Before the new tyres.",
       "ABS and traction control hold the car better while you turn, and the automatic gearbox shifts down later under braking. On a controller, the front wheels no longer jump to full lock when the rear slides.",
       "Force feedback: the steering goes lighter as the front tyres let go, and you feel the downforce and the kerbs. It also runs apart from the picture now, so a slow frame doesn't reach your hands.",
+      "Night is really dark now on circuits without floodlights: you drive by your headlights. Floodlit circuits stay lit, and cars without headlights keep the moonlight. A low sun no longer turns the whole road gold.",
       "The racing line on the road now comes from the quickest players' laps in each car, on 51 circuits, and the AI drives on it too.",
       "AI opponents can race different cars of your class. Set AI cars to Same class in the race setup: GT3, GTE, GT1, hypercars, Can-Am and stock cars. New career seasons in those series start with a mixed grid too.",
       "On a slow phone, AI cars should no longer freeze and jump. I could only test that on a computer I slowed down, so tell me if you still see it.",
@@ -27,8 +28,8 @@
       "Circuits are listed from A to Z, and their makers can get a badge on their profile.",
       "On 19 circuits, far walls that floated or were buried now stand on the ground. A rewind to a spot beside the road no longer stops the physics, and dark-mode add-ons no longer change the game's colours."
     ],
-    "commits": 353,
-    "lastSha": "f41595fe6c1db2e0002b4188c233fbe4e4116e11"
+    "commits": 359,
+    "lastSha": "e1b7776ecd83ddf135baaa583d09ea3ff0766a59"
   },
   {
     "date": "2026-12-26",
