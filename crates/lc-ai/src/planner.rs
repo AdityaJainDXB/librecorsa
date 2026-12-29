@@ -395,6 +395,19 @@ pub fn plan_speeds(t: &AiTrack, limits: &CarLimits, geometry: PathGeometry) -> S
     SpeedPlan { v, v_limit, v_open, lap_s, geometry }
 }
 
+/// The speeds the corners and braking zones of the path `geometry` leave a car on `limits`: [`SpeedPlan::v_open`] alone.
+#[must_use]
+pub fn open_speeds(t: &AiTrack, limits: &CarLimits, geometry: &PathGeometry) -> Vec<f64> {
+    let mut g = RoadGravity::default();
+    g.read(t, &geometry.kappa, 0..t.n);
+    let ctx = PlanCtx { t, l: limits, kappa: &geometry.kappa, seg: &geometry.seg, g: &g };
+    let v_ceil = OPEN_TOP_SHARE * limits.top_speed_ms();
+    let mut v: Vec<f64> = (0..t.n).map(|i| ctx.corner_limit(i, v_ceil)).collect();
+    ctx.backward(&mut v, 0..2 * t.n);
+    ctx.backward(&mut v, 0..2 * t.n);
+    v
+}
+
 /// The time (s) round the lap at `v`, its steps `seg` long.
 fn lap_time(seg: &[f64], v: &[f64]) -> f64 {
     let n = seg.len();

@@ -12,6 +12,9 @@
 //! between the line and an edge, so it runs into the line where the line meets an edge, and a lane's own bends cap
 //! the speed on it. The driver's integrators and lane are its own state,
 //! so the cars can step in parallel and still reach the same bits on any number of threads.
+//!
+//! Under the page's racecraft, which gives a bias off the line and a speed cap, a car off its line drives the speeds of
+//! the path it is on ([`crate::beside`]).
 
 use std::sync::Arc;
 
@@ -21,6 +24,7 @@ use lc_sim::brake_hydraulics::abs_wheel_slip;
 use lc_sim::vehicle::state::WheelState;
 use lc_sim::vehicle::{VehicleInputs, VehiclePhysics};
 
+use crate::beside::BesideSpeeds;
 use crate::energy_rules::ErsIntent;
 use crate::js;
 use crate::planner::{DrivePlan, G};
@@ -286,6 +290,9 @@ pub struct AiDriverState {
     /// or off the road, slows until it can turn back onto it, as a driver lifts when the car won't make the corner; the
     /// V3 drivers run the plan's speeds, as their digests lock).
     pub slows_for_its_line: bool,
+    /// The speeds its plan leaves it beside its line, which it keeps to while its owner's bias holds it off it (V4;
+    /// `None`: the line's own).
+    pub beside: Option<Arc<BesideSpeeds>>,
     /// Its ABS ([`ai_abs`]) also works the brake its control holds as it was while the driver is startled
     /// ([`Self::held_abs`]; V4: a knock mid-braking held the pedal at 1 with no ABS for the reaction time, all four
     /// wheels locked, and the car slid into a spin; the V3 drivers' control holds the bare pedal, as their digests
@@ -328,6 +335,7 @@ impl AiDriverState {
             gives_up_closed_passes: false,
             follows_into_its_lane: false,
             slows_for_its_line: false,
+            beside: None,
             abs_when_held: false,
             tyre_grip_ref: 0.0,
             water: WaterWatch::default(),
@@ -864,14 +872,18 @@ impl AiDriverState {
         let lead = js::max(3.0, speed * 0.15);
         // The pedals' feed-forward is a share of what a whole pedal does on a dry road, on a wet one too
         let pedals = plan.limits.dry();
-        let v0 = sample_grid(&plan.v_open, p.s + lead, plan.ds) * pace;
-        let v1 = sample_grid(&plan.v_open, p.s + lead + 6.0, plan.ds) * pace;
+        // Held off its line, the speeds of the path it is on there: where the bias takes it, and a car alongside keeps it
+        let held_m = self.line_bias_m + n_now - self.target_at(t, p.s, f64::NEG_INFINITY, f64::INFINITY);
+        let beside = |s: f64| self.beside.as_ref().map_or(1.0, |b| b.at(s, held_m));
+        let (pace0, pace1) = (pace * beside(p.s + lead), pace * beside(p.s + lead + 6.0));
+        let v0 = sample_grid(&plan.v_open, p.s + lead, plan.ds) * pace0;
+        let v1 = sample_grid(&plan.v_open, p.s + lead + 6.0, plan.ds) * pace1;
         let a_ff = (v1 * v1 - v0 * v0) / 12.0;
         let (mut v_target, mut pedal_ff) = if a_ff >= -0.5 && speed < v0 {
             let ay_share = (sample_grid(&plan.kappa, p.s + lead, plan.ds).abs() * speed * speed) / plan.limits.lateral(speed, G);
             if ay_share > 0.3 + 0.07 * alien {
-                let ve0 = sample_grid(&plan.v_expected, p.s + lead, plan.ds) * pace;
-                let ve1 = sample_grid(&plan.v_expected, p.s + lead + 6.0, plan.ds) * pace;
+                let ve0 = sample_grid(&plan.v_expected, p.s + lead, plan.ds) * pace0;
+                let ve1 = sample_grid(&plan.v_expected, p.s + lead + 6.0, plan.ds) * pace1;
                 let a_exp = (ve1 * ve1 - ve0 * ve0) / 12.0;
                 (js::min(v0, ve0), js::clamp(a_exp / js::max(1.0, pedals.traction(speed)), 0.0, 1.0))
             } else {
