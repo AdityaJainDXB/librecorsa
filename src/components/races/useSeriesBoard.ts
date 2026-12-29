@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { fetchRaceWaiting, type RaceWaiting } from "@/lib/net/race-results";
-import { SERIES_FROM_MS } from "@/lib/net/race-series";
+import { RACE_JOIN_CUTOFF_MS } from "@/lib/net/race-schedule";
+import { RACE_SERIES_IDS, SERIES_FROM_MS } from "@/lib/net/race-series";
 
 /** How often the open races are asked for while the screen is up and the tab is visible */
 const WAITING_POLL_MS = 30_000;
@@ -12,6 +13,12 @@ let lastAnswer: RaceWaiting | null = null;
 
 /** Whether the races are Race A, B and C, as the server last said, or as their first day says before it has answered */
 export const seriesRacesOn = (nowMs: number = Date.now()): boolean => (lastAnswer ? lastAnswer.series !== undefined : nowMs >= SERIES_FROM_MS);
+
+/** An answer whose three races can all still be entered: one ask that fails doesn't take it off the screen */
+const stillGood = (w: RaceWaiting | null): boolean => {
+  const series = w?.series;
+  return series !== undefined && RACE_SERIES_IDS.every((id) => series[id].startsMs - RACE_JOIN_CUTOFF_MS > Date.now());
+};
 
 /**
  * The open races and who is in them, asked again every half minute while `active`, and at once on `refresh()` (a race's
@@ -33,7 +40,7 @@ export function useRaceWaiting(active: boolean): { waiting: RaceWaiting | null; 
         .then((w) => {
           if (!live) return;
           if (w) lastAnswer = w;
-          setWaiting(w);
+          setWaiting((prev) => w ?? (stillGood(prev) ? prev : null));
           setAnswered(true);
         });
     };
