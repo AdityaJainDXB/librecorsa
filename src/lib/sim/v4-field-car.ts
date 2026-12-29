@@ -25,14 +25,6 @@ import { v4CapToSend, v4PlanBrakingMs2 } from "./v4-cap-limits";
 import { fieldTyreGrip } from "./v4-field-tyre";
 import { isRainCompound } from "./wet-tyres";
 
-const leadTurn = new THREE.Quaternion();
-
-/** What of a car's drawn peer a frame with no step moves (`V4FieldCar.drawOn`) */
-export interface DrawnPose {
-  readonly position: THREE.Vector3;
-  readonly quaternion: THREE.Quaternion;
-}
-
 /** A pose of a grid place, as the V4 pose bridge reads it (`CarPoseSlot`) */
 export interface V4FieldPose extends FollowedPose {
   readonly valid: boolean;
@@ -79,6 +71,9 @@ export interface V4FieldPort {
   setCarFuel?(slot: number, kg: number, burns: boolean): void;
 }
 
+/** The turn a drawn car's heading takes over its lead (scratch) */
+const _drawnTurn = new THREE.Quaternion();
+
 /** The most a car is drawn ahead of a pose it has not been given a newer one after (s; as the player's, POSE_LEAD_MAX_S) */
 const DRAWN_LEAD_MAX_S = 0.05;
 
@@ -97,6 +92,8 @@ export class V4FieldCar extends FollowedCar {
   private tyreGrip: ReturnType<typeof fieldTyreGrip> | null = null;
   /** It has followed a pose since it was last placed: until then it is drawn where it was put */
   private posed = false;
+  /** The times the field has placed it: a drawn car goes to a new place at once (v4-drawn-ease.ts) */
+  placements = 0;
 
   constructor(
     source: F12026CarSim,
@@ -118,6 +115,24 @@ export class V4FieldCar extends FollowedCar {
   /** The car of `base`'s profile and colliders, placed in V4 at grid place `slot` */
   static of(base: F12026CarSim, slot: number, port: V4FieldPort): V4FieldCar {
     return new V4FieldCar(base, slot, port);
+  }
+
+  /**
+   * Where the newest pose puts the drawn car at the frame's time: its place, heading and velocity (world), carried
+   * forward as the player's own V4 car is. Drawing only: nothing of the car is read or changed. False: no pose to
+   * follow, or it has not followed one since it was last placed, and is drawn where it was put
+   */
+  drawnAt(pos: THREE.Vector3, quat: THREE.Quaternion, vel: THREE.Vector3): boolean {
+    if (!this.posed) return false;
+    const p = this.port.pose(this.slot);
+    if (p === null || !p.valid) return false;
+    const lead = Math.max(0, this.port.leadS);
+    vel.set(p.vel[0], p.vel[1], p.vel[2]);
+    pos.set(p.pos[0], p.pos[1], p.pos[2]).addScaledVector(vel, lead);
+    quat.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+    const turn = Number.isFinite(p.yawRate) ? p.yawRate * lead : 0;
+    if (turn) quat.multiply(_drawnTurn.set(0, Math.sin(0.5 * turn), 0, Math.cos(0.5 * turn)));
+    return true;
   }
 
   get renderLeadS(): number {
@@ -169,22 +184,6 @@ export class V4FieldCar extends FollowedCar {
     return this.telemetry;
   }
 
-  /**
-   * Its drawn pose on a frame in which the car is not stepped (V4's clock did not move): the newest pose, carried
-   * forward by the field's lead, as a stepped frame draws it. Only `drawn` moves: the car, its clocks and what V4 is
-   * told stay as the last step left them
-   */
-  drawOn(drawn: DrawnPose): void {
-    if (!this.posed) return;
-    const p = this.port.pose(this.slot);
-    if (p === null || !p.valid) return;
-    const lead = Math.max(0, this.port.leadS);
-    drawn.position.set(p.pos[0] + p.vel[0] * lead, p.pos[1] + p.vel[1] * lead, p.pos[2] + p.vel[2] * lead);
-    drawn.quaternion.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
-    const turn = (Number.isFinite(p.yawRate) ? p.yawRate : 0) * lead;
-    if (turn) drawn.quaternion.multiply(leadTurn.set(0, Math.sin(0.5 * turn), 0, Math.cos(0.5 * turn)));
-  }
-
   /** How hard the car brakes at `speedMs` as its V4 driver plans (m/s²); null where V4 has not said (no driver yet) */
   planBrakingMs2(speedMs: number): number | null {
     return v4PlanBrakingMs2(this.port.planLimits?.[this.slot], speedMs);
@@ -197,6 +196,7 @@ export class V4FieldCar extends FollowedCar {
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
     this.posed = false;
+    this.placements++;
     // A new run starts on the garage's load, as the page's car just has: an earlier race's fuel is not carried into one
     // that burns none
     if (this.slot > 0) this.port.setCarFuel?.(this.slot, this.telemetry.fuelKg, false);
@@ -208,6 +208,7 @@ export class V4FieldCar extends FollowedCar {
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
     this.posed = false;
+    this.placements++;
     this.port.place(this.slot, this);
   }
 
@@ -216,6 +217,7 @@ export class V4FieldCar extends FollowedCar {
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
     this.posed = false;
+    this.placements++;
     this.port.place(this.slot, this);
   }
 
@@ -225,6 +227,7 @@ export class V4FieldCar extends FollowedCar {
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
     this.posed = false;
+    this.placements++;
     this.port.place(this.slot, this);
   }
 

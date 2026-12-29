@@ -198,7 +198,7 @@ async function main(): Promise<void> {
     check("4a. the field's line is the players' of its first car", own !== null && link.playersPath === own && sent.length > 32 && off < 1e-9, `${off} m off it`);
     link.drivePlayer({ vehicle: "lc26", line: "f1", coolDownCapMs: null }, 1);
     for (let k = 0; k < 4; k++) await settle();
-    check("4a. the Autopilot's is its own car's", lines.get(2) === fieldLine(track, "f1", file?.lineFor("lc26", "f1")) && link.drivesPlayer(1), calls.join());
+    check("4a. the Autopilot's is its own car's", lines.get(3) === fieldLine(track, "f1", file?.lineFor("lc26", "f1")) && link.drivesPlayer(1), calls.join());
     check("4a. each on its share of grip", grips(drivers) === "1:1.01,0:0.99", grips(drivers));
     link.dispose();
     const none = async (what: string, playerLines: Promise<PlayerLines | null>, waitMs: number, vehicleId = "amg-gt3") => {
@@ -909,7 +909,7 @@ async function main(): Promise<void> {
     link.drivePlayer(auto, 1);
     link.drivePlayer(auto, 1);
     for (let k = 0; k < 4; k++) await settle();
-    check("13. the autopilot: the AI track once, the car's own line, its driver on car 0", calls.join() === "load_ai_track_json(1),load_ai_line(1),load_pit_lane_json(1),load_ai_line(2),enable_ai_driver(0)" && link.drivesPlayer(1), calls.join());
+    check("13. the autopilot: the AI track once, the car's own line, its driver on car 0", calls.join() === "load_ai_track_json(1),load_ai_line(1),load_pit_lane_json(1),load_ai_line(3),enable_ai_driver(0)" && link.drivesPlayer(1), calls.join());
     link.drivePlayer(auto, 1);
     await settle();
     check("13. nothing sent twice, no pace cap", calls.length === 5 && Number.isNaN(cap()), `${calls.join()} ${cap()}`);
@@ -934,7 +934,7 @@ async function main(): Promise<void> {
     check("13. a car spawned since has no driver yet", !link.drivesPlayer(2));
     link.drivePlayer(auto, 2);
     for (let k = 0; k < 3; k++) await settle();
-    check("13. ... and gets it", calls.slice(6).join() === "load_ai_line(2),enable_ai_driver(0)" && link.drivesPlayer(2), calls.join());
+    check("13. ... and gets it", calls.slice(6).join() === "load_ai_line(3),enable_ai_driver(0)" && link.drivesPlayer(2), calls.join());
     link.drivePlayer(null, 2);
     await settle();
     link.drivePlayer(null, 2);

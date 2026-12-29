@@ -10388,6 +10388,9 @@ export class DriveSession {
         // Where V4 drives (practice, online and AI races) the session's own car follows V4's and is never integrated
         // (v4-session-car.ts)
         if (raceInWorker || carStepped) advanceSessionCar(physics, v4Requested ? v4FollowPose : null, carDtS, coolDown.active ? coolDown.inputs() : inputs);
+        // (on its own name: an `instanceof` on `aiField` itself widens its type for the rest of the frame)
+        const eased = aiField;
+        if (eased instanceof V4AiField) eased.drawnFrameMs = nowMs;
         aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
@@ -13422,6 +13425,11 @@ export class DriveSession {
               carRig.root.quaternion.premultiply(v4LateTurn);
               v4Pos.copy(v4LatePos);
               v4Quat.copy(v4LateQuat);
+              // The AI cars from the same poses, so every car is drawn at one time
+              if (driving && !podium.playing && aiField instanceof V4AiField) {
+                aiField.redrawLate();
+                for (const slot of aiField.aiSlots()) if (!slot.removed) visualFx.moveOpponent(slot.peer, displayLead);
+              }
             }
           }
           // The sun's cached static shadows: this view (not triple screens) and the player's car, which casts only into

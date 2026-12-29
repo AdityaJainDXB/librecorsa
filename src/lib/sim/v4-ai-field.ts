@@ -14,6 +14,7 @@
  * goes back to the newest snapshot at or before the moment chosen (`flashbackRewindS`), and the field's own race state
  * (clock, timing, flags, damage, its pit bookkeeping, kept with each snapshot) goes back to the same moment.
  */
+import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, DnfReason, PlayerDamageStatus, RacingLineId, TireCompound, TrackSamplePoint } from "@/types/f1";
 import type { CarDamage, TerminalDamageReason } from "./car-damage";
@@ -30,7 +31,8 @@ import type { FieldCarRestorePose } from "./ai-race";
 import type { PlayersLine } from "./player-lines";
 import type { FieldSim } from "./simulator-car";
 import type { TrackEnvironment } from "./track-environment";
-import type { DrawnPose, V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
+import type { V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
+import { V4DrawnEase } from "./v4-drawn-ease";
 import { checkedLapS, v4TableFuelLap } from "./v4-race-fuel";
 import { V4_SNAPSHOT_FINE_SLOTS, snapshotDevice, v4SnapshotBudgetMib, v4SnapshotSlots } from "./v4-snapshot-budget";
 
@@ -39,6 +41,8 @@ import { V4_SNAPSHOT_FINE_SLOTS, snapshotDevice, v4SnapshotBudgetMib, v4Snapshot
 export interface V4FieldLinkLike {
   /** Once a frame, before the cars follow: what waits goes to V4 */
   frame(): void;
+  /** The pose frames were read again (the draw's late pose): `leadS` is then theirs */
+  relead?(): void;
   /** The race is over: V4's AI cars go */
   dispose(): void;
   /** The hold grid place `slot`'s car should be under (1 GRID, 2 PARKED, 0 FREE after `releaseInSteps` fixed steps) */
@@ -173,6 +177,10 @@ interface V4Snapshot {
 }
 
 const NO_INPUT = {};
+/** The player's car as drawn, for the AI cars' easing (scratch) */
+const _mePos = new THREE.Vector3();
+const _meQuat = new THREE.Quaternion();
+const _meVel = new THREE.Vector3();
 /** V4's fixed step (s): a launch reaction is counted in its steps */
 const V4_STEP_S = 0.002;
 
@@ -197,8 +205,7 @@ interface FieldCarView {
   code: string;
   isPlayer: boolean;
   sim: { sMeters: number };
-  ai: { slot?: number; sMeters: number; drawOn?(drawn: DrawnPose): void } | null;
-  peer: DrawnPose;
+  ai: { slot?: number; sMeters: number } | null;
   pitWant: unknown;
   pitStops: number;
   compoundsUsed: Set<TireCompound>;
@@ -281,6 +288,9 @@ export class V4AiField extends AiOpponentField<FieldSim> {
   private startAnswers = 0;
   /** The race's pit stops were dropped (V4 has no pit lane), once */
   private pitsDropped = false;
+  /** The page's time of the drawn frame, set before `update` (drive-session.ts), for the drawn cars' easing; NaN: none */
+  drawnFrameMs = NaN;
+  private readonly drawnEase = new V4DrawnEase();
 
   /** The player's car-to-car contact counter in this field (V4's contacts of car 0, and the field's own), as the TS car's */
   get playerCarContact(): CarTelemetry["carContact"] {
@@ -585,9 +595,6 @@ export class V4AiField extends AiOpponentField<FieldSim> {
     this.v4Player.step(dt, NO_INPUT);
     if (this.link.pits === "lacking") this.dropPits();
     super.update(dt);
-    // A frame in which V4's clock did not move (its worker not yet done with the last command) steps no car, and would
-    // leave the AI cars where they were last drawn while the player's goes on (`drawnPose`)
-    if (!(dt > 0)) for (const c of this.fieldCars) c.ai?.drawOn?.(c.peer);
     // Lights out: sync Rust's lap-1 race clock, and on a standing start let every AI car go after its own reaction
     // (in V4 steps, so the start is the same from the lights-out step on)
     const phase = this.phaseNow;
@@ -602,6 +609,33 @@ export class V4AiField extends AiOpponentField<FieldSim> {
     this.lastPhase = phase;
     this.retireInV4();
     if (phase === "racing") this.saveSnapshot();
+    this.drawnEase.begin(this.drawnFrameMs);
+    this.placeDrawn();
+  }
+
+  /**
+   * The draw read the poses again (the player's late pose, drive-session.ts): the AI cars are placed from the same ones,
+   * so all are drawn at one time
+   */
+  redrawLate(): void {
+    this.link.relead?.();
+    this.placeDrawn();
+  }
+
+  /**
+   * Every AI car's peer where the newest pose puts it at the frame's time: also on a frame V4 has not stepped in (no
+   * race time passes then, and the field's update leaves every car be), so no car stands on screen while the player's
+   * own moves on. A car's own jump is eased (v4-drawn-ease.ts)
+   */
+  private placeDrawn(): void {
+    const ease = this.drawnEase;
+    ease.clock(this.v4Player.drawnAt(_mePos, _meQuat, _meVel) ? _mePos : null, _meVel);
+    for (const c of this.aiSlots()) {
+      if (c.removed) continue;
+      const sim = c.sim as V4FieldCar;
+      const peer = c.peer;
+      if (sim.drawnAt(peer.position, peer.quaternion, peer.linearVelocity)) ease.ease(sim.slot, peer.position, peer.linearVelocity, sim.placements);
+    }
   }
 
   private get raceClockS(): number {
