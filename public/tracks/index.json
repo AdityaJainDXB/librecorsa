@@ -1147,7 +1147,7 @@
     "quality": "sim"
   },
   {
-    "id": "yas_marina",
+    "id": "yas_marina_gp",
     "name": "Yas Marina Circuit",
     "layout": "Grand Prix (2021)",
     "country": "United Arab Emirates",
@@ -1155,7 +1155,7 @@
     "lengthM": 5281.16,
     "turns": 16,
     "direction": "anticlockwise",
-    "dataUrl": "/tracks/yas_marina/track_data.json",
+    "dataUrl": "/tracks/yas_marina_gp/track_data.json",
     "credit": {
       "title": "Yas Marina Circuit",
       "author": "AdityaJainDXB",

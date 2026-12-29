@@ -103,7 +103,7 @@ const SETTING_NAMES: Record<string, string> = {
   other: "Other",
 };
 export const settingName = (id: string) => SETTING_NAMES[id] ?? id;
-/** An id the game no longer names ("monza") as words ("Monza") */
+/** An id the game no longer names ("yas_marina") as words ("Yas Marina") */
 export const idWords = (id: string) => id.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 
 export const count = (n: number) => Math.round(n).toLocaleString("en-GB");

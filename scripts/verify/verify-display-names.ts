@@ -129,6 +129,7 @@ const isForbiddenStatsOrAdminTarget = (target: string): boolean =>
     ...(trackIndex as { id: string }[]).map((t) => t.id),
     "test_pad",
     "monza",
+    "yas_marina",
     "not_a_track",
     "foo-bar_baz",
     "",
@@ -152,7 +153,7 @@ const isForbiddenStatsOrAdminTarget = (target: string): boolean =>
     assert.equal(circuitDisplayName("speedvegas"), "SpeedVegas");
     assert.equal(circuitDisplayName("speedvegas_kart"), "SpeedVegas");
   }
-  assert.equal(circuitDisplayName("monza"), "Monza");
+  assert.equal(circuitDisplayName("yas_marina"), "Yas Marina");
   console.log(`PASS: circuitDisplayName matches track-registry across ${trackIds.length} circuit IDs`);
 }
 
