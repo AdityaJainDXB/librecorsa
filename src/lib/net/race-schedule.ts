@@ -44,5 +44,6 @@ export function nextRaceSlot(nowMs: number, slotS: number = DEFAULT_RACE_SLOT_S)
 /** "12:34" until `startsMs` (never negative) */
 export function countdownLabel(startsMs: number, nowMs: number): string {
   const s = Math.max(0, Math.ceil((startsMs - nowMs) / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const two = (n: number) => String(n).padStart(2, "0");
+  return s < 3600 ? `${Math.floor(s / 60)}:${two(s % 60)}` : `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
 }

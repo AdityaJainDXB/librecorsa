@@ -16,7 +16,7 @@ import { CARS_ON_HOLD } from "../cars/cars-on-hold";
 import { CIRCUITS_ON_HOLD } from "../circuits-on-hold";
 import type { LapConditions } from "../sim/lap-types";
 import { DRIVER_PACE, longRaceLapsFor, MIN_RACE_LAPS, RACE_PAIRS_ALL, raceLapsFor, scheduledRace, SLOW_PACE, type RacePair, type ScheduledRace } from "./race-rotation";
-import { comboSpan, qualifyingId, qualifyingOf, RACE_SERIES, SERIES_TICK_S, seriesOfSlot, type RaceSeriesId } from "./race-series";
+import { comboSpan, qualifyingId, qualifyingOf, RACE_SERIES, SERIES_FROM_MS, SERIES_TICK_S, seriesOfSlot, type RaceSeriesId } from "./race-series";
 import { raceSlot } from "./race-schedule";
 import { challengeAt, trialProblem, weekTimeOfDayAt, type QualifyingChallenge } from "./weekly-challenge";
 
@@ -209,7 +209,7 @@ const RACE_C: readonly Entry[] = [
 ];
 
 /** In order of their Mondays; before the first, the first */
-export const CALENDARS: readonly Calendar[] = [{ fromMs: Date.UTC(2027, 0, 4), a: RACE_A, b: RACE_B, c: RACE_C }];
+export const CALENDARS: readonly Calendar[] = [{ fromMs: SERIES_FROM_MS, a: RACE_A, b: RACE_B, c: RACE_C }];
 
 const DAY_MS = 86_400_000;
 
