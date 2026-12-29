@@ -93,7 +93,7 @@ import { EURO_NASCAR_CONFIG } from "./sim/stock/EuroNascarConfig";
 import { DIABLO_SE30_JOTA_CONFIG } from "./sim/road/DiabloSe30JotaConfig";
 import { LEGENDS_CAR_CONFIG } from "./sim/stock/LegendsCarConfig";
 import { CAT04_CONFIG } from "./sim/fs/Cat04Config";
-import { type AcquiredSlot, FIXED_DT_S, HudFrame, INPUT_FLAG, InputCommand, type InputCommandView, POSE_FLAG } from "./sim/transport/abi";
+import { type AcquiredSlot, FieldFrame, FIXED_DT_S, HudFrame, INPUT_FLAG, InputCommand, type InputCommandView, POSE_FLAG, type SimSharedBufferView } from "./sim/transport/abi";
 import { MAX_COMMAND_DT_S, MAX_STEPS_PER_CALL } from "./sim/transport/wasm-sim-worker";
 import { WorkerCarry } from "./v4-worker-carry";
 import type { CarSimProfile } from "./sim/f12026-car/F12026CarSim";
@@ -329,8 +329,11 @@ export const PRESS_HOLD_MS = 50;
  * stall (display-lead.ts's cap)
  */
 export const POSE_LEAD_MAX_S = 0.05;
-/** Commands remembered for it: more than a stalled worker is ever behind before the lead is capped anyway */
-const SENT_RING = 16;
+/**
+ * Commands remembered for it: a pose is behind by up to the worker's running command and the one waiting, 100 ms of
+ * sim each, some 33 frames of a 165 Hz screen
+ */
+const SENT_RING = 64;
 /** Most the page waits for the HUD of a pose it read between the worker's two publishes (ms) */
 const POSE_HUD_SKEW_MS = 0.25;
 
@@ -438,6 +441,9 @@ export class V4PlaySession {
   private readonly workerCarry = new WorkerCarry();
   /** How far `drawnPose()` last carried the pose forward (s) */
   private leadS = 0;
+  /** The publish and the sim's clock of the last pose placed by the field frames (`takePoseLag`) */
+  private poseAtSeq = 0;
+  private poseAtS = 0;
   /** The sim's clock at the pose `drawnPose()` last read (s); NaN when the HUD's stamp was another command's */
   private poseS = NaN;
   /** The last pose drawn is the one the frame's own command made */
@@ -941,7 +947,7 @@ export class V4PlaySession {
   /**
    * `leadS`: the sim time sent but not yet in the newest pose (s), the commands sent after the one it ran (this
    * frame's, when the page draws before the worker has stepped it) and what the worker carried under a step after that
-   * one. WASM only (the sidecar does not stamp its frames); 0 when the pose's command is not among the last sent.
+   * one. WASM only (the sidecar does not stamp its frames); 0 when the HUD's command is not among the last sent.
    * (Stored, not returned: a double handed back from here is a heap number each frame)
    */
   private takePoseLag(): void {
@@ -950,9 +956,9 @@ export class V4PlaySession {
     const backend = this.drive.backend;
     const bridge = this.drive.coordinator?.bridge;
     if (!view || !bridge || (backend !== "wasm-mt" && backend !== "wasm-st") || !view.acquire("hud", this.hudTaken)) return;
-    // The worker publishes the pose, then the HUD with its stamp, once a command each, so the two sequences move together.
-    // A pose read between the two is the next command's: the HUD it goes with is a moment off (a few kilobytes'
-    // copy), waited for; past that the pose is taken as the command's after the stamp's
+    // The worker publishes the pose, then the HUD with its stamp, once each, so the two sequences move together. A pose
+    // read between the two is the next publish's: the HUD it goes with is a moment off (a few kilobytes' copy), waited
+    // for; past that the pose is placed by its own field frame
     let ahead = (bridge.poseSeq - this.hudTaken.seq) | 0;
     if (ahead > 0) {
       const until = performance.now() + POSE_HUD_SKEW_MS;
@@ -963,26 +969,53 @@ export class V4PlaySession {
       }
     }
     if (this.hudF64 === null || this.hudF64.buffer !== view.buffer) this.hudF64 = new Float64Array(view.buffer);
-    if (ahead === 0) this.poseS = this.hudF64[(view.hudOffset(this.hudTaken.slot) + HudFrame.f.sim_time_s.offset) >> 3];
-    const at = (view.hudOffset(this.hudTaken.slot) + HudFrame.f.wall_ms.offset) >> 3;
+    const hud = view.hudOffset(this.hudTaken.slot);
+    const hudS = this.hudF64[(hud + HudFrame.f.sim_time_s.offset) >> 3];
+    // A negated stamp: the worker is part way through that command (it publishes a long one in pieces)
+    const stamp = this.hudF64[(hud + HudFrame.f.wall_ms.offset) >> 3];
+    const part = stamp < 0;
+    const wallMs = part ? -stamp : stamp;
+    if (ahead === 0) this.poseS = hudS;
     const n = Math.min(this.sentCount, SENT_RING);
     for (let j = 1; j <= n; j++) {
       const k = (this.sentCount - j) % SENT_RING;
-      if (this.sentWallMs[k] === this.hudF64[at]) {
-        // (a pose ahead of the stamp is a later command's, one behind it an earlier one's; outside the ring, not placed)
-        const jj = j - ahead;
-        if (jj < 1 || jj > n) return;
-        const kk = (this.sentCount - jj) % SENT_RING;
-        this.poseOwn = jj === 1 && this.sentWallMs[kk] === this.sentThisFrameMs;
-        // The worker's carry after the pose's command: measured from the sim time it published with it when the HUD is
-        // that command's, else the page's count of it moved by what the two last differed by (v4-worker-carry.ts)
-        const w = this.workerCarry;
-        const counted = this.sentCarryAfterS[kk];
-        if (ahead !== 0 || !w.measure(this.sentUpToS[kk], this.hudF64[(view.hudOffset(this.hudTaken.slot) + HudFrame.f.sim_time_s.offset) >> 3], counted)) w.fromCount(counted);
-        const carry = w.carryS;
-        this.leadS = Math.min(this.sentTotalS - this.sentUpToS[kk] + carry, POSE_LEAD_MAX_S);
+      if (this.sentWallMs[k] !== wallMs) continue;
+      // The worker's carry after the HUD's command: measured from the sim time it published with it, once it is done
+      const w = this.workerCarry;
+      const counted = this.sentCarryAfterS[k];
+      if (part || !w.measure(this.sentUpToS[k], hudS, counted)) w.fromCount(counted);
+      if (ahead === 0 && !part) {
+        this.poseOwn = j === 1 && wallMs === this.sentThisFrameMs;
+        this.leadS = Math.min(this.sentTotalS - this.sentUpToS[k] + w.carryS, POSE_LEAD_MAX_S);
         return;
       }
+      // A pose from the middle of a command, or from another publish than the HUD's: placed by the sim's clock at it
+      if (ahead !== 0) this.findPoseTime(view, bridge.poseSeq);
+      if ((ahead === 0 || this.poseAtSeq === bridge.poseSeq) && w.lag(this.sentTotalS, ahead === 0 ? hudS : this.poseAtS)) {
+        this.poseOwn = w.lagS < FIXED_DT_S && this.sentWallMs[(this.sentCount - 1) % SENT_RING] === this.sentThisFrameMs;
+        this.leadS = Math.min(Math.max(w.lagS, 0), POSE_LEAD_MAX_S);
+        return;
+      }
+      // No field frame for the pose yet (or nothing measured): counted by commands. A pose ahead of a finished
+      // command's stamp is the next one's, one behind it an earlier one's; outside the ring, not placed
+      const jj = part ? j : j - ahead;
+      if (jj < 1 || jj > n) return;
+      const kk = (this.sentCount - jj) % SENT_RING;
+      this.poseOwn = !part && jj === 1 && this.sentWallMs[kk] === this.sentThisFrameMs;
+      w.fromCount(this.sentCarryAfterS[kk]);
+      this.leadS = Math.min(this.sentTotalS - this.sentUpToS[kk] + w.carryS, POSE_LEAD_MAX_S);
+      return;
+    }
+  }
+
+  /** The sim's clock at the pose publish `poseSeq`, from the field frame that went with it, into `poseAtS` */
+  private findPoseTime(view: SimSharedBufferView, poseSeq: number): void {
+    for (let slot = 0; slot < 3; slot++) {
+      const at = view.fieldOffset(slot);
+      if (view.view.getUint32(at + FieldFrame.f.pose_seq.offset, true) !== poseSeq >>> 0) continue;
+      this.poseAtS = view.view.getUint32(at + FieldFrame.f.step_lo.offset, true) * FIXED_DT_S;
+      this.poseAtSeq = poseSeq;
+      return;
     }
   }
 
