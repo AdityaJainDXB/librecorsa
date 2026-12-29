@@ -7662,7 +7662,7 @@ export class DriveSession {
     /** The weather restart the windscreen's water belongs to (`TrackEnvironment.weatherRestarts`) */
     let glassRestarts = trackEnv.weatherRestarts;
     let weatherHudKey = "";
-    const skyConditions = { elevationDeg: 14, azimuthDeg: 127, cloud: 0, rain: 0, windVxMs: 0, windVzMs: 0 };
+    const skyConditions = { elevationDeg: 14, azimuthDeg: 127, cloud: 0, rain: 0, windVxMs: 0, windVzMs: 0, moonless: 0, headlightsOn: false };
     // Each session's clouds come from a seed of their own, new whenever the weather's conditions change. Only the look
     // depends on it, so it stays on this client. `?cloudseed=N` fixes it (and logs the cloud types each one picks)
     const cloudSeedParam = new URLSearchParams(window.location.search).get("cloudseed");
@@ -12951,6 +12951,10 @@ export class DriveSession {
         skyConditions.rain = wx.rainIntensity;
         skyConditions.windVxMs = wx.windVxMs;
         skyConditions.windVzMs = wx.windVzMs;
+        // An unlit circuit's night is dark, and the car's headlights show the road (golden-hour-environment.ts DARK_NIGHT).
+        // A car without any (an F1 car) keeps the moon, or it would drive blind, and so does the tour from the air
+        skyConditions.moonless = carHasHeadlights(carRigCar) && !cameraRig.aerialUp ? 1 : 0;
+        skyConditions.headlightsOn = carHeadlights.isOn;
         if (!cloudConditions || !sameConditions(cloudConditions, wx.conditions)) {
           if (
             cloudConditions &&
@@ -12978,7 +12982,7 @@ export class DriveSession {
         setContactShadowLamps(cityNight ? cityLampShare : 0);
         postFx.setNightShare(nightShare);
         // The weather's, the time's and the circuit's colour grade (a clear day at most circuits: today's look)
-        if (gradeLut.update({ night: nightShare, elevationDeg: skyConditions.elevationDeg, cloud: wx.cloudCover, rain: wx.rainIntensity, trackId })) {
+        if (gradeLut.update({ night: nightShare, elevationDeg: skyConditions.elevationDeg, cloud: wx.cloudCover, rain: wx.rainIntensity, trackId, moonless: env.moonless })) {
           postFx.setGradeLut(gradeLut.texture, gradeLut.mix);
         }
         // Ultra's mist (WebGPU): a morning's when the air is near saturation round sunrise, the rain's haze; clear air none
