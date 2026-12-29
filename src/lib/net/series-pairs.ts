@@ -27,6 +27,7 @@ export const SERIES_PAIRS: readonly RacePair[] = [
   { trackId: "interlagos", vehicle: "lc-lmdh", lapS: 85.3, ownDriver: true },
   { trackId: "mugello", vehicle: "amg-gt3", lapS: 110.2, ownDriver: true },
   { trackId: "mugello", vehicle: "lc25", lapS: 78.9, ownDriver: true },
+  { trackId: "mugello", vehicle: "legends-car", lapS: 145.3, ownDriver: true },
   { trackId: "bathurst", vehicle: "copa-montana", lapS: 140, ownDriver: true },
   { trackId: "daytona", vehicle: "amg-gt3", lapS: 105.4, ownDriver: true },
   { trackId: "watkins_glen", vehicle: "amg-gt3", car: "bmw-m4-gt3", lapS: 110.3, ownDriver: true },

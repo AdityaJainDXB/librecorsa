@@ -324,7 +324,7 @@ export const RACE_YEAR_2027: readonly RaceWeek[] = [
   // 27 Dec
   {
     a: ["riverside nissan-gtr-gt1", "bridgehampton bmw-m6-gt3", "korea f1-2007", "sachsenring amg-gt3", "jeddah lc25", "lusail lc-lmdh", "sebring vanwall-680"],
-    b: ["istanbul_park lc-lmdh", "norisring lc-gt3", "vir_north mx5-cup", "hokkaido nissan-r33-jgtc", "oschersleben amg-gt3", "las_vegas lc25", "willow_springs aston-vantage-gte"],
+    b: ["istanbul_park lc-lmdh", "norisring lc-gt3", "mugello legends-car", "hokkaido nissan-r33-jgtc", "oschersleben amg-gt3", "las_vegas lc25", "willow_springs aston-vantage-gte"],
     c: "rwanda_official lc26",
   },
 ];
