@@ -10406,7 +10406,7 @@ export class DriveSession {
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
         if (raceInWorker || carStepped) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
-        aiField?.update(simDtS);
+        aiField?.update(simDtS, nowMs);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
         startupMonitor?.end("sim");

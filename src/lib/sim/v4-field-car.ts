@@ -90,6 +90,8 @@ export class V4FieldCar extends F12026CarSim {
   private drawnLeadS = 0;
   /** Its last pose's yaw rate (rad/s, + left), for the drawn heading over `drawnLeadS` */
   private poseYawRate = 0;
+  /** The times the field has placed it: a drawn car goes to a new place at once (v4-drawn-ease.ts) */
+  placements = 0;
 
   constructor(
     track: BuiltTrackData,
@@ -190,6 +192,7 @@ export class V4FieldCar extends F12026CarSim {
     if (raceStart) this.toStartCompound();
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.placements++;
     // (not from the TS car's own constructor, which places it before this car has its port)
     // A new run starts on the garage's load, as the TS car's just has: an earlier race's fuel is not carried into one
     // that burns none
@@ -201,6 +204,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToDistance(sMeters, speedMs, lateral, keepTyres);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.placements++;
     this.port?.place(this.slot, this);
   }
 
@@ -208,6 +212,7 @@ export class V4FieldCar extends F12026CarSim {
     super.teleportToTurn(turnNumber);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.placements++;
     this.port?.place(this.slot, this);
   }
 
@@ -216,6 +221,7 @@ export class V4FieldCar extends F12026CarSim {
     super.restorePose(pose);
     this.capSentMs = Infinity;
     this.drawnLeadS = 0;
+    this.placements++;
     this.port?.place(this.slot, this);
   }
 

@@ -14,6 +14,7 @@
  * goes back to the newest snapshot at or before the moment chosen (`flashbackRewindS`), and the field's own race state
  * (clock, timing, flags, damage, its pit bookkeeping, kept with each snapshot) goes back to the same moment.
  */
+import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, DnfReason, PlayerDamageStatus, TireCompound } from "@/types/f1";
 import type { CarDamage, TerminalDamageReason } from "./car-damage";
@@ -30,6 +31,7 @@ import type { FieldCarRestorePose } from "./ai-race";
 import type { SimulatorCar } from "./simulator-car";
 import type { TrackEnvironment } from "./track-environment";
 import type { V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
+import { V4DrawnEase } from "./v4-drawn-ease";
 import { checkedLapS, v4TableFuelLap } from "./v4-race-fuel";
 import { V4_SNAPSHOT_FINE_SLOTS, snapshotDevice, v4SnapshotBudgetMib, v4SnapshotSlots } from "./v4-snapshot-budget";
 
@@ -170,6 +172,10 @@ interface V4Snapshot {
 }
 
 const NO_INPUT = {};
+/** The player's car as drawn, for the AI cars' easing (scratch) */
+const _mePos = new THREE.Vector3();
+const _meQuat = new THREE.Quaternion();
+const _meVel = new THREE.Vector3();
 /** V4's fixed step (s): a launch reaction is counted in its steps */
 const V4_STEP_S = 0.002;
 
@@ -275,6 +281,7 @@ export class V4AiField extends AiOpponentField {
   private startAnswers = 0;
   /** The race's pit stops were dropped (V4 has no pit lane), once */
   private pitsDropped = false;
+  private readonly drawnEase = new V4DrawnEase();
 
   /** The player's car-to-car contact counter in this field (V4's contacts of car 0, and the field's own), as the TS car's */
   get playerCarContact(): CarTelemetry["carContact"] {
@@ -560,8 +567,11 @@ export class V4AiField extends AiOpponentField {
     return new LapClock(lapLengthM, { interpolate: true });
   }
 
-  /** After the player's step: V4's places and poses, the player's stand-in on V4's car 0, then the field's cars */
-  override update(dt: number): void {
+  /**
+   * After the player's step: V4's places and poses, the player's stand-in on V4's car 0, then the field's cars. `nowMs`:
+   * the page's time of the drawn frame, for the drawn cars' easing (not given: none)
+   */
+  override update(dt: number, nowMs = NaN): void {
     this.link.frame();
     this.v4Player.step(dt, NO_INPUT);
     if (this.link.pits === "lacking") this.dropPits();
@@ -580,6 +590,7 @@ export class V4AiField extends AiOpponentField {
     this.lastPhase = phase;
     this.retireInV4();
     if (phase === "racing") this.saveSnapshot();
+    this.drawnEase.begin(nowMs);
     this.placeDrawn();
   }
 
@@ -595,11 +606,16 @@ export class V4AiField extends AiOpponentField {
   /**
    * Every AI car's peer where the newest pose puts it at the frame's time: also on a frame V4 has not stepped in (no
    * race time passes then, and the field's update leaves every car be), so no car stands on screen while the player's
-   * own moves on
+   * own moves on. A car's own jump is eased (v4-drawn-ease.ts)
    */
   private placeDrawn(): void {
+    const ease = this.drawnEase;
+    ease.clock(this.v4Player.drawnAt(_mePos, _meQuat, _meVel) ? _mePos : null, _meVel);
     for (const c of this.aiSlots()) {
-      if (!c.removed) (c.sim as V4FieldCar).drawnAt(c.peer.position, c.peer.quaternion, c.peer.linearVelocity);
+      if (c.removed) continue;
+      const sim = c.sim as V4FieldCar;
+      const peer = c.peer;
+      if (sim.drawnAt(peer.position, peer.quaternion, peer.linearVelocity)) ease.ease(sim.slot, peer.position, peer.linearVelocity, sim.placements);
     }
   }
 
