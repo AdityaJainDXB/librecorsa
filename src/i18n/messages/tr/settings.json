@@ -25,7 +25,8 @@
         "keyboard": "Klavye",
         "controller": "Kontrolcü",
         "wheel": "Direksiyon",
-        "touch": "Dokunmatik"
+        "touch": "Dokunmatik",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force feedback"
@@ -1365,6 +1366,28 @@
       "title": "Sürüş yardımı",
       "resetWhat": "sürüş yardımı"
     }
+  },
+  "phoneLink": {
+    "description": "Hyeonwoo Im’in ücretsiz Windows uygulaması SteerLink ile telefonunu kablosuz direksiyon olarak kullan.",
+    "get": "SteerLink’i edin",
+    "getHint": "Bu PC’ye kur ve telefonunu eşleştirmek için uygulamadaki adımları izle.",
+    "open": "Siteyi aç",
+    "controls": "Kontroller",
+    "layout": "SteerLink kontrolleri",
+    "layoutHint": "Sol çubuk direksiyon, tetikler pedal, omuz tuşları vites. Kontrolcü düzeninin yerini alır.",
+    "layoutReady": "Direksiyon, pedallar ve vitesler SteerLink’e uygun.",
+    "applied": "Uygulandı",
+    "apply": "Uygula",
+    "undo": "Geri al",
+    "gearboxHint": "Kapalıyken vitesi telefondan değiştirirsin.",
+    "shiftCues": "Vites ışıkları ve sesi",
+    "telemetryHint": "SteerLink’e canlı telemetri gönderir; telefonun vites değiştirme anını gösterir ve sesle bildirir.",
+    "portHint": "Telemetri {port} portuna gidiyor. SteerLink {steerLinkPort} portunu dinliyor.",
+    "usePort": "{port} kullan",
+    "relayReady": "Telemetri sen sürerken gönderilir.",
+    "relayTaken": "Başka bir LibreCorsa sekmesi telemetri gönderiyor. O sekmeyi kapat, sonra bu sayfayı yenile.",
+    "relayOff": "Bridge yok",
+    "relayOffLine": "Telemetri için bu PC’de bir bridge çalışmalı. LibreCorsa <link>masaüstü uygulamasında</link> bir tane var."
   },
   "display": {
     "layout": {

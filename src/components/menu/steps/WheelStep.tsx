@@ -296,7 +296,7 @@ function useRemoteOrigin(): string | null {
 }
 
 /** A status line: a badge for the state and one line of words */
-const StatusLine: React.FC<{ tone: BadgeTone; state: string; children: React.ReactNode }> = ({ tone, state, children }) => (
+export const StatusLine: React.FC<{ tone: BadgeTone; state: string; children: React.ReactNode }> = ({ tone, state, children }) => (
   <p role="status" className="m-0 flex flex-wrap items-center gap-x-2.5 gap-y-1">
     <Badge tone={tone} dot size="sm">
       {state}
@@ -306,14 +306,14 @@ const StatusLine: React.FC<{ tone: BadgeTone; state: string; children: React.Rea
 );
 
 /** The system this page runs on, as the wheel setup's hints need it (null until mounted: the server cannot tell) */
-function useHidPlatform(): HidPlatform | null {
+export function useHidPlatform(): HidPlatform | null {
   const [platform, setPlatform] = useState<HidPlatform | null>(null);
   useEffect(() => setPlatform(hidPlatform(navigator.userAgent)), []);
   return platform;
 }
 
 /** Whether this page runs in a desktop app that runs the bridge itself (false until it has answered) */
-function useAppRunsBridge(): boolean {
+export function useAppRunsBridge(): boolean {
   const [inApp, setInApp] = useState(false);
   useEffect(() => {
     let live = true;
@@ -328,7 +328,7 @@ function useAppRunsBridge(): boolean {
 }
 
 const LINK = "text-lc-chalk underline decoration-lc-keyline underline-offset-2 hover:decoration-lc-chalk";
-const linkTo = (href: string) => {
+export const linkTo = (href: string) => {
   const LinkChunks = (chunks: React.ReactNode) => (
     <a href={href} target="_blank" rel="noopener" onPointerEnter={focusOnHover} className={LINK}>
       {chunks}

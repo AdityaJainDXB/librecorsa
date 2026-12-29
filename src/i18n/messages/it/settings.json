@@ -25,7 +25,8 @@
         "keyboard": "Tastiera",
         "controller": "Controller",
         "wheel": "Volante",
-        "touch": "Touch"
+        "touch": "Touch",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force feedback"
@@ -1365,6 +1366,28 @@
       "title": "Aiuto alla guida",
       "resetWhat": "l’aiuto alla guida"
     }
+  },
+  "phoneLink": {
+    "description": "Usa il telefono come volante senza fili con SteerLink, un’app gratuita per Windows di Hyeonwoo Im.",
+    "get": "Ottieni SteerLink",
+    "getHint": "Installala su questo PC e segui i suoi passaggi per associare il telefono.",
+    "open": "Apri il sito",
+    "controls": "Comandi",
+    "layout": "Comandi di SteerLink",
+    "layoutHint": "La levetta sinistra sterza, i grilletti sono i pedali, i dorsali cambiano marcia. Sostituisce la configurazione del controller.",
+    "layoutReady": "Sterzo, pedali e marce corrispondono a SteerLink.",
+    "applied": "Applicati",
+    "apply": "Applica",
+    "undo": "Annulla",
+    "gearboxHint": "Se è disattivato, cambi marcia dal telefono.",
+    "shiftCues": "Luci e suono di cambiata",
+    "telemetryHint": "Invia la telemetria live a SteerLink, così il telefono mostra e segnala il momento di cambiare.",
+    "portHint": "La telemetria va alla porta {port}. SteerLink ascolta sulla {steerLinkPort}.",
+    "usePort": "Usa {port}",
+    "relayReady": "La telemetria viene inviata mentre guidi.",
+    "relayTaken": "Un’altra scheda di LibreCorsa sta inviando la telemetria. Chiudila e ricarica questa pagina.",
+    "relayOff": "Nessun bridge",
+    "relayOffLine": "La telemetria richiede un bridge su questo PC. L’<link>app desktop</link> di LibreCorsa ne include uno."
   },
   "display": {
     "layout": {

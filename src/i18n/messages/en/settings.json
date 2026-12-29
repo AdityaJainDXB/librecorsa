@@ -25,7 +25,8 @@
         "keyboard": "Keyboard",
         "controller": "Controller",
         "wheel": "Wheel",
-        "touch": "Touch"
+        "touch": "Touch",
+        "phoneLink": "Phone Link"
       },
       "ffb": {
         "main": "Force feedback"
@@ -1365,6 +1366,28 @@
       "title": "Driving help",
       "resetWhat": "the driving help"
     }
+  },
+  "phoneLink": {
+    "description": "Use your phone as a wireless steering wheel with SteerLink, a free Windows app by Hyeonwoo Im.",
+    "get": "Get SteerLink",
+    "getHint": "Install it on this PC and follow its steps to pair your phone.",
+    "open": "Open website",
+    "controls": "Controls",
+    "layout": "SteerLink controls",
+    "layoutHint": "Left stick steers, triggers are the pedals, bumpers change gear. Replaces your controller layout.",
+    "layoutReady": "Steering, pedals and gears match SteerLink.",
+    "applied": "Applied",
+    "apply": "Apply",
+    "undo": "Undo",
+    "gearboxHint": "When off, you change gear on your phone.",
+    "shiftCues": "Shift lights and sound",
+    "telemetryHint": "Sends live telemetry to SteerLink for the shift lights and shift sound on your phone.",
+    "portHint": "Telemetry goes to port {port}. SteerLink listens on {steerLinkPort}.",
+    "usePort": "Use {port}",
+    "relayReady": "Telemetry is sent while you drive.",
+    "relayTaken": "Another LibreCorsa tab is sending telemetry. Close it, then reload this page.",
+    "relayOff": "No relay",
+    "relayOffLine": "Telemetry needs a relay running on this PC. The LibreCorsa <link>desktop app</link> includes one."
   },
   "display": {
     "layout": {
