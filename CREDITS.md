@@ -436,7 +436,7 @@ Each circuit below is created by **Nukedrop** ([https://www.patreon.com/cw/nuked
   * **Trees:** [Poly Haven](https://polyhaven.com), Island Tree 01 and Island Tree 02 by Rob Tuytel and Rico Cilliers, CC0 1.0. Changes: drawn as flat pictures; the cypresses are put together from their foliage.
   * **Grass and gravel textures:** [ambientCG](https://ambientcg.com), Grass004 and Gravel023, CC0 1.0. Changes: evened out and recoloured. All other surface textures are the author's own.
   * **Logos:** the signs show the logos of Mugello Circuit, Brembo and Visit Tuscany, trademarks of their owners, as they stand at the real circuit. They are not covered by the licence above, and no permission from their owners is on record.
-  * **Changed by Alp Yalay:** the kerbs, painted bands, run-offs, gravel, white lines, walls and pit lane were measured again and redrawn on the region's newer aerial photo (Ortofoto 2024/25, 20 cm, CC BY 4.0; Fonte dei dati: Regione Toscana). The terrain and the road's heights are the author's.
+  * **Changed by Alp Yalay:** the pit lane's lines, speed limit boards and boxes and the lines across the road where the sectors end are measured on the region's newer aerial photo (Ortofoto 2024/25, 20 cm, CC BY 4.0; Fonte dei dati: Regione Toscana). The kerbs have a raised, ribbed shape, the panel with the circuit's name at San Donato is asphalt, the ground beside the road meets its edge, and gaps of up to 2 cm between surfaces are closed. Everything else is the author's.
 
 #### Istanbul Park (`public/tracks/istanbul_park/`)
 
