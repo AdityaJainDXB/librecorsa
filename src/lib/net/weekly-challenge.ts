@@ -191,6 +191,8 @@ const LAP_S = {
   // The best lap of seven AI cars in 20 minutes there, less 1.5 % (29 Dec 2026)
   madring: 97,
   yas_marina_gp: 91,
+  // The V4 driver's lap alone (29 Dec 2026)
+  mugello: 88,
   interlagos: 76, // not in the game yet (ONCE_IN_GAME): on its maker's first version
 } as const;
 type Circuit = keyof typeof LAP_S;
@@ -265,7 +267,7 @@ const weekRules = (week: number): Pick<ChallengeRules, "assists" | "realism"> =>
  * weeks follow the 2027 calendars as published by 10 December 2026: IMSA's (the Rolex 24 at Daytona, the 12 Hours of
  * Sebring, the Six Hours of the Glen, Road America and VIR), F1's (Monaco, Austria, Türkiye, Las Vegas, Qatar), the WEC's
  * (Qatar, Le Mans), DTM's (the Red Bull Ring, Oschersleben, the Norisring, the Sachsenring), SUPER GT's (Okayama), GT World
- * Challenge Asia's (Chang), Formula E's (Jeddah) and NASCAR's (the Glen's short course). Where two fall in one week, the
+ * Challenge Asia's (Chang), Italian GT's (Mugello), Formula E's (Jeddah) and NASCAR's (the Glen's short course). Where two fall in one week, the
  * week takes one: F1's Saudi round (19-21 Mar) shares Sebring's week, so Jeddah's is Formula E's in April; Okayama's
  * Japan Cup and Wanneroo's Supercars (both 6-8 Aug) share Road America's.
  *
@@ -309,7 +311,7 @@ const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, ca
   ["norisring", "lc-gt3"], // 28 Jun: GT3 race weekend, 2-4 Jul
   ["spielberg", "lc26"], // 5 Jul: the grand prix, 9-11 Jul
   ["watkins_glen_short", "euronascar"], // 12 Jul
-  ["hokkaido", "nissan-r33-jgtc"], // 19 Jul
+  ["mugello", "amg-gt3"], // 19 Jul: GT3 race weekend, 23-25 Jul
   ["spielberg_south", "mclaren-mp4-13"], // 26 Jul
   ["road_america", "ligier-jsp4"], // 2 Aug: the sports car endurance race, 5-8 Aug
   ["grobnik", "mtr-496r"], // 9 Aug

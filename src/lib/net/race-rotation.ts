@@ -287,6 +287,7 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "le_mans_82|mtr-496r",
   "madring|lc26",
   "monaco|liana",
+  "mugello|amg-gt3",
   "norisring|nissan-r33-jgtc",
   "oschersleben|mtr-496r",
   "oschersleben|nissan-r33-jgtc",
