@@ -1344,6 +1344,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     [session]
   );
 
+  const readyRaceCars = useCallback(() => session?.readyRaceCars(), [session]);
   /** Start race in the pause menu drives this much qualifying first (min; 0: none) */
   const qualifyingFirst = qualifyingFirstMin(settings.race, { inRoom: lobby !== null, underWay: qualifying });
   const handleToggleAiOpponents = useCallback(() => {
@@ -3305,8 +3306,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // A mod car is never a challenge car, whatever its vehicle model
       if (vehicleModelRef.current !== rules.vehicle || rules.car !== undefined || carById(carIdRef.current).mod) changeCar(weekCar(rules).id);
       if (weeklyRace && weekRules && session) {
-        // The field for the car now on track, over the week's race distance
-        const field = session.takeAiField();
+        // The field for the car now on track, over the week's race distance: every car the week's, as in the scheduled race
+        const field = session.takeOneCarField();
         // The same rules for everyone: the car class's, with track limits on. And the week's terms, kept on the race so
         // its restarts run them too: its distance, no damage, and its start (rolling for a GT3 or a prototype)
         // On the car's own setup when the scheduled race it stands in for runs that (put on before the grid)
@@ -4755,6 +4756,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           firstRun={!onboarded}
           onDrive={() => handleTitleStart(false)}
           onRaceAi={() => queueGuard("raceAi", () => handleTitleStart(true))}
+          onRaceSetupOpen={readyRaceCars}
           onFreeRoam={onSelectTrack ? (id) => queueGuard("circuit", () => handleFreeRoam(id)) : undefined}
           onControls={() => openSettings("title")}
           onOpenSettings={(category?: SettingsCategory, tab?: string) => openSettings("title", category, tab)}

@@ -56,7 +56,8 @@ import { carTyreCompounds, createVehicleSim, vehicleModelSpec } from "@/lib/cars
 import type { CarSoundSource } from "@/lib/sim/CarAudio";
 import { nominalGearRpm, OpponentAudio } from "@/lib/sim/opponent-audio";
 import { ownWheelLockDeg } from "@/lib/cars/own-wheel-lock";
-import { carById, carForVehicle, isCarId, portedSkinFor, type CarId } from "@/lib/cars/car-registry";
+import { carById, carForVehicle, isCarId, opponentCar, portedSkinFor, type CarId } from "@/lib/cars/car-registry";
+import { hasClassmates } from "@/lib/cars/race-groups";
 import { isModContentId } from "@/lib/mods/mod-manifest";
 import { carSkinFor, subscribeCarSkins } from "@/lib/cars/car-skins";
 import { trackGeometryKey } from "@/lib/sim/ghost-align";
@@ -140,7 +141,8 @@ import { advanceSessionCar } from "@/lib/v4-session-car";
 import { followPlacements, V4FieldCar, V4FieldPlayerCar } from "@/lib/sim/v4-field-car";
 import { aiTrackJson, fieldLine, V4FieldLink } from "@/lib/v4-field-link";
 import { requiresTwoDryCompounds, resolveRaceRules } from "@/lib/sim/race-rules";
-import { raceOpponentCap, rulesForSetup, startAiRace, type RaceSetup } from "@/lib/sim/race-setup";
+import { raceOpponentCap, rulesForSetup, startAiRace, type AiCars, type RaceSetup } from "@/lib/sim/race-setup";
+import { quickRaceCars, seasonRaceCars } from "@/lib/sim/race-field-cars";
 import { raceSetupFor } from "@/lib/sim/session-race-setup";
 import { applySpeedLimiter, JumpStartWatch, launchAssisted, ReactionWatch, rollingAutoLimiterMs, RollingStartSpeedWatch } from "@/lib/sim/race-start";
 import { peerWakeEmitters, TrackEnvironment, type CarPlace } from "@/lib/sim/track-environment";
@@ -522,6 +524,10 @@ const stallNeutralWords = perLanguage(neutralWords);
 const MAX_FRAME_CATCH_UP_S = F1Physics2026.MAX_CATCH_UP_S;
 /** An AI race's start that waits for its cars longer than this says so (s) */
 const SETTING_GRID_AFTER_S = 2;
+/** The longest a race of several car models waits for those still loading (s): they come in while it runs then */
+const FIELD_MODELS_MAX_S = 30;
+/** Frames the grid stands with them all in before its lights: a model's first is a long one */
+const FIELD_MODELS_FRAMES = 3;
 
 // Keyboard-only input shaping: a key press becomes a pedal squeeze, not a step
 /** A moment this car touched another in an online race: the other car's code, on the replay's and the race's clocks */
@@ -1087,6 +1093,7 @@ interface ReplayCarLook {
   code: string;
   color: string;
   vehicle?: VehicleModelId;
+  carId?: InterpolatedPeerState["carId"];
   liveryId?: InterpolatedPeerState["liveryId"];
   customLivery?: InterpolatedPeerState["customLivery"];
   name?: string;
@@ -1314,6 +1321,10 @@ export class DriveSession {
   readonly playMusicOn: () => boolean;
   /** The AI field for a race: V4's cars round the player's (v4-ai-field.ts), made as the race starts */
   readonly takeAiField: () => AiRace;
+  /** ... every car of it the player's, whatever the race setup says (a scheduled race against the AI) */
+  readonly takeOneCarField: () => AiRace;
+  /** The race setup is open: the models of the cars the AI would race are fetched ahead, where they are not all the player's */
+  readonly readyRaceCars: () => void;
   /**
    * Qualifying for an AI race (qualifying.ts): the player drives alone, on a flying lap, for `minutes`; then the field
    * lines up from it and the race starts. Anything else that sets the session (another race, practice, a car change)
@@ -2001,8 +2012,17 @@ export class DriveSession {
     const quickRaceCapNow = (): number =>
       raceOpponentCap(v4FieldWanted, activeGridCap(mobileClassGpu(), v4Play?.gridCap ?? v4ReportedGridCap()));
     const quickRaceOpponentsNow = (opponents: number): number => Math.max(1, Math.min(opponents, quickRaceCapNow()));
-    const driversNow = (opponents: number): AiDriverDef[] =>
-      raceOverride?.drivers ?? raceDriversFor(quickRaceOpponentsNow(opponents));
+    /**
+     * An AI field's drivers, each with the car they race: a career's as its season has them, else the player's own or, by
+     * the race setup, the cars of its class
+     */
+    const driversNow = (opponents: number, aiCars: AiCars = raceSetupNow().aiCars): AiDriverDef[] => {
+      const drivers = raceOverride?.drivers ?? raceDriversFor(quickRaceOpponentsNow(opponents));
+      const cars = raceOverride
+        ? seasonRaceCars(drivers.map((d) => d.car ?? carIdNow), carIdNow)
+        : quickRaceCars(carIdNow, aiCars, drivers.length, aiSeedParam);
+      return drivers.map((d, i) => ({ ...d, car: cars[i] }));
+    };
     this.setRaceOverride = (override) => {
       raceOverride = override;
     };
@@ -3035,17 +3055,55 @@ export class DriveSession {
      */
     const aiSeedParam = ((v) => (v !== null && /^\d+$/.test(v) ? Number(v) >>> 0 : undefined))(new URLSearchParams(window.location.search).get("aiseed"));
     /**
+     * The car models of a field of several, while its race's start waits for them (only the player's own is loaded with the
+     * circuit): how long it has (s), and the frames since the last came. Null: nothing to wait for
+     */
+    let fieldModels = null as { waitedS: number; frames: number; in: boolean } | null;
+    const fieldLooks = (drivers: readonly AiDriverDef[]) => drivers.map((d) => ({ vehicle: carPhysics(d.car ?? carIdNow), code: d.code, carId: d.car }));
+    const readyFieldModels = (drivers: readonly AiDriverDef[]): void => {
+      fieldModels = null;
+      if (drivers.every((d) => !d.car || d.car === carIdNow)) return;
+      const cars = fieldLooks(drivers);
+      const wait = { waitedS: 0, frames: 0, in: false };
+      fieldModels = wait;
+      void visualFx.preloadOpponents(cars).then(() => {
+        wait.in = true;
+        if (!disposed && fieldModels === wait) visualFx.prewarmField(cars, false);
+      });
+    };
+    /** Asked each driven frame of a race's start, with the page's time since the last */
+    const fieldModelsWait = (dtS: number): boolean => {
+      if (!fieldModels) return false;
+      fieldModels.waitedS += dtS;
+      if (fieldModels.in) fieldModels.frames++;
+      if (fieldModels.frames <= FIELD_MODELS_FRAMES && fieldModels.waitedS < FIELD_MODELS_MAX_S) return true;
+      fieldModels = null;
+      return false;
+    };
+    /** The other cars of a class on this circuit, one of each model: what the field's cars in it are made from */
+    const classCars = new Map<CarId, F12026CarSim>();
+    const classCarOf = (id: CarId): F12026CarSim | null => {
+      let made = classCars.get(id);
+      if (!made) {
+        const sim = createVehicleSim(carPhysics(id), track, trackRoot, carById(id).bodyPlan);
+        if (!(sim instanceof F12026CarSim)) return null;
+        classCars.set(id, (made = sim));
+      }
+      return made;
+    };
+    /**
      * A race: the game's field on the page, every car in it V4's (v4-ai-field.ts). Every car the game drives is on the
      * rigid-body engine, which stands in for V4's cars here; one that is not would be raced on the old physics, so it
      * is refused outright
      */
-    const buildV4Field = (car: SimulatorCar): V4AiField => {
+    const buildV4Field = (car: SimulatorCar, aiCars?: AiCars): V4AiField => {
       const base = (car as { twin?: SimulatorCar }).twin ?? car;
       if (!(base instanceof F12026CarSim)) throw new Error(`[sim] V4 field: ${carIdNow} is not on the rigid-body engine`);
-      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile);
+      const drivers = driversNow(raceSetupNow().opponents, aiCars);
+      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile, base, drivers.map((d) => carPhysics(d.car ?? carIdNow)));
       v4DriverLink = link;
-      const drivers = driversNow(raceSetupNow().opponents);
-      const cars = drivers.map((_, i) => V4FieldCar.of(base, i + 1, link));
+      const cars = drivers.map((d, i) => V4FieldCar.of((d.car && d.car !== carIdNow ? classCarOf(d.car) : null) ?? base, i + 1, link));
+      readyFieldModels(drivers);
       // The player's place is V4's car 0; the car the player drives goes where the field puts it, and V4's car with it
       // (V4 drives the session's car, so a race run again gives it the rest it came to at the first start: `base.vehicle`)
       const player = V4FieldPlayerCar.ofPlayer(base, link, car, () => {
@@ -3056,6 +3114,13 @@ export class DriveSession {
       return new V4AiField(link, track, player, drivers, getTrackEnv(), cars, aiSkillNow(), console, aiSeedParam);
     };
     this.takeAiField = () => buildV4Field(physics);
+    this.takeOneCarField = () => buildV4Field(physics, "same");
+    /** The models of a race to come, on their way before it starts (a phone gets them with the race: its memory is short) */
+    const readyCarsOf = (race: RaceSetup): void => {
+      if (race.aiCars !== "class" || raceOverride || lightCarMemory() || !hasClassmates(carIdNow)) return;
+      void visualFx.preloadOpponents(fieldLooks(driversNow(race.opponents, race.aiCars)));
+    };
+    this.readyRaceCars = () => readyCarsOf(settings.race);
 
     this.setCar = (car) => {
       // The same car in an online race is the physics switch: it would put the car back on the start, on new tyres and
@@ -3085,7 +3150,8 @@ export class DriveSession {
       v4Lap?.startAfresh();
       // A running race restarts from the lights with the new car
       if (raceNow().kind === "ai") {
-        const field = this.takeAiField();
+        // (the setup's own cars: a scheduled race against the AI, all in one car, ends here)
+        const field = buildV4Field(physics, settings.race.aiCars);
         if (trackRoot) field.attachTrackRoot(trackRoot);
         this.setRace({ kind: "ai", field });
         // It has left the weekly race (rules, terms and fixed setup): setRace put the new car's own setup back on
@@ -4183,6 +4249,7 @@ export class DriveSession {
           }
         });
       }
+      for (const sim of classCars.values()) sim.attachTrackRoot(root);
       aiFieldOf(raceNow())?.attachTrackRoot(root);
       // Move broadcast cameras that would film the inside of a grandstand: about a second of raycasts on a scan,
       // spread over idle slices so neither the loading screen nor the menus freeze (until done, the TV view uses
@@ -4670,7 +4737,7 @@ export class DriveSession {
       extFxHeadlightsFor = null;
       // A different model for the opponents and the ghost: build and compile them now, not at the next race start
       const builtMs = performance.now() - switchT0;
-      void visualFx.prewarm(carPhysics(car)).then(() => {
+      void visualFx.prewarm(carPhysics(car), car).then(() => {
         if (disposed) return;
         const prewarmedMs = performance.now() - switchT0;
         // WebGL in the garage: after the car itself, in the background (circuitLooks)
@@ -4791,7 +4858,7 @@ export class DriveSession {
         .then(async () => {
           if (!opponents || stop()) return;
           // (put away since the pick, and the opponents' pools and lamps take only shown rigs into a compile)
-          visualFx.showPrewarmed(carPhysics(carRigCar));
+          visualFx.showPrewarmed(carPhysics(carRigCar), carRigCar);
           try {
             await compileForComposer(visualFx.group, { covered: { stop: () => stop() || over, progress: () => void (lastProgressMs = performance.now()) } });
           } finally {
@@ -4933,7 +5000,7 @@ export class DriveSession {
     };
     // The opponents and the ghost reflect the world too
     reflectionProbe.track(visualFx.group);
-    void visualFx.prewarm(carPhysics(carIdNow));
+    void visualFx.prewarm(carPhysics(carIdNow), carIdNow);
     // One connection for the page: it survives a circuit switch (which remounts this component)
     const multiplayerSync = getMultiplayerManager();
     const syncNameplateBadges = () => {
@@ -5463,8 +5530,11 @@ export class DriveSession {
         sessionPerf?.note(performance.now(), g.fpsCap ? `frame rate capped at ${g.fpsCap} fps` : "frame rate cap off");
       }
       if (g.driverBody !== pg.driverBody) setDriverBodyShown(g.driverBody);
-      // Another field size needs another field: a race running restarts from the lights with it
-      if (!raceOverride && quickRaceOpponentsNow(next.race.opponents) !== quickRaceOpponentsNow(prev.race.opponents)) {
+      // Another field size, or other cars in it, needs another field: a race running restarts from the lights with it
+      const otherCars =
+        hasClassmates(carIdNow) && raceSetupFor(next.race, raceNow()).aiCars !== raceSetupFor(prev.race, raceNow()).aiCars;
+      if (otherCars && raceNow().kind !== "ai") readyCarsOf(next.race);
+      if (!raceOverride && (otherCars || quickRaceOpponentsNow(next.race.opponents) !== quickRaceOpponentsNow(prev.race.opponents))) {
         const race = raceNow();
         if (race.kind === "ai") {
           this.resetRun("race");
@@ -6536,6 +6606,7 @@ export class DriveSession {
         driverCode: look?.code ?? "",
         teamColorHex: look?.color ?? GHOST_CAR_COLOR,
         vehicle: look?.vehicle,
+        ...(look?.carId ? { carId: look.carId } : {}),
         // A remote player's own livery and name, as the live car had them (the rig is not repainted on the way in or out)
         ...(look?.liveryId !== undefined ? { liveryId: look.liveryId } : {}),
         ...(look?.customLivery ? { customLivery: look.customLivery } : {}),
@@ -6658,7 +6729,7 @@ export class DriveSession {
           timing,
           cars: rp.cars.map((car) => {
             const look = replayNames.get(car.id);
-            const def = car.isPlayer || !look?.vehicle ? carById(carIdNow) : carForVehicle(look.vehicle);
+            const def = car.isPlayer || !look?.vehicle ? carById(carIdNow) : opponentCar(look.vehicle, look.carId);
             const name = car.isPlayer ? settings.profile.name : look?.name;
             return { id: car.id, code: car.label, ...(name ? { name } : {}), color: car.color, isPlayer: car.isPlayer, carId: def.id, limiterRpm: limiterRpmOf(def.physics) };
           }),
@@ -7583,7 +7654,7 @@ export class DriveSession {
     // The other cars, heard where they are from the active camera
     const opponentAudio = new OpponentAudio();
     const opponentSound = (p: InterpolatedPeerState): CarSoundSource =>
-      opponentLiveryOf(p)?.sound ?? carForVehicle(p.vehicle ?? "lc26").sound;
+      opponentLiveryOf(p)?.sound ?? opponentCar(p.vehicle ?? "lc26", p.carId).sound;
     const trackEnv = getTrackEnv();
     // Time of day / weather look: the sky follows the session's WeatherState at 10 Hz, the HUD badge at 2 Hz
     let lastSkyMs = -Infinity;
@@ -9543,9 +9614,12 @@ export class DriveSession {
       // Nor does V4's time pass while an AI race's cars are still on their way into V4: its lights run on it, and on a
       // slow device they went out with some of the grid not there yet. In a race started again the ones already in stood
       // among the last race's cars, still driving, and were hit off their grid spots
-      const v4Grid = driving && v4Play?.ready ? aiFieldOf(raceNow()) : null;
-      const gridWaits = v4Grid instanceof V4AiField && v4Grid.startWaits(dtSeconds);
-      const settingGrid = gridWaits && v4Grid.startWaitS >= SETTING_GRID_AFTER_S;
+      // Nor while the models of a field of several cars are loading
+      const aiGrid = driving && v4Play?.ready ? aiFieldOf(raceNow()) : null;
+      const v4Grid = aiGrid instanceof V4AiField ? aiGrid : null;
+      const placeWaits = v4Grid !== null && v4Grid.startWaits(dtSeconds);
+      const gridWaits = (v4Grid !== null && fieldModelsWait(dtSeconds)) || placeWaits;
+      const settingGrid = gridWaits && Math.max(v4Grid?.startWaitS ?? 0, fieldModels?.waitedS ?? 0) >= SETTING_GRID_AFTER_S;
       if (settingGrid !== this.snapshot.settingGrid) this.publish({ settingGrid });
       const v4Hold = driving && v4Requested && (gridWaits || !v4Reads());
       v4SimClock.held = v4Hold || leadHolds();
@@ -11711,6 +11785,7 @@ export class DriveSession {
               driverCode: ghost.recording.driverCode,
               teamColorHex: GHOST_CAR_COLOR,
               vehicle: ghost.recording.vehicle,
+              carId: carIdNow,
               position: ghostPos.set(g.x, g.y, g.z),
               quaternion: ghostQuat.set(g.qx, g.qy, g.qz, g.qw),
               linearVelocity: ghostVel,
@@ -11806,6 +11881,7 @@ export class DriveSession {
             look.code = p.driverCode;
             look.color = p.teamColorHex;
             look.vehicle = p.vehicle;
+            look.carId = p.carId;
             look.liveryId = p.liveryId;
             look.customLivery = p.customLivery;
             look.name = p.name;
@@ -12418,7 +12494,7 @@ export class DriveSession {
             camCar = replayCamCar;
             camCarPos = replayCamCar.worldPosition;
             camCarVel = replayFocusVel;
-            if (focusInfo?.vehicle) camCarId = carForVehicle(focusInfo.vehicle).id;
+            if (focusInfo?.vehicle) camCarId = opponentCar(focusInfo.vehicle, focusInfo.carId).id;
             camNudges = {};
             if (oppRig) {
               camChassis = oppRig.chassisGroup;
@@ -12439,7 +12515,7 @@ export class DriveSession {
             camCarPos = replayCamCar.worldPosition;
             camCarVel = replayFocusVel;
             const focusInfo = replayNames.get(rp.focusedCarId);
-            if (focusInfo?.vehicle) camCarId = carForVehicle(focusInfo.vehicle).id;
+            if (focusInfo?.vehicle) camCarId = opponentCar(focusInfo.vehicle, focusInfo.carId).id;
             camNudges = {};
             camAnchors = null;
           } else {
@@ -12482,7 +12558,7 @@ export class DriveSession {
           camCar = replayCamCar;
           camCarPos = replayCamCar.worldPosition;
           camCarVel = fp.linearVelocity;
-          if (fp.vehicle) camCarId = carForVehicle(fp.vehicle).id;
+          if (fp.vehicle) camCarId = opponentCar(fp.vehicle, fp.carId).id;
           camNudges = {};
           if (oppRig) {
             camChassis = oppRig.chassisGroup;
@@ -12703,7 +12779,7 @@ export class DriveSession {
                 const focusPeer = drawnPeers.find((p) => p.peerId === rp.focusedCarId);
                 if (focusPeer) return opponentSound(focusPeer);
                 const focusInfo = replayNames.get(rp.focusedCarId);
-                return focusInfo?.vehicle ? carForVehicle(focusInfo.vehicle).sound : soundFor(carIdNow);
+                return focusInfo?.vehicle ? opponentCar(focusInfo.vehicle, focusInfo.carId).sound : soundFor(carIdNow);
               })();
         if (replayAudioSoundId !== focusSound.id) {
           audio.setCar(focusSound);

@@ -305,6 +305,8 @@ export interface RaceStandingEntry {
   gapToLeaderS: number;
   /** Player name (multiplayer) */
   name?: string;
+  /** An AI car's car (its `CarId`), where the race gave it one: two cars may share a `vehicle` */
+  carId?: string;
   /** Has taken the chequered flag */
   finished?: boolean;
   /** Time to the car directly ahead in the running order (s); absent for the leader */

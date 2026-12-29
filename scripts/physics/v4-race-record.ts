@@ -6,10 +6,12 @@
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts record <dir> [--races=a,b] [--ai=9] [--seed=7]
  *   node --import tsx scripts/physics/v4-race-record.ts compare <reference dir> <dir>
- *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts check <circuit>:<car>:<laps> ... [--ai=11] [--stops=0]
+ *   NEXT_PUBLIC_HOSTED_CONTENT=1 node --import tsx scripts/physics/v4-race-record.ts check <circuit>:<car>:<laps> ... [--ai=11] [--stops=0] [--cars=class] [--lines=players]
  *
  * `check` races any pair over any distance and writes nothing down but one line of its result per race: who finished,
  * who was out or a lap down, the most worn tyre and the contacts (a pair for the longer online races, series-rotation.ts).
+ * `--cars=class`: the AI's cars are a mix of the car's class (race-groups.ts), and the line says how each car did.
+ * `--lines=players`: the AI has the lines out of the quickest players' laps, as the page gives it.
  *
  * The page's session (`V4PlaySession`), field link (`V4FieldLink`), field (`V4AiField`) and sim worker run; the frame
  * loop round them is this script's, in drive-session.ts's order, with the player's car on the Autopilot. The page's
@@ -33,6 +35,8 @@ const option = (name: string) => rest.find((a) => a.startsWith(`--${name}=`))?.s
 /** `check`: the races named on the command line */
 const checked = mode === "check" ? args.map((a) => ({ name: a, track: a.split(":")[0], car: a.split(":")[1] as CarId, weather: "clear" as const, laps: Number(a.split(":")[2]) })) : null;
 const stopsRequired = checked ? Number(option("stops") ?? 0) : 1;
+const classField = checked !== null && option("cars") === "class";
+const playersLines = checked !== null && option("lines") === "players";
 
 const RACES = [
   { name: "rise-dry", track: "rwanda_official_short", car: "lc26", weather: "clear", laps: 4 },
@@ -107,6 +111,8 @@ async function record(outDir: string | null): Promise<void> {
   const { V4AiField } = await import("../../src/lib/sim/v4-ai-field");
   const { V4FieldCar, V4FieldPlayerCar } = await import("../../src/lib/sim/v4-field-car");
   const { aiDriversFor } = await import("../../src/lib/sim/ai-opponents");
+  const { readPlayerLines } = await import("../../src/lib/sim/player-lines");
+  const { quickRaceCars } = await import("../../src/lib/sim/race-field-cars");
   const { V4SimClock } = await import("../../src/lib/sim/v4-sim-clock");
   const { V4GridHold } = await import("../../src/lib/sim/v4-grid-hold");
   const { TrackEnvironment } = await import("../../src/lib/sim/track-environment");
@@ -289,10 +295,14 @@ async function record(outDir: string | null): Promise<void> {
     };
 
     // ---- the race, as drive-session.ts builds and runs it
-    const link = new V4FieldLink(() => play, track, quiet);
     const base = ((car as { twin?: unknown }).twin ?? car) as unknown as Physics;
-    const drivers = aiDriversFor(aiCount);
-    const cars = drivers.map((_, i) => V4FieldCar.of(base, i + 1, link));
+    const lines = playersLines ? readPlayerLines(JSON.parse(readFileSync(path.join("public/racing-lines", `${race.track}.json`), "utf8")), track) : null;
+    const models = quickRaceCars(race.car, classField ? "class" : "same", aiCount, seed);
+    const link = new V4FieldLink(() => play, track, quiet, lines && Promise.resolve(lines), base as unknown as ConstructorParameters<typeof V4FieldLink>[4], models.map((id) => carPhysics(id)));
+    const drivers = aiDriversFor(aiCount).map((d, i) => ({ ...d, car: models[i] }));
+    const sims = new Map<CarId, Physics>([[race.car, base]]);
+    for (const id of models) if (!sims.has(id)) sims.set(id, createVehicleSim(carPhysics(id), track, root, carById(id).bodyPlan) as unknown as Physics);
+    const cars = drivers.map((d, i) => V4FieldCar.of(sims.get(d.car)!, i + 1, link));
     const player = V4FieldPlayerCar.ofPlayer(base, link, car, () => play.respawn(), (base as unknown as { vehicle?: object }).vehicle);
     field = new V4AiField(link, track, player, drivers, env, cars, 85, quiet, seed);
     field.gridOrder = "pace";
@@ -315,6 +325,15 @@ async function record(outDir: string | null): Promise<void> {
     field.startRace(true);
     play.respawn();
     car.aiAutopilot = true;
+
+    // How hard the contacts were, and how often each AI car had its middle a metre off the road (`check`)
+    const hits: number[] = [];
+    const offs = cars.map(() => ({ n: 0, untilS: 0 }));
+    if (checked) {
+      const f = field as unknown as { reportOutsideContact(a: number, b: number, closingMs: number): void };
+      const report = f.reportOutsideContact.bind(field);
+      f.reportOutsideContact = (a, b, closingMs) => (hits.push(closingMs), report(a, b, closingMs));
+    }
 
     const stops = new Map<string, string>();
     const laps = new Map<string, number>();
@@ -347,6 +366,13 @@ async function record(outDir: string | null): Promise<void> {
           stops.set(row.driverCode, now);
         }
       }
+      if (checked) {
+        for (const [i, c] of cars.entries()) {
+          if (Math.abs(c.lateralOffsetM) < track.getSampleAtDistance(c.sMeters).width / 2 + 1 || c.worldVelocity.length() < 5) continue;
+          if (raced * FRAME_S > offs[i].untilS) offs[i].n++;
+          offs[i].untilS = raced * FRAME_S + 2;
+        }
+      }
       if (raced % STANDINGS_FRAMES === 0) note("standings", plain(status.standings));
     }
     note("contacts", { ...(field as unknown as { contactCheck: object }).contactCheck });
@@ -375,6 +401,13 @@ async function record(outDir: string | null): Promise<void> {
           bestS: Math.round(best / 10) / 100,
           stops: ai.map((r) => r.pitStops ?? 0).join(""),
           tyreToCliff: Math.round(worn * 100) / 100,
+          cars: Object.fromEntries(
+            [...new Set(models)].map((id) => {
+              const of = status.standings.map((r, i) => ({ r, place: i + 1 })).filter(({ r }) => !r.isPlayer && r.carId === id);
+              return [id, { places: of.map((o) => o.place).join(" "), bestS: Math.round(Math.min(...of.map(({ r }) => r.bestLapMs ?? Infinity)) / 10) / 100, offs: offs.reduce((n, o, i) => n + (models[i] === id ? o.n : 0), 0) }];
+            }),
+          ),
+          hits: { over1: hits.filter((h) => h >= 1).length, over3: hits.filter((h) => h >= 3).length },
           contacts: Object.fromEntries(Object.entries(check).filter(([, v]) => typeof v === "number")),
           tookS: Math.round((Date.now() - started) / 1000),
         }),

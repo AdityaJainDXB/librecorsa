@@ -13,7 +13,7 @@ import type { AiPlanCheck } from "@/lib/track-data";
 import type { VehicleModelId } from "@/types/f1";
 
 /** V4's own default (`AiDriverConfig`) */
-const DEFAULT_PLAN_GRIP = 0.97;
+export const DEFAULT_PLAN_GRIP = 0.97;
 
 /** By car: on every circuit (`all`), or on the named one alone (its own figure before `all`) */
 export const V4_PLAN_GRIP_CAPS: Readonly<Partial<Record<VehicleModelId, Readonly<Record<string, number>>>>> = {

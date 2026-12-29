@@ -26,7 +26,7 @@ import { CONE_LANE_EDGES, coneLaneRangeAt } from "./sim/cone-lanes";
 import { DRAWN_ROAD_EDGES, drawnRoadRangeAt } from "./sim/drawn-road-edges";
 import { aiLineOffsetM } from "./sim/speed-profile";
 import { v4LineMoveAt, v4MovedLine } from "./sim/v4-line-moves";
-import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from "./sim/v4-plan-grip";
+import { DEFAULT_PLAN_GRIP, OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from "./sim/v4-plan-grip";
 import { isRainCompound } from "./sim/wet-tyres";
 import type { PlayerLines, PlayersLine } from "./sim/player-lines";
 import type { V4FieldCar, V4FieldPort, V4FieldPose } from "./sim/v4-field-car";
@@ -224,7 +224,7 @@ export class V4FieldLink implements V4FieldPort {
   answers = 0;
   private aiTrack: "none" | "sent" | "lacking" = "none";
   private aiTrackSent: Promise<void> | null = null;
-  /** The line the field drives: its first car's class line (a field is one class) */
+  /** The line the field drives: its first car's class line (a field is one class), or `line`'s */
   private lineId: RacingLineId | null = null;
   /** That car (null: on physics of its own), whose line out of the quickest players' laps the field drives where it has one */
   private lineCar: VehicleModelId | null = null;
@@ -308,9 +308,22 @@ export class V4FieldLink implements V4FieldPort {
     private readonly track: BuiltTrackData,
     private readonly log: Pick<Console, "info" | "warn"> = console,
     /** The circuit's lines out of the quickest players' laps (player-lines.ts), once their file is in */
-    private readonly playerLines: Promise<PlayerLines | null> | null = null
+    private readonly playerLines: Promise<PlayerLines | null> | null = null,
+    /**
+     * The car whose line the whole field drives, in a field of several cars of a class: one line, as the racecraft has
+     * them side by side on it. Not given: the first car placed
+     */
+    line: Pick<V4FieldCar, "vehicleId" | "racingLineId" | "ownPhysics"> | null = null,
+    /** ... and that field's cars (`sharesPlayersLine`) */
+    private readonly models: readonly VehicleModelId[] = []
   ) {
     this.door = new V4PlaceDoor(log);
+    if (line?.vehicleId) this.takeLineOf(line, line.vehicleId);
+  }
+
+  private takeLineOf(car: Pick<V4FieldCar, "racingLineId" | "ownPhysics">, vehicle: VehicleModelId): void {
+    this.lineId = car.racingLineId;
+    this.lineCar = car.ownPhysics ? null : vehicle;
   }
 
   /**
@@ -348,10 +361,7 @@ export class V4FieldLink implements V4FieldPort {
     if (this.disposed || this.restoring || slot <= 0 || slot >= MAX_GRID_CARS) return;
     const vehicle = car.vehicleId;
     if (!vehicle) return;
-    if (this.lineId === null) {
-      this.lineId = car.racingLineId;
-      this.lineCar = car.ownPhysics ? null : vehicle;
-    }
+    if (this.lineId === null) this.takeLineOf(car, vehicle);
     this.refused[slot] = 0;
     // (where V4 has it now, for a place that is not a number: v4-place-door.ts)
     const was = this.pose(slot);
@@ -590,9 +600,24 @@ export class V4FieldLink implements V4FieldPort {
     return JSON.stringify({ skill: this.driverSkill[slot], aggression: this.driverAggression[slot], ...(grip !== undefined ? { gripScale: grip } : {}) });
   }
 
-  /** ... on the circuit's line, or on `path`, the players' */
+  /**
+   * ... on the circuit's line, or on `path`, the players'. In a field of several cars that is one car's line for all: a
+   * car whose AI is better on the circuit's own has no share of its own on it, and takes the lower of the two
+   */
   private planGrip(vehicle: VehicleModelId, line: RacingLineId, path: PlayersLine | null): number | undefined {
-    return (path && this.playerLinesIn?.lineFor(vehicle, line)?.aiGrip) ?? v4PlanGrip(vehicle, this.track.id, planCheckFor(vehicle, line));
+    const circuit = v4PlanGrip(vehicle, this.track.id, planCheckFor(vehicle, line));
+    if (!path) return circuit;
+    const own = this.playerLinesIn?.lineFor(vehicle, line)?.aiGrip ?? null;
+    return own ?? (path.aiGrip === null ? circuit : Math.min(path.aiGrip, circuit ?? DEFAULT_PLAN_GRIP));
+  }
+
+  /**
+   * Whether a field of several cars drives `path`, the players' line for the car whose line it takes: where V4's AI is
+   * better on it in every one of them, or that car has at least V4's usual share of its grip there. On a lower share the
+   * others are quicker on the circuit's: 2 to 4 s a lap for the GT3s at Monaco and VIR
+   */
+  private sharesPlayersLine(path: PlayersLine, line: RacingLineId): boolean {
+    return (path.aiGrip ?? 0) >= DEFAULT_PLAN_GRIP || this.models.every((m) => (this.playerLinesIn?.lineFor(m, line)?.aiGrip ?? null) !== null);
   }
 
   /**
@@ -1041,8 +1066,10 @@ export class V4FieldLink implements V4FieldPort {
     const cuts = await this.callFor(drive, "load_ai_track_json", [fieldTrackJson(this.track)]);
     if (cuts === undefined) return;
     this.barrierCuts = cuts instanceof Float64Array ? cuts : new Float64Array();
-    const path = await this.playersLine(this.lineCar, this.lineId ?? "f1");
-    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, this.lineId ?? "f1", path)]))) return;
+    const lineId = this.lineId ?? "f1";
+    const players = await this.playersLine(this.lineCar, lineId);
+    const path = players && this.sharesPlayersLine(players, lineId) ? players : null;
+    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, lineId, path)]))) return;
     this.playersPath = path;
     this.aiTrack = "sent";
     const lane = this.track.pitLane;
