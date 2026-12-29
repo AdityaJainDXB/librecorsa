@@ -24,7 +24,7 @@ export const MODEL_BUILDS: readonly ModelBuild[] = [
   // Site-wide chunks split into 500 m cells (scripts/tracks/split-track-chunks.mjs): the Strip's lag
   { model: "/tracks/las_vegas/las_vegas.glb", build: "25c79e3f" },
   // RISE Motordrome v0.5, both laps; its track data has a new name too (TRACK_DATA_BUILDS)
-  { model: "/tracks/rwanda_official/rwanda_official.glb", build: "a74f884c" },
+  { model: "/tracks/rwanda_official/rwanda_official.glb", build: "cc0aafde" },
   // Lap walls put back on the ground: buried ones the cars drove over, hovering ones they drove under. Only the wall
   // heights differ from the track data's model
   { model: "/tracks/borgloh/borgloh.glb", build: "9dbe2792", walls: true },
