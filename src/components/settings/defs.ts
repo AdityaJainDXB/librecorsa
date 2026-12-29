@@ -1502,8 +1502,6 @@ export const frameRateCustom = slider({
   max: FPS_CAP_MAX,
   step: 1,
   bigStep: 10,
-  // Its long hint left the track no room beside it on a phone, and the first change moved it under the finger
-  steady: true,
   format: (v) => rt("fpsCap.options.fps", { fps: v }),
   read: (env) => env.settings.graphics.fpsCap || CUSTOM_FPS_START,
   write: (env, fps) => {
@@ -1825,7 +1823,9 @@ export const fieldOfView = slider({
   min: COCKPIT_FOV_MIN_DEG,
   max: COCKPIT_FOV_MAX_DEG,
   step: 1,
-  format: (v, env) => (env.settings.cockpitFovDeg === null ? rt("cockpitFovDeg.valueCar", { value: String(v) }) : `${v}°`),
+  // Named by the value, not by what is set now (the car's own value is always kept as null): the slider reads every
+  // value's text to keep the longest one's width
+  format: (v, env) => (Math.round(v) === Math.round(env.carFovDeg ?? 60) ? rt("cockpitFovDeg.valueCar", { value: String(v) }) : `${v}°`),
   // Three screens with the true field of view: the screens set it (Display > Screens)
   off: (env) => (env.settings.screens.mode === "triple" && env.settings.screens.physicalFov ? rt("cockpitFovDeg.offTrueFov") : null),
   read: (env) => env.settings.cockpitFovDeg ?? Math.round(env.carFovDeg ?? 60),
