@@ -1378,8 +1378,8 @@
     "startsIn": "{time} 後開始。未回應會釋出你的名額，不會處罰。",
     "go": "前往比賽",
     "giveUp": "放棄名額",
-    "driving": "{series, select, a {比賽 A} b {比賽 B} other {比賽 C}}將在 {minutes} 分鐘後開始。暫停即可前往。",
-    "freed": "你在{series, select, a {比賽 A} b {比賽 B} other {比賽 C}}的名額已釋出",
+    "driving": "{series, select, a {比賽 A} b {比賽 B} other {比賽 C}} 將在 {minutes} 分鐘後開始。暫停即可前往。",
+    "freed": "你在{series, select, a {比賽 A} b {比賽 B} other {比賽 C}} 的名額已釋出",
     "freedDetail": "你未及時前往比賽。不會處罰。",
     "refused": "你未進入{series, select, a {比賽 A} b {比賽 B} other {比賽 C}}",
     "booked": "你已報名 {time} 的{series, select, a {比賽 A} b {比賽 B} other {比賽 C}}。在那之前可以隨意遊玩：開始前 5 分鐘會詢問你。"

@@ -303,7 +303,7 @@
     "scaleMine": "Tempos-alvo: Ouro {gold}, Prata {silver}, Bronze {bronze}. Seu tempo {time}",
     "board": "Classificação",
     "fullBoard": "Tabela completa",
-    "medalsNote": "Os 3 primeiros na segunda ganham as medalhas. Até lá, os tempos-alvo mudam com a volta mais rápida.",
+    "medalsNote": "Na segunda-feira, os 3 primeiros ganham as medalhas. Até lá, os tempos-alvo mudam com a volta mais rápida.",
     "alwaysOpen": "Sempre aberto",
     "middleGearLine": "{circuit}, {car}. O piloto mais rápido leva o emblema <badge></badge>.",
     "stigBadge": "S.T.I.G.",

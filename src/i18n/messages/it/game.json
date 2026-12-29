@@ -1382,7 +1382,7 @@
     "freed": "Il tuo posto nella {series, select, a {Gara A} b {Gara B} other {Gara C}} è di nuovo libero",
     "freedDetail": "Non sei andato alla gara in tempo. Nessuna penalità.",
     "refused": "Non sei nella {series, select, a {Gara A} b {Gara B} other {Gara C}}",
-    "booked": "Sei nella {series, select, a {Gara A} b {Gara B} other {Gara C}} delle {time}. Fino ad allora gioca a quello che vuoi: te lo chiederemo 5 minuti prima."
+    "booked": "Sei nella {series, select, a {Gara A} b {Gara B} other {Gara C}} delle {time}. Fino ad allora gioca a quello che vuoi: ti verrà chiesto 5 minuti prima."
   },
   "desktop": {
     "presence": {

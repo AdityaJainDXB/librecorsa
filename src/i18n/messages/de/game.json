@@ -1378,9 +1378,9 @@
     "startsIn": "Start in {time}. Ohne Antwort wird dein Platz frei, ohne Strafe.",
     "go": "Zum Rennen",
     "giveUp": "Platz aufgeben",
-    "driving": "{series, select, a {Rennen A} b {Rennen B} other {Rennen C}} startet in {minutes} min. Zum Hingehen pausieren.",
+    "driving": "{series, select, a {Rennen A} b {Rennen B} other {Rennen C}} startet in {minutes} min. Pausiere, um beizutreten.",
     "freed": "Dein Platz in {series, select, a {Rennen A} b {Rennen B} other {Rennen C}} ist wieder frei",
-    "freedDetail": "Du bist nicht rechtzeitig zum Rennen gegangen. Keine Strafe.",
+    "freedDetail": "Du warst nicht rechtzeitig beim Rennen. Keine Strafe.",
     "refused": "Du bist nicht in {series, select, a {Rennen A} b {Rennen B} other {Rennen C}}",
     "booked": "Du bist um {time} in {series, select, a {Rennen A} b {Rennen B} other {Rennen C}} dabei. Spiel bis dahin, was du willst: 5 Minuten vorher wirst du gefragt."
   },

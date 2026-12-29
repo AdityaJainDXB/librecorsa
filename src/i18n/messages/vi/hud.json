@@ -101,7 +101,7 @@
       "table": "Bảng giải vô địch tuần này",
       "position": "Hạng",
       "driver": "Tay đua",
-      "races": "Số trận",
+      "races": "Cuộc đua",
       "wins": "Thắng",
       "pointsHead": "Điểm",
       "resets": "Giải vô địch mới: {date}"
@@ -862,7 +862,7 @@
       "position": "P{position}"
     },
     "joinNext": "Tham gia cuộc đua tiếp theo <time>{countdown}</time>",
-    "enterAgain": "Đua tiếp {series, select, a {Cuộc đua A} b {Cuộc đua B} other {Cuộc đua C}} <time>{countdown}</time>",
+    "enterAgain": "Vào lại {series, select, a {Cuộc đua A} b {Cuộc đua B} other {Cuộc đua C}} <time>{countdown}</time>",
     "championshipPoints": "+{points, plural, other {# điểm vô địch}}",
     "report": {
       "open": "Báo cáo tay đua",

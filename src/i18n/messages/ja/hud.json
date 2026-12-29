@@ -65,7 +65,7 @@
     "qualify": "予選",
     "improve": "更新",
     "qualifyToEnter": "予選を走ってエントリー",
-    "cancel": "取消",
+    "cancel": "キャンセル",
     "go": "レースへ",
     "switch": "切り替え",
     "overlaps": "エントリー済みの{time}の{series, select, a {レースA} b {レースB} other {レースC}}と重なります。両方には参加できません。",

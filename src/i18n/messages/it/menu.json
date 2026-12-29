@@ -303,7 +303,7 @@
     "scaleMine": "Tempi obiettivo: Oro {gold}, Argento {silver}, Bronzo {bronze}. Il tuo tempo {time}",
     "board": "Classifica",
     "fullBoard": "Classifica completa",
-    "medalsNote": "I primi 3 di lunedì vincono le medaglie. Fino ad allora i tempi obiettivo seguono il giro più veloce.",
+    "medalsNote": "Lunedì i primi 3 vincono le medaglie. Fino ad allora i tempi obiettivo seguono il giro più veloce.",
     "alwaysOpen": "Sempre aperta",
     "middleGearLine": "{circuit}, {car}. Il pilota più veloce porta il distintivo <badge></badge>.",
     "stigBadge": "S.T.I.G.",

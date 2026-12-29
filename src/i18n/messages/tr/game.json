@@ -1382,7 +1382,7 @@
     "freed": "{series, select, a {A Yarışı’ndaki} b {B Yarışı’ndaki} other {C Yarışı’ndaki}} yerin boşaldı",
     "freedDetail": "Yarışa zamanında gitmedin. Ceza yok.",
     "refused": "{series, select, a {A Yarışı’nda} b {B Yarışı’nda} other {C Yarışı’nda}} değilsin",
-    "booked": "{time} {series, select, a {A Yarışı’ndasın} b {B Yarışı’ndasın} other {C Yarışı’ndasın}}. O zamana kadar istediğini oyna: 5 dakika kala sorulacak."
+    "booked": "{time} {series, select, a {A Yarışı’ndasın} b {B Yarışı’ndasın} other {C Yarışı’ndasın}}. O zamana kadar istediğini oyna: 5 dakika kala sana sorulacak."
   },
   "desktop": {
     "presence": {

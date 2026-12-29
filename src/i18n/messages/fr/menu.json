@@ -303,7 +303,7 @@
     "scaleMine": "Temps à battre : Or {gold}, Argent {silver}, Bronze {bronze}. Votre temps {time}",
     "board": "Classement",
     "fullBoard": "Tout le classement",
-    "medalsNote": "Les 3 premiers lundi gagnent les médailles. D’ici là, les temps à battre suivent le tour le plus rapide.",
+    "medalsNote": "Lundi, les 3 premiers gagnent les médailles. D’ici là, les temps à battre suivent le tour le plus rapide.",
     "alwaysOpen": "Toujours ouvert",
     "middleGearLine": "{circuit}, {car}. Le pilote le plus rapide porte le badge <badge></badge>.",
     "stigBadge": "S.T.I.G.",
