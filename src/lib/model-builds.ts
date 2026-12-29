@@ -9,6 +9,8 @@
  * there under the same url).
  */
 
+import { withBasePath } from "@/lib/base-path";
+
 export interface ModelBuild {
   /** The model the track data names (`metadata.mesh.url`) */
   model: string;
@@ -49,4 +51,27 @@ export function modelBuildUrl(model: string | undefined): string | undefined {
   if (!model) return undefined;
   const entry = MODEL_BUILDS.find((m) => m.model === model);
   return entry ? model.replace(/\.glb$/, `.${entry.build}.glb`) : undefined;
+}
+
+/**
+ * The same for a circuit's track data, when a circuit itself is rebuilt: its new samples, lines and walls belong to its
+ * new model, and an older deployed copy would load them with the old one. The new file goes up next to the old one as
+ * `/tracks/<id>/track_data.<build>.json`, `<build>` being the first 8 hex digits of its sha256.
+ */
+export const TRACK_DATA_BUILDS: Readonly<Record<string, string>> = {
+};
+
+/** The track data the game loads for a circuit's `dataUrl` (relative to the base path) */
+export function trackDataUrl(dataUrl: string): string {
+  const build = TRACK_DATA_BUILDS[dataUrl];
+  return build ? dataUrl.replace(/\.json$/, `.${build}.json`) : dataUrl;
+}
+
+/** Fetches a circuit's track data; the plain file in a copy without the rebuilt one */
+export async function fetchTrackData(dataUrl: string, init?: RequestInit): Promise<Response> {
+  const url = trackDataUrl(dataUrl);
+  const res = await fetch(withBasePath(url), init);
+  if (res.ok || url === dataUrl) return res;
+  console.warn("Track data %s not available (HTTP %d), loading %s", url, res.status, dataUrl);
+  return fetch(withBasePath(dataUrl), init);
 }
