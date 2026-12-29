@@ -13,7 +13,7 @@
  */
 import type { AiErsIntent } from "./ai-racecraft";
 import type { RaceFuelLoad } from "./race-fuel";
-import type * as THREE from "three";
+import * as THREE from "three";
 import type { BuiltTrackData } from "@/lib/track-data";
 import type { CarTelemetry, ControlInputs } from "@/types/f1";
 import { type CarSimProfile, F12026CarSim } from "./f12026-car/F12026CarSim";
@@ -72,6 +72,9 @@ export interface V4FieldPort {
   setCarFuel?(slot: number, kg: number, burns: boolean): void;
 }
 
+/** The turn a drawn car's heading takes over its lead (scratch) */
+const _drawnTurn = new THREE.Quaternion();
+
 /** The most a car is drawn ahead of a pose it has not been given a newer one after (s; as the player's, POSE_LEAD_MAX_S) */
 const DRAWN_LEAD_MAX_S = 0.05;
 
@@ -111,6 +114,22 @@ export class V4FieldCar extends F12026CarSim {
   /** The TS car of `base`'s profile and colliders, placed in V4 at grid place `slot` */
   static of(base: F12026CarSim, slot: number, port: V4FieldPort): V4FieldCar {
     return base.createAiPeerCarOf((track, root, profile) => new V4FieldCar(track, root, profile, slot, port));
+  }
+
+  /**
+   * Where the newest pose puts the drawn car at the frame's time: its place, heading and velocity (world), carried
+   * forward as the player's own V4 car is. Drawing only: nothing of the car is read or changed. False: no pose to follow
+   */
+  drawnAt(pos: THREE.Vector3, quat: THREE.Quaternion, vel: THREE.Vector3): boolean {
+    const p = this.port.pose(this.slot);
+    if (p === null || !p.valid) return false;
+    const lead = Math.max(0, this.port.leadS);
+    vel.set(p.vel[0], p.vel[1], p.vel[2]);
+    pos.set(p.pos[0], p.pos[1], p.pos[2]).addScaledVector(vel, lead);
+    quat.set(p.quat[0], p.quat[1], p.quat[2], p.quat[3]);
+    const turn = Number.isFinite(p.yawRate) ? p.yawRate * lead : 0;
+    if (turn) quat.multiply(_drawnTurn.set(0, Math.sin(0.5 * turn), 0, Math.cos(0.5 * turn)));
+    return true;
   }
 
   override get renderLeadS(): number {

@@ -38,6 +38,8 @@ import { V4_SNAPSHOT_FINE_SLOTS, snapshotDevice, v4SnapshotBudgetMib, v4Snapshot
 export interface V4FieldLinkLike {
   /** Once a frame, before the cars follow: what waits goes to V4 */
   frame(): void;
+  /** The pose frames were read again (the draw's late pose): `leadS` is then theirs */
+  relead?(): void;
   /** The race is over: V4's AI cars go */
   dispose(): void;
   /** The hold grid place `slot`'s car should be under (1 GRID, 2 PARKED, 0 FREE after `releaseInSteps` fixed steps) */
@@ -578,6 +580,27 @@ export class V4AiField extends AiOpponentField {
     this.lastPhase = phase;
     this.retireInV4();
     if (phase === "racing") this.saveSnapshot();
+    this.placeDrawn();
+  }
+
+  /**
+   * The draw read the poses again (the player's late pose, drive-session.ts): the AI cars are placed from the same ones,
+   * so all are drawn at one time
+   */
+  redrawLate(): void {
+    this.link.relead?.();
+    this.placeDrawn();
+  }
+
+  /**
+   * Every AI car's peer where the newest pose puts it at the frame's time: also on a frame V4 has not stepped in (no
+   * race time passes then, and the field's update leaves every car be), so no car stands on screen while the player's
+   * own moves on
+   */
+  private placeDrawn(): void {
+    for (const c of this.aiSlots()) {
+      if (!c.removed) (c.sim as V4FieldCar).drawnAt(c.peer.position, c.peer.quaternion, c.peer.linearVelocity);
+    }
   }
 
   private get raceClockS(): number {

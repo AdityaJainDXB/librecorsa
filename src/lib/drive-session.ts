@@ -13406,6 +13406,11 @@ export class DriveSession {
               carRig.root.quaternion.premultiply(v4LateTurn);
               v4Pos.copy(v4LatePos);
               v4Quat.copy(v4LateQuat);
+              // The AI cars from the same poses, so every car is drawn at one time
+              if (driving && !podium.playing && aiField instanceof V4AiField) {
+                aiField.redrawLate();
+                for (const slot of aiField.aiSlots()) if (!slot.removed) visualFx.moveOpponent(slot.peer, displayLead);
+              }
             }
           }
           // The sun's cached static shadows: this view (not triple screens) and the player's car, which casts only into

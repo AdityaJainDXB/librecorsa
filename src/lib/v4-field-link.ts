@@ -297,6 +297,12 @@ export class V4FieldLink implements V4FieldPort {
     return this.leadNow;
   }
 
+  /** `leadS` for the poses last read from the pose frames: in `frame()`, and again when the draw reads them late */
+  relead(): void {
+    const play = this.session();
+    this.leadNow = play?.ready ? play.polledLeadS() : 0;
+  }
+
   pose(slot: number): V4FieldPose | null {
     // The player's car (grid place 0) is the session's: followed once its last placement is in the pose frames
     if (slot === 0) {
@@ -399,8 +405,8 @@ export class V4FieldLink implements V4FieldPort {
     this.restoring = false;
     this.pump();
     if (this.disposed) return;
+    this.relead();
     const play = this.session();
-    this.leadNow = play?.ready ? play.polledLeadS() : 0;
     const t = play?.ready ? play.controller.transport : null;
     if (!t) return;
     if (!this.snapshotsAsked && !this.snapshotsPrepared) {
