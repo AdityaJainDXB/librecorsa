@@ -50,6 +50,10 @@ export interface CarState {
   carcassC: number[];
   treadC: number[];
   suspM: number[];
+  /** The worst wheel's distance past the track limits (m; 0 and under: inside) */
+  offM: number;
+  /** Seconds against a barrier */
+  wallS: number;
 }
 
 function readState(img: Uint8Array): CarState {
@@ -77,6 +81,8 @@ function readState(img: Uint8Array): CarState {
     carcassC: [0, 1, 2, 3].map((i) => hf(H.tyre_carcass_temp_c.offset, i)),
     treadC: [0, 1, 2, 3].map((i) => (hf(H.tyre_bulk_temp_c.offset, i * 3) + hf(H.tyre_bulk_temp_c.offset, i * 3 + 1) + hf(H.tyre_bulk_temp_c.offset, i * 3 + 2)) / 3),
     suspM: [0, 1, 2, 3].map((i) => hf(H.susp_travel_m.offset, i)),
+    offM: Math.max(...[0, 1, 2, 3].map((i) => hf(H.wheel_off_edge_m.offset, i))),
+    wallS: hf(H.wall_contact_s.offset),
   };
 }
 
@@ -225,24 +231,36 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
     return go;
   };
 
-  /** The car put down for a flying lap and the countdown started, as drive-session.ts's `putDownFlying` */
-  const putDown = () => {
-    leadIn.reset();
-    drive.stop();
-    autopilot = false;
-    car.resetToStartGrid(true);
+  /** The countdown for the car just put down rolling, as drive-session.ts's `startLeadIn` */
+  const startLeadIn = () => {
     const startS = car.sMeters;
     const speedMs = Math.abs(car.telemetry.speedMs);
     const today = { x: car.worldPosition.x, z: car.worldPosition.z, yawRad: headingOf(car.worldQuaternion), speedMs, s: startS };
     if (drawn) place = null;
     else {
-      place = leadInPlace(c.track, { vehicleId: vehicle, racingLineId: line }, startS);
+      place = leadInPlace(c.track, { vehicleId: vehicle, racingLineId: line }, startS, speedMs);
       car.restorePose!({ ...place, keepLap: true });
     }
     play.respawn();
     leadIn.start();
     if (!drawn) drive.start(speedMs);
     return { today, place };
+  };
+  /** A flying lap's put-down (`putDownFlying`) */
+  const putDown = () => {
+    leadIn.reset();
+    drive.stop();
+    autopilot = false;
+    car.resetToStartGrid(true);
+    return startLeadIn();
+  };
+  /** A corner practised (`practiseCorner`) */
+  const putCorner = (turn: number) => {
+    leadIn.reset();
+    drive.stop();
+    autopilot = false;
+    car.teleportToTurn(turn);
+    return startLeadIn();
   };
 
   return {
@@ -254,6 +272,7 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
     env,
     frame,
     putDown,
+    putCorner,
     warnings,
     get tel() {
       return tel;

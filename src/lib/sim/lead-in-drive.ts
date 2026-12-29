@@ -25,6 +25,8 @@ const AI_PACE_SHARE = 0.97;
 /** ... and at this share of it where it is put down with no yaw rate in a bend this tight (1/m), which it has to catch */
 const BEND_PACE_SHARE = 0.9;
 const BEND_CURV = 0.0045;
+/** Where the road asks more than this across the car (m/s²), one put down with no yaw rate runs wide and brakes */
+const SPAWN_LAT_MS2 = 35;
 /** The share of the circuit's speed profile a car with no pace of its own is taken to go at */
 const PROFILE_SHARE = 0.9;
 /** A car is never taken to go slower than this over the run-up (m/s) */
@@ -45,14 +47,15 @@ export interface LeadInPlace {
 }
 
 /**
- * Where the car is put down, `startS` m along the lap being where the flying lap starts: on the racing line, as far back
- * as the car takes `LEAD_IN_S` to cover at its own pace, at the speed it goes at there (a slow corner's own, where the
- * road behind holds one)
+ * Where the car is put down, `startS` m along the lap being where the flying lap starts and `startSpeedMs` the speed it
+ * starts at: on the racing line, as far back as the car takes `LEAD_IN_S` to cover at its own pace, at the speed it goes
+ * at there (a slow corner's own, where the road behind holds one), never faster than the start's
  */
 export function leadInPlace(
   track: BuiltTrackData,
   car: { vehicleId?: VehicleModelId; racingLineId?: RacingLineId },
-  startS: number
+  startS: number,
+  startSpeedMs: number
 ): LeadInPlace {
   const L = track.totalLengthM;
   const line = car.racingLineId ?? "f1";
@@ -60,10 +63,15 @@ export function leadInPlace(
   const pace = ownPaceFor(track, car.vehicleId, line);
   const paceMs = (s: number): number => {
     const at = pace ? AI_PACE_SHARE * ownSpeedAt(pace, wrap(s)) : (PROFILE_SHARE * track.getSampleAtDistance(wrap(s)).optimalSpeedKmh) / 3.6;
-    return Math.max(MIN_SPEED_MS, at);
+    return Math.max(MIN_SPEED_MS, Math.min(startSpeedMs, at));
   };
   let backM = 0;
   for (let t = 0; t < LEAD_IN_S && backM < L / 3; backM++) t += 1 / paceMs(startS - backM - 0.5);
+  // (in a bend too tight for that at its speed, closer to the start: no further than half way)
+  const asks = (m: number) => paceMs(startS - m) ** 2 * Math.abs(track.getSampleAtDistance(wrap(startS - m)).curvature ?? 0);
+  let near = backM;
+  while (near > backM / 2 && asks(near) > SPAWN_LAT_MS2) near--;
+  if (asks(near) <= SPAWN_LAT_MS2) backM = near;
   const s = wrap(startS - backM);
   const bend = Math.abs(track.getSampleAtDistance(s).curvature ?? 0) > BEND_CURV;
   const point = (at: number): { x: number; z: number } => {

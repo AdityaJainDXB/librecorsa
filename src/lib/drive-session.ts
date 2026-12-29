@@ -1713,7 +1713,7 @@ export class DriveSession {
       if (!(speedMs > 0)) return;
       const startS = physics.sMeters;
       if (v4Requested && physics.restorePose && v4Play?.failed == null) {
-        const place = leadInPlace(track, { vehicleId: vehicleNow, racingLineId: physics.racingLineId }, startS);
+        const place = leadInPlace(track, { vehicleId: vehicleNow, racingLineId: physics.racingLineId }, startS, speedMs);
         if (leadInWanted(place.backM)) {
           const at = physics.worldPosition;
           const start = { x: at.x, z: at.z, yawRad: headingOf(physics.worldQuaternion), speedMs, s: startS };
