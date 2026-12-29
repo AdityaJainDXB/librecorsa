@@ -28,6 +28,7 @@ import { aiLineOffsetM } from "./sim/speed-profile";
 import { v4LineMoveAt, v4MovedLine } from "./sim/v4-line-moves";
 import { OWN_PHYSICS_PLAN_GRIP, v4PlanGrip } from "./sim/v4-plan-grip";
 import { isRainCompound } from "./sim/wet-tyres";
+import type { PlayerLines, PlayersLine } from "./sim/player-lines";
 import type { V4FieldCar, V4FieldPort, V4FieldPose } from "./sim/v4-field-car";
 import { createGroundHit } from "./sim/f12026-car/TrackColliderQuery";
 import {
@@ -75,8 +76,10 @@ export interface V4FieldSession {
 const LINE_DS_M = 5;
 /** The line every AI car drives (`load_ai_line`'s id; 0 is V4's built-in centre line) */
 const FIELD_LINE_ID = 1;
-/** The line V4's driver takes the player's own car round on (`drivePlayer`): the car's class line, a field or none */
+/** The line V4's driver takes the player's own car round on (`drivePlayer`): its own, a field or none */
 const PLAYER_LINE_ID = 2;
+/** How long the first car waits for the quickest players' lines (ms): the circuit's own is driven where they aren't in */
+const PLAYER_LINES_WAIT_MS = 2000;
 /** The player's car's driver: its pace on the Autopilot key, and round to the pits after the flag (the slowest there is) */
 const PLAYER_SKILL = 0.97;
 const PLAYER_COOL_DOWN_SKILL = 0.85;
@@ -220,6 +223,12 @@ export class V4FieldLink implements V4FieldPort {
   private aiTrackSent: Promise<void> | null = null;
   /** The line the field drives: its first car's class line (a field is one class) */
   private lineId: RacingLineId | null = null;
+  /** That car (null: on physics of its own), whose line out of the quickest players' laps the field drives where it has one */
+  private lineCar: VehicleModelId | null = null;
+  /** The quickest players' lines, once in */
+  private playerLinesIn: PlayerLines | null = null;
+  /** The line V4 has of those for the field; null: the circuit's own, or none yet */
+  playersPath: PlayersLine | null = null;
   private disposed = false;
   /** Each grid place's driver for V4 (`enable_ai_driver`'s json): pace 0.5..1.05, aggression 0..1 */
   private readonly driverSkill = new Float64Array(MAX_GRID_CARS).fill(0.97);
@@ -294,7 +303,9 @@ export class V4FieldLink implements V4FieldPort {
   constructor(
     private readonly session: () => V4FieldSession | null,
     private readonly track: BuiltTrackData,
-    private readonly log: Pick<Console, "info" | "warn"> = console
+    private readonly log: Pick<Console, "info" | "warn"> = console,
+    /** The circuit's lines out of the quickest players' laps (player-lines.ts), once their file is in */
+    private readonly playerLines: Promise<PlayerLines | null> | null = null
   ) {
     this.door = new V4PlaceDoor(log);
   }
@@ -328,7 +339,10 @@ export class V4FieldLink implements V4FieldPort {
     if (this.disposed || this.restoring || slot <= 0 || slot >= MAX_GRID_CARS) return;
     const vehicle = car.vehicleId;
     if (!vehicle) return;
-    this.lineId ??= car.racingLineId;
+    if (this.lineId === null) {
+      this.lineId = car.racingLineId;
+      this.lineCar = car.ownPhysics ? null : vehicle;
+    }
     this.refused[slot] = 0;
     // (where V4 has it now, for a place that is not a number: v4-place-door.ts)
     const was = this.pose(slot);
@@ -558,16 +572,18 @@ export class V4FieldLink implements V4FieldPort {
   /**
    * `enable_ai_driver`'s json: the driver, and the grip share its plan takes of the car's limits (`gripScale`): the
    * plan check's on this circuit for the car and line, as the TS field's ceiling (`AiOpponentField.refreshPlan`), else
-   * V4's default (0.97, the TS field's `PLAN_GRIP`), and no more than the car holds on V4 (v4-plan-grip.ts). Those are
-   * figures of the model: a car on physics of its own (`measured`) is driven at a careful share of what V4 measured of it
+   * V4's default (0.97, the TS field's `PLAN_GRIP`), and no more than the car holds on V4 (v4-plan-grip.ts). On the
+   * players' line it is the share the car was driven at there instead (`PlayersLine.aiGrip`). Those are figures of the
+   * model: a car on physics of its own (`measured`) is driven at a careful share of what V4 measured of it
    */
   private enableJson(slot: number, vehicle: VehicleModelId, measured: boolean): string {
-    const grip = measured ? OWN_PHYSICS_PLAN_GRIP : this.planGrip(vehicle, this.lineId ?? "f1");
+    const grip = measured ? OWN_PHYSICS_PLAN_GRIP : this.planGrip(vehicle, this.lineId ?? "f1", this.playersPath);
     return JSON.stringify({ skill: this.driverSkill[slot], aggression: this.driverAggression[slot], ...(grip !== undefined ? { gripScale: grip } : {}) });
   }
 
-  private planGrip(vehicle: VehicleModelId, line: RacingLineId): number | undefined {
-    return v4PlanGrip(vehicle, this.track.id, planCheckFor(vehicle, line));
+  /** ... on the circuit's line, or on `path`, the players' */
+  private planGrip(vehicle: VehicleModelId, line: RacingLineId, path: PlayersLine | null): number | undefined {
+    return (path && this.playerLinesIn?.lineFor(vehicle, line)?.aiGrip) ?? v4PlanGrip(vehicle, this.track.id, planCheckFor(vehicle, line));
   }
 
   /**
@@ -980,14 +996,29 @@ export class V4FieldLink implements V4FieldPort {
     }
     await this.sendAiTrack(drive);
     // (its line again each time: a race since may have given V4 the circuit anew, without it)
-    const line = this.aiTrack === "sent" && (await this.call(drive, "load_ai_line", [PLAYER_LINE_ID, fieldLine(this.track, want.line)]));
+    const path = await this.playersLine(plan === "measured" ? null : want.vehicle, want.line);
+    const line = this.aiTrack === "sent" && (await this.call(drive, "load_ai_line", [PLAYER_LINE_ID, fieldLine(this.track, want.line, path)]));
     // (a model's figures say nothing of a converted car: a careful share, on what V4 measured of it)
-    const gripScale = plan === "measured" ? OWN_PHYSICS_PLAN_GRIP : this.planGrip(want.vehicle, want.line);
+    const gripScale = plan === "measured" ? OWN_PHYSICS_PLAN_GRIP : this.planGrip(want.vehicle, want.line, path);
     const json = JSON.stringify({ skill, aggression: 0.5, ...(gripScale !== undefined ? { gripScale } : {}) });
     if (line && (await this.call(drive, "enable_ai_driver", [0, PLAYER_LINE_ID, json]))) {
       this.playerDriven = spawn;
       this.playerCoolDown = coolDown;
     } else this.playerRefused = spawn;
+  }
+
+  /** The line of `car` out of the quickest players' laps where V4's AI is better on it; null too while it isn't in */
+  private async playersLine(car: VehicleModelId | null, line: RacingLineId): Promise<PlayersLine | null> {
+    if (!this.playerLines) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((done) => {
+      timer = setTimeout(() => done(null), PLAYER_LINES_WAIT_MS);
+    });
+    const lines = await Promise.race([this.playerLines, late]);
+    clearTimeout(timer);
+    this.playerLinesIn = lines;
+    const path = lines?.lineFor(car, line);
+    return path && path.aiGrip !== null ? path : null;
   }
 
   /** The circuit as V4's AI track and the field's line on it, once (where the sim has them) */
@@ -1001,7 +1032,9 @@ export class V4FieldLink implements V4FieldPort {
     const cuts = await this.callFor(drive, "load_ai_track_json", [fieldTrackJson(this.track)]);
     if (cuts === undefined) return;
     this.barrierCuts = cuts instanceof Float64Array ? cuts : new Float64Array();
-    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, this.lineId ?? "f1")]))) return;
+    const path = await this.playersLine(this.lineCar, this.lineId ?? "f1");
+    if (!(await this.call(drive, "load_ai_line", [FIELD_LINE_ID, fieldLine(this.track, this.lineId ?? "f1", path)]))) return;
+    this.playersPath = path;
     this.aiTrack = "sent";
     const lane = this.track.pitLane;
     if (lane) this.pits = (await this.call(drive, "load_pit_lane_json", [pitLaneJson(lane)])) ? "sent" : "lacking";
@@ -1237,10 +1270,23 @@ function trackJson(track: BuiltTrackData, lanes: boolean): string {
 
 /**
  * The field's racing line for V4's driver (`load_ai_line`): `[s0, n0, s1, n1, …]`, m along the lap and m right of the
- * centre of V4's AI track (`fieldTrackJson`). Where the circuit's line asks too much of a car on V4, it is moved
- * (v4-line-moves.ts); where the drawn road is cut short, the line is moved inside it, the move eased in and out
+ * centre of V4's AI track (`fieldTrackJson`). It is `path`, the car's out of the quickest players' laps, or without one
+ * the circuit's: where that asks too much of a car on V4, it is moved (v4-line-moves.ts). Where the drawn road is cut
+ * short, either is moved inside it, the move eased in and out.
+ * Worked out once for each circuit and line (a cut road takes tens of milliseconds): the
+ * same array each time, to be read only
  */
-export function fieldLine(track: BuiltTrackData, line: RacingLineId): Float64Array {
+export function fieldLine(track: BuiltTrackData, line: RacingLineId, path: PlayersLine | null = null): Float64Array {
+  let lines = fieldLines.get(track);
+  if (!lines) fieldLines.set(track, (lines = new Map()));
+  let out = lines.get(path ?? line);
+  if (!out) lines.set(path ?? line, (out = workOutFieldLine(track, line, path)));
+  return out;
+}
+
+const fieldLines = new WeakMap<BuiltTrackData, Map<RacingLineId | PlayersLine, Float64Array>>();
+
+function workOutFieldLine(track: BuiltTrackData, line: RacingLineId, path: PlayersLine | null): Float64Array {
   const L = track.totalLengthM;
   const n = Math.max(16, Math.round(L / LINE_DS_M));
   const cuts = roadCuts(track, n, true);
@@ -1252,7 +1298,7 @@ export function fieldLine(track: BuiltTrackData, line: RacingLineId): Float64Arr
   for (let i = 0; i < n; i++) {
     const s = (i * L) / n;
     const sample = track.getSampleAtDistance(s);
-    const offset = aiLineOffsetM(sample, line) + v4LineMoveAt(track.id, v4MovedLine(sample, line), s);
+    const offset = path ? path.offsetM({ s }) : aiLineOffsetM(sample, line) + v4LineMoveAt(track.id, v4MovedLine(sample, line), s);
     out[i * 2] = s;
     out[i * 2 + 1] = offset;
     if (!cuts) continue;

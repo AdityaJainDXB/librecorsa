@@ -98,8 +98,9 @@ export interface SpeedProfile {
 /**
  * Width scale of the normalised `racingLineOffset`. track-data stores the exported racing line
  * (`ro`, metres) divided by width·scale, so `aiLineOffsetM` returns that line exactly: the AI,
- * the drawn line, the speed profile and the braking markers all use the same path (the AI on V4, the drawn line and
- * the guide shown with it a few metres off it on some circuits: v4-line-moves.ts, shown-line.ts).
+ * the drawn line, the speed profile and the braking markers all use the same path. Not so on V4: the drawn line, the
+ * guide shown with it and most AI cars follow the quickest players' laps (player-lines.ts), or on a circuit without
+ * them this path moved a few metres here and there (v4-line-moves.ts).
  */
 export const AI_LINE_WIDTH_SCALE = 0.3;
 

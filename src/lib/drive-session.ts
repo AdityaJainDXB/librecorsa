@@ -2705,6 +2705,8 @@ export class DriveSession {
      * V4, or one of its own where no race has one
      */
     let v4DriverLink: V4FieldLink | null = null;
+    /** The cars' lines out of the quickest players' laps (player-lines.ts): what V4's drivers drive, and the line shown */
+    const playerLinesFile = loadPlayerLines(track);
     const pilotRescue = new PilotRescue();
     /** V4's car fell through a gap in the ground: back on the middle of the road, where V4 has no road to put it on */
     const v4Falls = new V4FallWatch();
@@ -2715,7 +2717,7 @@ export class DriveSession {
       for (const p of physics.telemetry.peers ?? []) yield ((((p.trackDistanceM - s + L / 2) % L) + L) % L) - L / 2;
     };
     const v4PlayerDriver = (): V4FieldLink => {
-      if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track);
+      if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track, console, playerLinesFile);
       return v4DriverLink;
     };
     /** The driven car's place on the lap: V4's (its pose projected on the circuit) while V4 drives it, else the TS car's */
@@ -3039,7 +3041,7 @@ export class DriveSession {
     const buildV4Field = (car: SimulatorCar): V4AiField => {
       const base = (car as { twin?: SimulatorCar }).twin ?? car;
       if (!(base instanceof F12026CarSim)) throw new Error(`[sim] V4 field: ${carIdNow} is not on the rigid-body engine`);
-      const link = new V4FieldLink(() => v4Play, track);
+      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile);
       v4DriverLink = link;
       const drivers = driversNow(raceSetupNow().opponents);
       const cars = drivers.map((_, i) => V4FieldCar.of(base, i + 1, link));
@@ -3690,7 +3692,7 @@ export class DriveSession {
     let shownGuide: BrakingGuide | null = null;
     /** The cars' lines out of the quickest players' laps, once their file is in: until then the circuit's own is shown */
     let playerLines: PlayerLines | null = null;
-    void loadPlayerLines(track).then((lines) => {
+    void playerLinesFile.then((lines) => {
       if (!disposed) playerLines = lines;
     });
     /** Touch auto brake's: the same, but always along the circuit's own line. Its own copy only where the line shown is another */

@@ -1,6 +1,7 @@
 /**
  * The racing lines out of the quickest players' laps (made by scripts/ai/player-lines.ts), one for each car on each
- * circuit that has enough of them: the line the player is shown (shown-line.ts). Nothing drives by them.
+ * circuit that has enough of them: the line the player is shown (shown-line.ts), and the one V4's AI drives with the cars
+ * it is better on it with (v4-field-link.ts). The player's own car is judged by the circuit's line alone.
  *
  * A circuit's file (public/racing-lines/<circuit>.json) holds a line for each kind of car with a value for each track
  * sample, and every car's difference from its kind's every few metres: that is smooth, where a line across the road has
@@ -18,14 +19,19 @@ export interface PlayerLinesFile {
   road: [number, number][];
   /** By the kind of line a car drives, across the road (mm, + right) at equal steps of the lap: also a mod car's line */
   kinds: Partial<Record<RacingLineId, number[]>>;
-  /** Each car's difference from its kind's line (cm, + right) at equal steps of the lap */
-  cars: Record<string, { kind: RacingLineId; off: number[] }>;
+  /**
+   * Each car's difference from its kind's line (cm, + right) at equal steps of the lap. `ai`: V4's AI is better on it
+   * than on the circuit's own line, planning on this share of the car's grip (scripts/ai/player-line-grips.ts)
+   */
+  cars: Record<string, { kind: RacingLineId; off: number[]; ai?: number }>;
 }
 
 /** One car's line on one circuit. The same object for the same car, so it tells one line from another */
 export interface PlayersLine {
   /** Where it lies at a track sample (m, + right of the road's centre) */
   offsetM(sample: Pick<TrackSamplePoint, "s">): number;
+  /** The share of the car's grip V4's AI plans its laps on along it; null: the AI is better on the circuit's own line */
+  readonly aiGrip: number | null;
 }
 
 /** How far the road's centre may be from where it was when the lines were made (m) */
@@ -49,6 +55,7 @@ export class PlayerLines {
     const known = this.made.get(own ?? kind);
     if (known) return known;
     const made: PlayersLine = {
+      aiGrip: own?.ai ?? null,
       offsetM: ({ s }) => {
         const lap = (((s % this.lengthM) + this.lengthM) % this.lengthM) / this.lengthM;
         return between(kind, lap) / 1000 + (own ? between(own.off, lap) / 100 : 0);
@@ -89,7 +96,7 @@ export function readPlayerLines(raw: unknown, track: Road): PlayerLines | null {
   const file = raw as PlayerLinesFile | null;
   if (file?.version !== 1 || !Array.isArray(file.road) || !file.road.length || !file.road.every((p) => isRow(p, 2))) return null;
   if (!file.kinds || !Object.values(file.kinds).every((k) => isRow(k))) return null;
-  if (!file.cars || !Object.values(file.cars).every((c) => file.kinds[c?.kind] && isRow(c.off))) return null;
+  if (!file.cars || !Object.values(file.cars).every((c) => file.kinds[c?.kind] && isRow(c.off) && (c.ai === undefined || (c.ai >= 0.5 && c.ai <= 1.2)))) return null;
   const now = roadPoints(track, file.road.length);
   if (!file.road.every(([x, z], k) => Math.hypot(x - now[k][0], z - now[k][1]) <= SAME_ROAD_M)) return null;
   return new PlayerLines(file, track.totalLengthM);

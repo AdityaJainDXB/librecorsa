@@ -1877,6 +1877,23 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     return Math.ceil(planCost(t) / 16);
   }
 
+  /** Where the line the field's cars drive lies at a sample (m, + right): the circuit's, unless they are driven elsewhere (V4AiField) */
+  protected lineM(sample: TrackSamplePoint, line?: RacingLineId): number {
+    return aiLineOffsetM(sample, line);
+  }
+
+  /** {@link lineM} is another line from now on: what was worked out on the last one goes, and each car's plan is made again */
+  protected lineChanged(): void {
+    this.driveLines.clear();
+    this.sideLanes.clear();
+    this.planMemo.clear();
+    for (const car of this.cars) {
+      this.dropPlanJob(car);
+      car.planGrip = NaN;
+      this.refreshPlan(car);
+    }
+  }
+
   /** The racing line of a class on the AI grid, with what every plan on it shares */
   private driveLineFor(lineId: RacingLineId): DriveLine {
     this.aiTrack ??= aiTrackFor(this.track);
@@ -1884,7 +1901,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     let line = this.driveLines.get(lineId);
     if (!line) {
       const offsets = new Float64Array(t.n);
-      for (let i = 0; i < t.n; i++) offsets[i] = aiLineOffsetM(this.track.getSampleAtDistance(i * t.ds), lineId);
+      for (let i = 0; i < t.n; i++) offsets[i] = this.lineM(this.track.getSampleAtDistance(i * t.ds), lineId);
       line = driveLineOf(t, offsets);
       this.driveLines.set(lineId, line);
     }
@@ -2020,7 +2037,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       car.launchReactS = opts.standing ? launchDraw : 0;
       car.rollingGreenAtS = 0;
       car.startLaneM = sim.lateralOffsetM;
-      car.biasM = clamp(sim.lateralOffsetM - aiLineOffsetM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId), -6, 6);
+      car.biasM = clamp(sim.lateralOffsetM - this.lineM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId), -6, 6);
       car.biasVelMs = 0;
       sim.aiLineBiasM = car.biasM;
       car.stuckS = 0;
@@ -2503,7 +2520,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       car.rollingGreenAtS = 0;
       // Start from the grid slot's lane, not the racing line, so neither AI nor player autopilot swerves across rows off the grid
       car.startLaneM = standing ? car.sim.lateralOffsetM : car.ai ? car.sim.lateralOffsetM : null;
-      car.biasM = car.ai ? clamp(car.sim.lateralOffsetM - aiLineOffsetM(this.track.getSampleAtDistance(car.sim.sMeters), car.ai.racingLineId), -6, 6) : 0;
+      car.biasM = car.ai ? clamp(car.sim.lateralOffsetM - this.lineM(this.track.getSampleAtDistance(car.sim.sMeters), car.ai.racingLineId), -6, 6) : 0;
       car.biasVelMs = 0;
       if (car.ai) car.ai.aiLineBiasM = car.biasM;
       car.stuckS = 0;
@@ -2710,7 +2727,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       // Back on the autopilot after a knock or a spin: its line starts where the car is and eases back (the traffic
       // bias is rate-limited), rather than the tracker snatching it back across metres of road
       if (!wasDriving && (ctl.mode === 'racing' || ctl.mode === 'rejoining')) {
-        const line = aiLineOffsetM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId);
+        const line = this.lineM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId);
         car.biasM = clamp(sim.lateralOffsetM - line, -8, 8);
         car.biasVelMs = 0;
         sim.aiLineBiasM = car.biasM;
@@ -3065,7 +3082,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       const sim = order[i].sim;
       const s0 = sim.sMeters;
       const sample0 = this.sampleInto(s0, _aiPathBuf);
-      tickLine0[i] = aiLineOffsetM(sample0, sim.racingLineId);
+      tickLine0[i] = this.lineM(sample0, sim.racingLineId);
       const wv = sim.worldVelocity;
       if (wv) {
         const b = sample0.binormal;
@@ -3081,7 +3098,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
         const travel = travelM(v, a, k * PATH_STEP_S);
         tickStepTravel[base + k - 1] = travel;
         const sampleK = this.sampleInto((s0 + travel) % L, _aiPathBuf);
-        const lineT = aiLineOffsetM(sampleK, sim.racingLineId);
+        const lineT = this.lineM(sampleK, sim.racingLineId);
         tickStepLine[base + k - 1] = lineT;
         tickStepEdge[base + k - 1] = Math.max(2, sampleK.width / 2 - 0.5, Math.abs(lineT));
       }
@@ -3198,7 +3215,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     const ownTarget = !sim.aiPlan
       ? (sim as { aiOwnTargetAt?: (s: number) => number }).aiOwnTargetAt?.(sim.sMeters)
       : undefined;
-    const expectedLat = ownTarget !== undefined ? ownTarget : aiLineOffsetM(sample, sim.racingLineId) + car.biasM;
+    const expectedLat = ownTarget !== undefined ? ownTarget : this.lineM(sample, sim.racingLineId) + car.biasM;
     learner.observe({
       s: sim.sMeters,
       offTrack: off,
@@ -3259,7 +3276,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       const sample = this.track.getSampleAtDistanceInto
         ? this.track.getSampleAtDistanceInto(me.sMeters, _aiSampleBuf)
         : this.track.getSampleAtDistance(me.sMeters);
-      const line = aiLineOffsetM(sample, me.racingLineId);
+      const line = this.lineM(sample, me.racingLineId);
       const half = sample.width / 2 - 1.2;
       if (this.rollingFormation) {
         // Hold tight staggered formation pace up to Start/Finish: no racing, passing or defending before green.
@@ -3565,7 +3582,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
                 ? stationOn
                 : null;
           if (abortTarget) {
-            const tLatHere = line + abortTarget.sim.lateralOffsetM - aiLineOffsetM(this.sampleInto(abortTarget.sim.sMeters, _aiAheadBuf), me.racingLineId);
+            const tLatHere = line + abortTarget.sim.lateralOffsetM - this.lineM(this.sampleInto(abortTarget.sim.sMeters, _aiAheadBuf), me.racingLineId);
             if (Math.abs(me.lateralOffsetM - tLatHere) > CAR_WID_M * 0.75) {
               craft.backOffId = abortTarget.id;
               craft.backOffSide = Math.sign(me.lateralOffsetM - tLatHere);
@@ -3605,7 +3622,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
           // Its wake runs down its line: where it is off its own line, carried onto ours here. The line swings across the
           // road between two cars 15 m apart, and the raw offset pulled the follower off its line through a kink and
           // read as "out of the wake" when it wasn't, so it pulled out far too early and lost the tow
-          const aLatHere = line + aLat - aiLineOffsetM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
+          const aLatHere = line + aLat - this.lineM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
           const roomRight = half - aLat;
           const roomLeft = aLat + half;
           // A pass that can't draw alongside before the corner is a lunge: wait for the next straight
@@ -3800,7 +3817,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
         if (!o || this.isHazard(o) || dsO <= 0 || dsO > 60 || (behindBy > 4 && me.vxMs <= o.sim.vxMs + 1)) {
           craft.backOffId = null;
         } else {
-          const oLatHere = line + o.sim.lateralOffsetM - aiLineOffsetM(this.track.getSampleAtDistance(o.sim.sMeters), me.racingLineId);
+          const oLatHere = line + o.sim.lateralOffsetM - this.lineM(this.track.getSampleAtDistance(o.sim.sMeters), me.racingLineId);
           if (targetLat === null) {
             targetLat = oLatHere + craft.backOffSide * Math.max(Math.abs(me.lateralOffsetM - oLatHere), CAR_WID_M + 0.5);
             holdingOut = true;
@@ -4083,7 +4100,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       let passBlocked = false;
       if (craft.passTargetId !== null && ahead && ahead.id === craft.passTargetId && aheadGap > 0.5 * CAR_LEN_M) {
         // (both off their lines: where we will be against where it is, carried onto our line here)
-        const aheadOff = ahead.sim.lateralOffsetM - aiLineOffsetM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
+        const aheadOff = ahead.sim.lateralOffsetM - this.lineM(this.sampleInto(ahead.sim.sMeters, _aiAheadBuf), me.racingLineId);
         if (Math.abs(biasTarget - aheadOff) < Math.min(CAR_WID_M + 0.35, passSpacing - 0.1)) {
           passBlocked = true;
           speedCap = Math.min(speedCap, followCapMs(ahead.sim, aheadGap - CAR_LEN_M, this.rc, this.followStopDecelMs2, this.dryFollowStopDecelMs2, this.followTowLossMs2));
@@ -4323,7 +4340,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     // Racing by the field's rules: planTraffic drives it with the AI cars' racecraft
     if (pilot) return;
     const sample = this.track.getSampleAtDistance(sim.sMeters);
-    const line = aiLineOffsetM(sample, sim.racingLineId);
+    const line = this.lineM(sample, sim.racingLineId);
     // The path check the AI cars run (`pathCheck`): where its line takes it over the next moments against where each
     // car near it will be. A car its line closes onto is followed, one beside it would squeeze is given room (or, with
     // none, a lift to drop in behind). Looking only down its own lane, it came down the outside into a pack braking for
@@ -5513,7 +5530,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       }
       if (ctl.needsMarshal && this.clearBehind(car)) {
         const sample = this.track.getSampleAtDistance(sim.sMeters);
-        const lineLat = aiLineOffsetM(sample, sim.racingLineId);
+        const lineLat = this.lineM(sample, sim.racingLineId);
         // Stopped behind a hazard it had no room left to steer round (it stops short of one now, rather than run
         // into it): the marshals set it down beside the hazard, on the line that clears it, not back behind it
         const spans: HazardSpan[] = [];
@@ -5713,7 +5730,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
     if (!this.weatherTyres.entryOpen(car.code, this.raceTimeS + toTurn / Math.max(10, me.vxMs), this.stopLapsLeft(car) <= 1)) return null;
     const sample = this.track.getSampleAtDistance(me.sMeters);
     const edge = lane.side * Math.max(0, sample.width / 2 - 1.6);
-    const want = edge - aiLineOffsetM(sample, me.racingLineId);
+    const want = edge - this.lineM(sample, me.racingLineId);
     return car.biasM + clamp(want - car.biasM, -2.5 * dt, 2.5 * dt);
   }
 
@@ -5789,7 +5806,7 @@ export class AiOpponentField<S extends FieldSim = SimulatorCar> implements AiRac
       sim.leavePitLane?.(p.x, p.z, p.yawRad, p.speedMs);
       sim.aiSpeedCapMs = Infinity;
       car.control?.reset();
-      const line = aiLineOffsetM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId);
+      const line = this.lineM(this.track.getSampleAtDistance(sim.sMeters), sim.racingLineId);
       car.biasM = clamp(sim.lateralOffsetM - line, -8, 8);
       car.biasVelMs = 0;
       sim.aiLineBiasM = car.biasM;

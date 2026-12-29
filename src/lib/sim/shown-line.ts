@@ -1,7 +1,7 @@
 /**
  * The racing line the player is shown, and the braking guide its colours come from: the one out of the quickest players'
  * laps for the car (player-lines.ts), or on a circuit without one the circuit's own line, moved where V4's driver is
- * moved off it (v4-line-moves.ts), which is the line the AI drives.
+ * moved off it (v4-line-moves.ts). The AI drives the same line, but for a car it is better with on the circuit's own.
  *
  * The car's own guide (`brakingGuideFor`) stays on the circuit's line. Race control measures what a course cut saved
  * against it and touch auto brake presses by it, so no player's lap changes with the line shown.
