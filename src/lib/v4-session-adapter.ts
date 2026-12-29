@@ -95,7 +95,7 @@ import { DIABLO_SE30_JOTA_CONFIG } from "./sim/road/DiabloSe30JotaConfig";
 import { LEGENDS_CAR_CONFIG } from "./sim/stock/LegendsCarConfig";
 import { CAT04_CONFIG } from "./sim/fs/Cat04Config";
 import { type AcquiredSlot, FieldFrame, FIXED_DT_S, HudFrame, INPUT_FLAG, InputCommand, type InputCommandView, POSE_FLAG, type SimSharedBufferView } from "./sim/transport/abi";
-import { MAX_COMMAND_DT_S, MAX_STEPS_PER_CALL } from "./sim/transport/wasm-sim-worker";
+import { HAND_BACK_CALL, MAX_COMMAND_DT_S, MAX_STEPS_PER_CALL } from "./sim/transport/wasm-sim-worker";
 import { WorkerCarry } from "./v4-worker-carry";
 import type { CarSimProfile } from "./sim/f12026-car/F12026CarSim";
 import { carConfigToJson, isBuiltinVehicleCode, vehicleCodeOf } from "./sim/transport/vehicle-codes";
@@ -558,6 +558,35 @@ export class V4PlaySession {
   simTimeS(): number {
     const raw = this.drive.sabHud?.raw;
     return this.ready && raw ? raw.simTimeS : NaN;
+  }
+
+  /** Car 0 is spawned as it was last put down: no spawn on its way (a lead-in's driver is asked for then) */
+  get spawnSettled(): boolean {
+    return this.ready && this.configuring === null && !this.respawnWanted;
+  }
+
+  /** Car 0's spawns so far */
+  get spawns(): number {
+    return this.stats.spawns;
+  }
+
+  /** The sim's fixed steps run so far, as it last published them; NaN while unknown */
+  simSteps(): number {
+    return Math.round(this.simTimeS() / FIXED_DT_S);
+  }
+
+  /**
+   * The sim takes its AI driver off car 0 after exactly `steps` more (a lead-in's run-up, lead-in-drive.ts): resolves
+   * with the step it counts from. A sim without the call leaves that to the page, and counts from where it is now
+   */
+  async handBackAfter(steps: number): Promise<number> {
+    try {
+      const r = await this.drive.fieldCall(HAND_BACK_CALL, [steps]);
+      if (r.applied && typeof r.result === "number") return r.result;
+    } catch (err) {
+      if (!this.disposed) this.log.warn("[sim] V4: the run-up's steps are counted on the page:", err);
+    }
+    return this.simSteps();
   }
 
   /**

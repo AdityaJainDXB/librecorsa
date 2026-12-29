@@ -977,15 +977,15 @@ export class V4FieldLink implements V4FieldPort {
   }
 
   /**
-   * The player's car (grid place 0) driven by V4's own driver, on the Autopilot key or the cool-down after the flag, or
-   * given back to the player's commands (`want` null). Called every frame: V4 is told on a change, and again once
+   * The player's car (grid place 0) driven by V4's own driver, on the Autopilot key, the cool-down after the flag or a
+   * lead-in's run-up (which goes no faster than `capMs`), or given back to the player's commands (`want` null). Called every frame: V4 is told on a change, and again once
    * it has a new car there (`spawn`: the session's count of them; a spawned car has no driver). Without a race this link
    * needs no `frame()`
    */
-  drivePlayer(want: { vehicle: VehicleModelId; line: RacingLineId; coolDownCapMs: number | null } | null, spawn: number): void {
+  drivePlayer(want: { vehicle: VehicleModelId; line: RacingLineId; coolDownCapMs: number | null; capMs?: number } | null, spawn: number): void {
     const play = this.session();
     if (this.disposed || !play?.ready) return;
-    this.playerCapMs = want?.coolDownCapMs ?? NaN;
+    this.playerCapMs = want?.coolDownCapMs ?? want?.capMs ?? NaN;
     this.playerWanted = want !== null;
     // (with a race on, `frame()` sends the cap with the field's)
     if (this.stats.spawns === 0 && this.playerDriven >= 0) play.controller.transport?.writeFieldCommand?.(this.writeTargets);
@@ -1014,6 +1014,11 @@ export class V4FieldLink implements V4FieldPort {
   /** V4's driver has the player's car as spawned `spawn` */
   drivesPlayer(spawn: number): boolean {
     return this.playerDriven >= 0 && this.playerDriven === spawn;
+  }
+
+  /** V4's driver could not be put on the player's car as spawned `spawn` */
+  refusesPlayer(spawn: number): boolean {
+    return this.playerRefused === spawn;
   }
 
   private async takePlayer(drive: V4DriveController, want: { vehicle: VehicleModelId; line: RacingLineId }, spawn: number, coolDown: boolean): Promise<void> {
