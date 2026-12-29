@@ -1070,6 +1070,7 @@
     "raceBad": "Couldn't join the race. Reload the game and try again.",
     "raceUpdate": "LibreCorsa has been updated. Reload the page to join the race.",
     "raceBanned": "You can't join online races.",
+    "raceNoTime": "Race C needs a qualifying time. Set one clean lap first.",
     "versionMismatch": "This room is running a different version of LibreCorsa. Everyone needs to reload the page.",
     "roomServerUnreachable": "Couldn't reach the room server. Check your connection and try again, or use a manual connection under Advanced.",
     "idle": "Host a room and send the link, or join with a friend's code.",
@@ -1371,6 +1372,17 @@
     "leftForAi": "Left the online race queue to race AI",
     "leftForCareer": "Left the online race queue for career mode",
     "gridSoon": "Grid in 30 s: you'll be placed on your grid slot automatically"
+  },
+  "raceCall": {
+    "title": "Go to {series, select, a {Race A} b {Race B} other {Race C}}?",
+    "startsIn": "Starts in {time}. No answer frees your place, without a penalty.",
+    "go": "Go to the race",
+    "giveUp": "Give up my place",
+    "driving": "{series, select, a {Race A} b {Race B} other {Race C}} starts in {minutes} min. Pause to go to it.",
+    "freed": "Your place in {series, select, a {Race A} b {Race B} other {Race C}} is free again",
+    "freedDetail": "You didn’t go to the race in time. No penalty.",
+    "refused": "You’re not in {series, select, a {Race A} b {Race B} other {Race C}}",
+    "booked": "You’re in the {time} {series, select, a {Race A} b {Race B} other {Race C}}. Play anything until then: you’ll be asked 5 minutes before."
   },
   "desktop": {
     "presence": {

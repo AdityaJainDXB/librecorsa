@@ -188,7 +188,7 @@
   },
   "kinds": {
     "lapTimes": "Every lap set on this circuit, in any car and setup. Your fastest lap stays on the board.",
-    "timeTrials": "Fixed circuit, car and rules for everyone: a new event each week, plus the permanent Middle Gear board. Top weekly finishers earn medals.",
+    "timeTrials": "The same circuit, car and rules for everyone. New trials every Monday; the Middle Gear board never closes. The top 3 of the week win medals.",
     "hallOfFame": "Fastest-lap record holders on contested boards, plus medal winners from every completed week of Time trials."
   },
   "career": {

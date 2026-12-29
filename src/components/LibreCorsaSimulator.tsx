@@ -47,7 +47,7 @@ import {
 } from "@/lib/sim/multiplayer-sync";
 import { boardStateOf, watchOnlineConfig, type BoardState } from "@/lib/net/online-config";
 import type { ScheduledRaceInfo } from "@/lib/net/race-results";
-import { DEFAULT_RACE_SLOT_S, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
+import { DEFAULT_RACE_SLOT_S, nextRaceSlot, RACE_COUNTDOWN_MS } from "@/lib/net/race-schedule";
 import { RaceRulesBanner } from "@/components/hud/RaceRulesBadges";
 import { CalibrationChip } from "@/components/hud/CalibrationChip";
 import { weeklyRaceTerms } from "@/lib/sim/session-race-setup";
@@ -89,9 +89,12 @@ import {
   challengeById,
   isPermanentChallenge,
   isPermanentChallengeId,
-  timeTrialEventById,
+  trialOpen,
+  weekTrialsAt,
+  type QualifyingChallenge,
   type TimeTrialEvent,
 } from "@/lib/net/weekly-challenge";
+import { trialEventById } from "@/lib/net/qualifying-events";
 import { countUsageLap, useUsageCounter } from "@/lib/net/use-usage-counter"; // polish:E
 import { timeTrialRulesFor, type TimeTrialRules } from "@/lib/sim/time-trial";
 import { timeTrialLockOf } from "@/lib/sim/time-trial-lock";
@@ -101,6 +104,11 @@ import { enterRaceConditions, scheduledRaceRules, type RaceRulesSummary } from "
 import { withRaceAids } from "@/lib/sim/race-aids";
 import { leavesRaceQueue } from "@/lib/sim/race-queue";
 import { useRaceQueue } from "@/components/race-queue/useRaceQueue";
+import { getRaceBookings, useBookedNotice, useBookedRaces, useRaceCall } from "@/components/races/useRaceBookings";
+import { nextStartOf, type BookableRace, type RaceBooking } from "@/lib/sim/race-bookings";
+import type { NextRaceProps } from "@/components/hud/RaceResults";
+import { CALL_BEFORE_MS, racesOverlap } from "@/lib/net/race-series";
+import { carHasHeadlights } from "@/lib/render/car-headlights";
 import { raceSetupLock } from "@/lib/sim/race-fixed-setup";
 import { challengeTarget, type ChallengeTarget } from "@/lib/net/challenge-target";
 import { TRIAL_BOARD_OFF, targetAfterUpload, trialLapMiss, trialLapSkipped, trialOfLap, trialUploadOf, type TrialUploadState } from "@/lib/net/challenge-upload";
@@ -256,12 +264,15 @@ const placeOf = (res: SubmitResult): { rank: number; total: number | null; chall
 /** The car a week's challenge or its races are driven in: the one it names when this copy lists it, else the vehicle's */
 const weekCar = (rules: { vehicle: VehicleModelId; car?: string }) => CARS.find((c) => c.id === rules.car && c.physics === rules.vehicle) ?? carForVehicle(rules.vehicle);
 /** A race's circuit, car and laps: a scheduled race's as its server said them (race-results.ts ScheduledRaceInfo) */
-type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "raceMinutes" | "fixedSetup">;
+type RaceSpec = Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "laps" | "raceMinutes" | "fixedSetup" | "pitStops" | "timeScale">;
 /** The scheduled race being joined, as the Races card had it from the server, until its own welcome says it */
-let joiningRace: Pick<ScheduledRaceInfo, "trackId" | "vehicle" | "car" | "week" | "fixedSetup"> | null = null;
-/** A scheduled race's rules (race-entry.ts), at its circuit's own time of day where it has one (a night race) */
-const raceRulesOf = (race: Pick<ScheduledRaceInfo, "trackId" | "week" | "fixedSetup"> | null | undefined): RaceRulesSummary =>
-  scheduledRaceRules(race, Date.now(), race ? trackDefaultTimeOfDay(race.trackId) : undefined);
+let joiningRace: RaceSpec & Pick<ScheduledRaceInfo, "week" | "series" | "startsMs"> | null = null;
+/**
+ * A scheduled race's rules (race-entry.ts), at its circuit's own time of day where it has one (a night race), and with
+ * a running clock (Race C) from where its car's headlights allow
+ */
+const raceRulesOf = (race: (Omit<RaceSpec, "laps"> & Pick<ScheduledRaceInfo, "week">) | null | undefined): RaceRulesSummary =>
+  scheduledRaceRules(race, Date.now(), race ? trackDefaultTimeOfDay(race.trackId) : undefined, race ? carHasHeadlights(weekCar(race).id) : false);
 /**
  * The car to take for a race in `vehicle`: in a scheduled race the one its server named (the race's `car`), the
  * vehicle's in any other. Never worked out from this device's clock
@@ -314,6 +325,12 @@ const lapModCarOf = (car: CarId): string | null => (carById(car).mod ? car : nul
 const vehicleRuleLabel = (rule: VehicleRule): string => {
   if (rule.vehicle) return vehicleLabel(rule.vehicle);
   return rule.carClass === "any" ? tr("hud.multiplayerPanel.anyCar") : carClass(rule.carClass).title;
+};
+/** The results card's "next race": the next open race, or the next start of the same one of Race A, B and C while its car and circuit run */
+const nextRaceOffer = (slotS: number, onJoin: () => void): NextRaceProps | undefined => {
+  const race = getMultiplayerManager().scheduledRace;
+  if (!race?.series) return { startsAt: (now) => nextRaceSlot(now, slotS).startsMs, onJoin };
+  return nextStartOf(race, Date.now()) ? { series: race.series, startsAt: (now) => nextStartOf(race, now)?.startsMs ?? null, onJoin } : undefined;
 };
 /** The listed cars a room's class rule lets in, as the lobby offers them */
 const classCars = (rule: CarClassRule) => carsForClassRule(rule).map((c) => ({ id: c.id, title: c.title }));
@@ -822,7 +839,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   noteTrialAnswerRef.current = (trial, rec, res) => {
     const shown = trialUploadRef.current;
     if (!shown || shown.rec.recordedAt !== rec.recordedAt) return;
-    const event = trial ?? timeTrialEventById(shown.eventId);
+    const event = trial ?? trialEventById(shown.eventId);
     if (event && res.event === event.id) noteTrialAnswer(event, rec, res);
   };
   /** The card's lap while it waits for the board (and the card's request then): sent later, its answer lands there */
@@ -2962,11 +2979,11 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   const enteredScheduledRace = raceEntry.state === "joining" || raceEntry.state === "joined";
   useEffect(() => {
     setRulesOverlay((prev) =>
-      scheduledEntryOverlay(prev, { entered: enteredScheduledRace, inMpRace: raceKind === "mp", inAiRace: raceKind === "ai" }, () =>
+      scheduledEntryOverlay(prev, { entered: enteredScheduledRace, inMpRace: raceKind === "mp", inAiRace: raceKind === "ai", inTimeTrial: timeTrial !== null }, () =>
         scheduledRaceOverlay(raceRulesOf(getMultiplayerManager().scheduledRace ?? joiningRace))
       )
     );
-  }, [enteredScheduledRace, raceEntry, raceKind, setRulesOverlay]);
+  }, [enteredScheduledRace, raceEntry, raceKind, timeTrial, setRulesOverlay]);
 
   // Units, interface size and the colour-blind palette: once at start-up (the defaults, then the save) and on change
   useEffect(() => {
@@ -3200,11 +3217,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   // The week is read when the menus open (it only turns on Monday)
   const challengeWeek = challengeAt(Date.now()).id;
   const challenge = useMemo(() => challengeAt(Date.now()), [challengeWeek]);
-  const challengeAvailable = TRACKS.some((t) => t.id === challenge.trackId) && CARS.some((c) => c.physics === challenge.vehicle);
-  const middleGearAvailable =
-    TRACKS.some((t) => t.id === MIDDLE_GEAR_CHALLENGE.trackId) && CARS.some((c) => c.physics === MIDDLE_GEAR_CHALLENGE.vehicle);
-  // The week's races can be on another circuit and car than its time trial
-  const racesAvailable = TRACKS.some((t) => t.id === challenge.race.trackId) && CARS.some((c) => c.physics === challenge.race.vehicle);
+  /** The week's trials (the race cars', Classics, Special stage) and Middle Gear, as the Time trials screen lists them */
+  const openTrials = useMemo(
+    () => [...weekTrialsAt(Date.now()), MIDDLE_GEAR_CHALLENGE],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [challengeWeek]
+  );
   /** A scheduled race this copy can run: its circuit and its car's vehicle are here */
   const raceAvailable = useCallback(
     (race: Pick<ScheduledRaceInfo, "trackId" | "vehicle">) => TRACKS.some((t) => t.id === race.trackId) && CARS.some((c) => c.physics === race.vehicle),
@@ -3219,18 +3237,13 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       fetchRemoteBoard(trial.trackId, trial.vehicle, { event: trial.id, name: settingsRef.current.profile.name, limit: 20, version }).catch(() => null),
     []
   );
-  const loadWeeklyBoard = useCallback((version?: number) => loadTrialBoard(challenge, version), [loadTrialBoard, challenge]);
-  const loadMiddleGearBoard = useCallback((version?: number) => loadTrialBoard(MIDDLE_GEAR_CHALLENGE, version), [loadTrialBoard]);
-
   // Which active time trial is currently being driven on track (for the HUD target card and diagnostics)
   const activeTrial: TimeTrialEvent | null = useMemo(() => {
     if (!timeTrial) return null;
-    const byId = timeTrial.eventId ? timeTrialEventById(timeTrial.eventId) : null;
+    const byId = timeTrial.eventId ? trialEventById(timeTrial.eventId) : null;
     if (byId && byId.trackId === trackId && byId.vehicle === timeTrial.vehicle) return byId;
-    if (challenge.trackId === trackId && challenge.vehicle === timeTrial.vehicle) return challenge;
-    if (MIDDLE_GEAR_CHALLENGE.trackId === trackId && MIDDLE_GEAR_CHALLENGE.vehicle === timeTrial.vehicle) return MIDDLE_GEAR_CHALLENGE;
-    return null;
-  }, [timeTrial, trackId, challenge]);
+    return openTrials.find((t) => t.trackId === trackId && t.vehicle === timeTrial.vehicle) ?? null;
+  }, [timeTrial, trackId, openTrials]);
 
   activeTrialRef.current = activeTrial;
   // polish:A — the time trial's target on the HUD: the active trial's board, read when the trial (or the name) starts;
@@ -3254,7 +3267,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   /** Retry on the time trial panel (or Post with automatic posting off): the lap it shows, sent by hand */
   const postTrialLapAgain = useCallback(async () => {
     const shown = trialUploadRef.current;
-    const trial = shown ? timeTrialEventById(shown.eventId) : null;
+    const trial = shown ? trialEventById(shown.eventId) : null;
     if (!shown || !trial) return;
     const as = settingsRef.current.profile;
     const refused = nameProblem(as.name) ?? (refusedNameRef.current?.name === as.name ? refusedNameRef.current.error : null);
@@ -3278,7 +3291,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
       // The time trial's own rules (a fixed-setup week's time of day among them): none for the week's race
       const trialRules = weeklyRace ? null : timeTrialRulesFor(trial, trackDefaultTimeOfDay(trial.trackId));
       // The week's race: the scheduled race's rules it stands in for, on its circuit (a night race's night, else midday)
-      const weekRules = weeklyRace ? raceRulesOf({ trackId: weeklyRace.trackId, week: trial.id, fixedSetup: weeklyRace.fixedSetup }) : null;
+      const weekRules = weeklyRace ? raceRulesOf({ ...weeklyRace, week: trial.id }) : null;
       // Its rules over the player's own for this drive: the time trial's, or the week's race's (a scheduled race's, D5)
       const next = setRulesOverlay(weekRules ? scheduledRaceOverlay(weekRules, "weekly") : trialOverlay(trial, trialRules));
       startSession({ kind: "practice" });
@@ -3336,23 +3349,81 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     },
     [trackId, onSelectTrack, driveChallenge, whenCircuitReady]
   );
-  const handleDriveWeekly = useCallback(() => goChallenge(challengeAt(Date.now()), null), [goChallenge]);
-  const handleDriveMiddleGear = useCallback(() => goChallenge(MIDDLE_GEAR_CHALLENGE, null), [goChallenge]);
+  const trialItems = useMemo(
+    () =>
+      openTrials.map((event) => ({
+        event,
+        trackName: challengeTrackName(event.trackId),
+        carTitle: weekCar(event).title,
+        available: TRACKS.some((t) => t.id === event.trackId) && CARS.some((c) => c.physics === event.vehicle),
+        loadBoard: (version: number) => loadTrialBoard(event, version),
+        onDrive: () => queueGuard("timeTrial", () => goChallenge(event, null)),
+      })),
+    [openTrials, loadTrialBoard, queueGuard, goChallenge]
+  );
   /** The scheduled race nobody else entered, as the same race against the AI, to its week's rules */
   const soloRaceRef = useRef((_race: RaceSpec & { week: string }) => {});
   soloRaceRef.current = (race) => goChallenge(challengeById(race.week) ?? challengeAt(Date.now()), race);
   const handleJoinRace = useCallback(
-    (race: ScheduledRaceInfo | null) => {
+    (race: ScheduledRaceInfo | null, place?: { index: number; token?: string }) => {
       session?.unlockAudio();
       // Into the car the server named for the race (e.g. the LC-LMDH) before connecting, so hello already carries it;
       // the race's own welcome and lobby say it again
       joiningRace = race;
       if (race) enforceLobbyCar({ carClass: vehicleClassOf(race.vehicle), vehicle: race.vehicle }, true);
-      getMultiplayerManager().joinScheduledRace();
+      getMultiplayerManager().joinScheduledRace(place);
     },
     [session, enforceLobbyCar]
   );
   const handleLeaveRace = useCallback(() => getMultiplayerManager().leaveScheduledRace(), []);
+
+  // ---- Race A, B and C: places taken ahead (race-bookings.ts), and the way to a race when its start is near
+  const bookedRaces = useBookedRaces();
+  const sayBooked = useBookedNotice();
+  /** Takes a place in a race: into its lobby at once with its start near, else held while the player does anything else */
+  const handleEnterRace = useCallback(
+    (race: BookableRace, instead: RaceBooking | null) => {
+      const booked = getRaceBookings();
+      if (instead) booked.cancel(instead.race.index);
+      const mp = getMultiplayerManager();
+      const joined = mp.scheduledRace ?? joiningRace;
+      if (mp.inScheduledRace && joined?.series && joined.startsMs !== null && racesOverlap({ series: joined.series, startsMs: joined.startsMs }, race)) mp.leaveScheduledRace();
+      if (race.startsMs - Date.now() <= CALL_BEFORE_MS && !mp.inScheduledRace) handleJoinRace(race, { index: race.index });
+      else if (booked.book(race)) sayBooked(race);
+    },
+    [handleJoinRace, sayBooked]
+  );
+  /** To the race whose call is out: out of whatever is on, and into its lobby with the place held */
+  const handleGoToRace = useCallback(
+    (index: number) => {
+      const booked = getRaceBookings();
+      const race = booked.of(index)?.race;
+      const place = race ? booked.take(index) : null;
+      if (!race || !place) return;
+      if (phaseRef.current === "title") {
+        career.closeScreen();
+        setTitleOpenRequest((prev) => ({ panel: "multiplayer", seq: (prev?.seq ?? 0) + 1 }));
+      } else {
+        setTitleInitialPanel("multiplayer");
+        if (career.driving) {
+          career.backToCareer();
+          career.closeScreen();
+        } else leaveSession();
+      }
+      handleJoinRace(race, place);
+    },
+    [career, leaveSession, handleJoinRace]
+  );
+  useRaceCall(bookedRaces, { driving: phase === "driving" && !paused, onGo: handleGoToRace });
+  /** Out on a race's qualifying; in the lobby of that same race nothing is left, the grid takes the car from there */
+  const handleQualify = useCallback(
+    (trial: QualifyingChallenge) => {
+      const mp = getMultiplayerManager();
+      if (mp.inScheduledRace && mp.scheduledRace?.combo === trial.id) goChallenge(trial, null);
+      else queueGuard("timeTrial", () => goChallenge(trial, null));
+    },
+    [goChallenge, queueGuard]
+  );
   /** The title's circuit picker: a circuit other than the race entered leaves that race, asked first */
   const titleSelectTrack = useMemo(
     () =>
@@ -3399,9 +3470,9 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
     if (!assetsReady || !pendingChallenge) return;
     const asked = pendingChallenge;
     pendingChallenge = null;
-    const trial = timeTrialEventById(asked.id);
-    // A race against the AI keeps the week its server said; a time trial is this week's only
-    if (!trial || (!isPermanentChallenge(trial) && !asked.race && trial.id !== challengeAt(Date.now()).id)) return;
+    const trial = trialEventById(asked.id);
+    // A race against the AI keeps the week its server said; a time trial (a race's qualifying too) only while it runs
+    if (!trial || (!asked.race && !trialOpen(trial, Date.now()))) return;
     const expectedTrack = asked.race && !isPermanentChallenge(trial) ? asked.race.trackId : trial.trackId;
     if (expectedTrack !== trackId) return;
     if (phaseRef.current === "loading") {
@@ -3885,9 +3956,12 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
   }, [raceKind, session, roomDirector, isMpHost, directorCalls]);
 
   const handleJoinNextRace = useCallback(() => {
+    // Race A, B or C again: its next start
+    const again = nextStartOf(getMultiplayerManager().scheduledRace, Date.now());
     handleBackToLobby();
-    handleJoinRace(null);
-  }, [handleBackToLobby, handleJoinRace]);
+    if (again) handleEnterRace(again, null);
+    else handleJoinRace(null);
+  }, [handleBackToLobby, handleJoinRace, handleEnterRace]);
 
   /**
    * The support card (support-card.ts): on the results of a race finished at the flag (an online race's once every car
@@ -4541,7 +4615,8 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
             onSkipPodium: () => session?.podium.skip(),
             podiumTimeS: session?.podium.boardTimeS,
             history: raceHistory,
-            nextRace: raceKind === "mp" && inScheduledRace && races.on ? { slotS: races.slotS, onJoin: handleJoinNextRace } : undefined,
+            nextRace: raceKind === "mp" && inScheduledRace && races.on ? nextRaceOffer(races.slotS, handleJoinNextRace) : undefined,
+            series: raceKind === "mp" && inScheduledRace ? getMultiplayerManager().scheduledRace?.series : undefined,
             report: reportProps,
             exportResults,
             support: supportCard?.where === "results" ? supportCardOffer : null,
@@ -4686,27 +4761,7 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
           challengePanel={
             boardOn
               ? {
-                  trials: [
-                    {
-                      event: challenge,
-                      title: tr("menu.challenge.weeklyTitle"),
-                      trackName: challengeTrackName(challenge.trackId),
-                      carTitle: weekCar(challenge).title,
-                      available: challengeAvailable,
-                      loadBoard: loadWeeklyBoard,
-                      onDrive: () => queueGuard("timeTrial", handleDriveWeekly),
-                      hasRaces: races.on && racesAvailable,
-                    },
-                    {
-                      event: MIDDLE_GEAR_CHALLENGE,
-                      title: tr("menu.challenge.middleGearTitle"),
-                      trackName: challengeTrackName(MIDDLE_GEAR_CHALLENGE.trackId),
-                      carTitle: weekCar(MIDDLE_GEAR_CHALLENGE).title,
-                      available: middleGearAvailable,
-                      loadBoard: loadMiddleGearBoard,
-                      onDrive: () => queueGuard("timeTrial", handleDriveMiddleGear),
-                    },
-                  ],
+                  trials: trialItems,
                   boardVersion,
                   driverName: settings.profile.name,
                   driverNameGenerated: needsDriverNamePrompt(settings.profile),
@@ -4733,11 +4788,24 @@ export const LibreCorsaSimulator: React.FC<LibreCorsaSimulatorProps> = ({ trackI
                   onJoin: handleJoinRace,
                   onLeave: handleLeaveRace,
                   // Out on the race's circuit (once the title has moved to it) in its car, until the start takes the
-                  // car to the grid
+                  // car to the grid (Race A, B and C: their qualifying, on the screen itself)
                   onPractise:
                     raceEntry.state === "joined" && (lobby?.settings.trackId ?? getMultiplayerManager().scheduledRace?.trackId) === trackId
                       ? () => handleTitleStart(false)
                       : undefined,
+                }
+              : undefined
+          }
+          openRaces={
+            races.on
+              ? {
+                  bookings: bookedRaces,
+                  loadBoard: loadTrialBoard,
+                  boardVersion,
+                  onEnter: handleEnterRace,
+                  onCancel: (index: number) => getRaceBookings().cancel(index),
+                  onGo: handleGoToRace,
+                  onQualify: handleQualify,
                 }
               : undefined
           }
