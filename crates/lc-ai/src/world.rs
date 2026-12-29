@@ -1658,8 +1658,8 @@ impl SimWorld {
         }
     }
 
-    /// Phase 0: every car's place on the lap in slot order, then each car's wake from the cars ahead, road frame and
-    /// `clear_behind`. Sequential, into fixed scratch: no allocation.
+    /// Phase 0: every car's place on the lap in slot order, then its road frame, `clear_behind` and, on V3, its wake
+    /// from the cars ahead (V4 reads the trails' in `step_wakes_v4`). Sequential, into fixed scratch: no allocation.
     fn place_cars(&mut self) {
         let Some(f) = self.ai.as_deref_mut() else { return };
         let n = self.slots.len();
@@ -1705,7 +1705,7 @@ impl SimWorld {
         let total_cars = n + f.remote_count;
         for i in 0..n {
             let me = f.cars[i];
-            let wake = evaluate_aero_wake_deficit(me.s, f.emitters[i].lateral_offset_m, me.speed_ms, &f.emitters[..n], len, Some(i), self.wetness);
+            let wake = (!v4).then(|| evaluate_aero_wake_deficit(me.s, f.emitters[i].lateral_offset_m, me.speed_ms, &f.emitters[..n], len, Some(i), self.wetness));
             let mut clear = true;
             for (j, o) in f.cars[..total_cars].iter().enumerate() {
                 let d = f.track.delta_s(me.s, o.s);
@@ -1715,7 +1715,7 @@ impl SimWorld {
             }
             let slot = &mut self.slots[i];
             if !v4 {
-                slot.set_wake(Some(wake));
+                slot.set_wake(wake);
             }
             slot.clear_behind = clear;
         }
