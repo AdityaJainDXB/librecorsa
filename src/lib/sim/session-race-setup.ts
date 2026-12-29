@@ -21,7 +21,7 @@ export type WeeklyRaceTerms = Pick<RaceSetup, 'laps' | 'length' | 'startMode' | 
  * no stop required: an open race asks for none (the long race's stops are free, drive-session.ts), and the fixed fuel
  * loads of an open race (race-fuel.ts)
  */
-export function weeklyRaceTerms(race: { laps: number; raceMinutes?: number; vehicle: VehicleModelId }): WeeklyRaceTerms {
+export function weeklyRaceTerms(race: { laps: number; raceMinutes?: number; vehicle: VehicleModelId; pitStops?: number }): WeeklyRaceTerms {
   const timed = isRaceMinutes(race.raceMinutes);
   return {
     laps: race.laps,
@@ -29,7 +29,7 @@ export function weeklyRaceTerms(race: { laps: number; raceMinutes?: number; vehi
     ...(timed ? { minutes: race.raceMinutes } : {}),
     startMode: startTypeForClass(vehicleClassOf(race.vehicle)),
     damage: 'off',
-    pitStops: 0,
+    pitStops: race.pitStops ?? 0,
     fuelUse: false,
   };
 }

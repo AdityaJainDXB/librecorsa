@@ -141,6 +141,7 @@ import { DEFAULT_HUD_PRESET, ownsNotices, PHONE_HUD_ATTR, showsPhoneHud } from "
 import { BoardWidget, useLargeScreen } from "./hud/BoardWidget";
 import { PodiumOverlay } from "./hud/PodiumOverlay";
 import { PodiumBoard } from "./hud/PodiumBoard";
+import type { RaceSeriesId } from "@/lib/net/race-series";
 import type { NextRaceProps } from "./hud/RaceResults";
 import type { SupportCardOffer } from "@/components/support/SupportCard";
 import type { PodiumUi } from "@/lib/render/podium-shot";
@@ -363,6 +364,8 @@ interface F1TelemetryHudProps extends MultiplayerPanelProps {
     podiumTimeS?: () => number;
     history: readonly RaceRecord[];
     nextRace?: NextRaceProps;
+    /** Race A, B or C: its finishers take championship points */
+    series?: RaceSeriesId;
     /** An online race: report another driver */
     report?: ReportProps;
     /** An online race: its results as a file for a league (results-export.ts) */
@@ -1442,6 +1445,7 @@ export const F1TelemetryHud: React.FC<F1TelemetryHudProps> = (props) => {
             trackLimitStrikes={telemetry.trackLimits?.totalStrikes ?? 0}
             history={props.raceEnd?.history}
             nextRace={props.raceEnd?.nextRace}
+            series={props.raceEnd?.series}
             report={props.raceEnd?.report}
             exportResults={props.raceEnd?.exportResults}
             support={props.raceEnd?.support}

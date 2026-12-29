@@ -19,6 +19,7 @@ import { COMPOUNDS } from "@/components/ui/badges/compounds";
 import { formatLapTime } from "@/components/hud/hud-format";
 import { EngineersGarage } from "./EngineersGarage";
 import { MultiplayerPanel } from "@/components/hud/MultiplayerPanel";
+import { seriesRacesOn } from "@/components/races/useSeriesBoard";
 import { ChallengePanel, type ChallengePanelProps } from "@/components/menu/ChallengePanel";
 import { isPermanentChallenge, timeLeftLabel } from "@/lib/net/weekly-challenge";
 import { LeaderboardPanel } from "@/components/hud/LeaderboardPanel";
@@ -128,6 +129,8 @@ const SHEET_WIDTHS: Partial<Record<TitlePanel, string>> = {
   circuit: "lg:max-w-[1480px]",
   car: "lg:max-w-[1480px]",
   challenge: "lg:max-w-[1360px]",
+  // (the open races three abreast; a room's lobby keeps SHEET_WIDTH, below)
+  multiplayer: "lg:max-w-[1480px]",
   leaderboard: "lg:max-w-[1200px]",
   request: "lg:max-w-[1080px]",
   whatsNew: "lg:max-w-[960px]",
@@ -1886,7 +1889,13 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
                   subtitle={panelSubtitle[panel]}
                   title={panelTitle}
                   onClose={closePanel}
-                  className={panel === "multiplayer" && !props.lobby && !props.races ? MULTIPLAYER_ALONE : (SHEET_WIDTHS[panel] ?? SHEET_WIDTH)}
+                  className={
+                    panel === "multiplayer" && !(props.races && !props.lobby && seriesRacesOn())
+                      ? props.lobby || props.races
+                        ? SHEET_WIDTH
+                        : MULTIPLAYER_ALONE
+                      : (SHEET_WIDTHS[panel] ?? SHEET_WIDTH)
+                  }
                 >
                   {panel === "race" && props.onChangeRaceSetup ? (
                     <RaceSetupPanel

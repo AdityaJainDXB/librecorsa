@@ -43,6 +43,10 @@ const STYLE: Record<BadgeType, BadgeStyle> = {
   weekly_gold: { icon: "challenge", tone: { color: "amber" }, variant: "soft" },
   weekly_silver: { icon: "medal", tone: { color: "chalk" }, variant: "soft" },
   weekly_bronze: { icon: "medal", tone: { color: "amber" }, variant: "outline" },
+  // The championship's: a podium where the week's time trials have a cup and medals
+  cup_gold: { icon: "podium", tone: { color: "amber" }, variant: "soft" },
+  cup_silver: { icon: "podium", tone: { color: "chalk" }, variant: "soft" },
+  cup_bronze: { icon: "podium", tone: { color: "amber" }, variant: "outline" },
   track_record: { icon: "lapTimes", tone: "best", variant: "soft" },
   og: { icon: "favouriteOn", tone: { color: "cyan" }, variant: "soft" },
   bulb: { icon: "idea", tone: { color: "lemon" }, variant: "soft" },
@@ -72,6 +76,12 @@ function shortOf(type: BadgeType): string {
       return t("board.driverBadges.short.silver");
     case "weekly_bronze":
       return t("board.driverBadges.short.bronze");
+    case "cup_gold":
+      return t("board.driverBadges.short.cup", { place: 1 });
+    case "cup_silver":
+      return t("board.driverBadges.short.cup", { place: 2 });
+    case "cup_bronze":
+      return t("board.driverBadges.short.cup", { place: 3 });
     case "track_record":
       return t("board.driverBadges.flCompact", { count: 1 });
     case "og":
@@ -574,6 +584,9 @@ function weeklyGroup(medals: readonly WeeklyMedalType[]): string {
 }
 
 const MEANING: Record<Exclude<BadgeType, WeeklyMedalType>, MessageKey> = {
+  cup_gold: "board.driverBadges.legend.cupGold",
+  cup_silver: "board.driverBadges.legend.cupSilver",
+  cup_bronze: "board.driverBadges.legend.cupBronze",
   track_record: "board.driverBadges.legend.trackRecord",
   og: "board.driverBadges.legend.og",
   bulb: "board.driverBadges.legend.bulb",

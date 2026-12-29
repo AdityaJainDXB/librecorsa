@@ -18,6 +18,7 @@
 import { CARS_ON_HOLD } from "../cars/cars-on-hold";
 import { CIRCUITS_ON_HOLD } from "../circuits-on-hold";
 import { DEFAULT_RACE_SLOT_S, raceSlot } from "./race-schedule";
+import type { RaceSeriesId } from "./race-series";
 import { timedRaceLapEstimate } from "../sim/race-length";
 import { challengeAt, challengeRaceLapS, WEEKLY_FIXED_SETUP_FROM_MS } from "./weekly-challenge";
 import type { VehicleModelId } from "@/types/f1";
@@ -69,6 +70,14 @@ export interface ScheduledRace {
    * pair stored before the rule)
    */
   fixedSetup?: true;
+  /** Race A, B or C (race-series.ts); absent for a race of the clock before them */
+  series?: RaceSeriesId;
+  /** Its qualifying board (`qualifyingId`), which the grid is set by; absent: the pair's open board */
+  combo?: string;
+  /** Pit stops every car has to make (`RACE_SERIES`); absent: none */
+  pitStops?: number;
+  /** The race's clock runs this much faster than real time; absent: it stands still */
+  timeScale?: number;
 }
 
 /**

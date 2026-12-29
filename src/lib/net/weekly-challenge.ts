@@ -11,6 +11,8 @@ import { text as t } from "@/lib/text";
 import type { AssistPreset, TireCompound, VehicleModelId } from "@/types/f1";
 import { lapPhysicsVersion, type LapConditions } from "@/lib/sim/lap-types";
 import { v4LapS } from "@/lib/sim/v4-lap-times";
+import { CAR_META_BY_ID } from "@/lib/cars/car-names";
+import { CLASSIC_TRIALS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from "./trial-calendars";
 import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { TimeOfDayId } from "@/lib/sim/weather";
 
@@ -85,7 +87,34 @@ export interface PermanentChallenge {
   realism: SimRealism;
 }
 
-export type TimeTrialEvent = WeeklyChallenge | PermanentChallenge;
+/** The week's three time trials: the race cars' (this file's own list), and the two beside it (trial-calendars.ts) */
+export type WeekTrialKind = "race" | "classic" | "stage";
+
+/** A week's Classics or Special stage trial: the race cars' week on another circuit and car, with no race of its own */
+export interface SideTrial extends Omit<WeeklyChallenge, "race"> {
+  kind: Exclude<WeekTrialKind, "race">;
+}
+
+/**
+ * The qualifying of Race A, B or C (race-series.ts), driven as a time trial for as long as its car and circuit run. The
+ * server says which it is (series-rotation.ts `qualifyingChallenge`): the game never makes one up
+ */
+export interface QualifyingChallenge extends Omit<WeeklyChallenge, "race"> {
+  qualifying: "a" | "b" | "c";
+}
+
+export type TimeTrialEvent = WeeklyChallenge | SideTrial | QualifyingChallenge | PermanentChallenge;
+
+export const isQualifyingChallenge = (c: TimeTrialEvent): c is QualifyingChallenge => "qualifying" in c;
+
+/** Which of the week's trials this is; null for a permanent one and a race's qualifying */
+export function weekTrialKind(c: TimeTrialEvent): WeekTrialKind | null {
+  if (isPermanentChallenge(c) || isQualifyingChallenge(c)) return null;
+  return "kind" in c ? c.kind : "race";
+}
+
+/** Laps still count on this event's board at `nowMs` */
+export const trialOpen = (c: TimeTrialEvent, nowMs: number): boolean => isPermanentChallenge(c) || (nowMs >= c.startsMs && nowMs < c.endsMs);
 
 export const isPermanentChallenge = (c: TimeTrialEvent): c is PermanentChallenge =>
   "permanent" in c && c.permanent === true;
@@ -360,14 +389,50 @@ export function challengeById(id: string): WeeklyChallenge | null {
   return c.id === id ? c : null;
 }
 
-/** Both active time trials right now: this week's rotating challenge, plus every permanent trial */
-export function activeChallenges(nowMs: number): readonly TimeTrialEvent[] {
-  return [challengeAt(nowMs), ...PERMANENT_CHALLENGES];
+const SIDE_TRIALS = { classic: CLASSIC_TRIALS, stage: STAGE_TRIALS } as const;
+const SIDE_TRIAL_ID_RE = /^(\d{4}-W\d{2})-(classic|stage)$/;
+
+/**
+ * The Classics or Special stage trial at `nowMs`: the same week, assists, setup and time of day as the race cars' trial,
+ * on its own circuit and car. Null before the first (SIDE_TRIALS_FROM_MS)
+ */
+export function sideTrialAt(kind: SideTrial["kind"], nowMs: number): SideTrial | null {
+  const { race: _race, trackId: _trackId, vehicle: _vehicle, car: _car, ...week } = challengeAt(nowMs);
+  const n = Math.round((week.startsMs - SIDE_TRIALS_FROM_MS) / WEEK_MS);
+  if (n < 0) return null;
+  const list = SIDE_TRIALS[kind];
+  const [trackId, car] = list[n % list.length];
+  const vehicle = CAR_META_BY_ID[car as keyof typeof CAR_META_BY_ID].physics as VehicleModelId;
+  return { ...week, id: `${week.id}-${kind}`, kind, trackId, vehicle, ...(car !== vehicle ? { car } : {}) };
 }
 
-/** Any time trial by id: a permanent trial or a weekly ISO id */
+/** The week's trials at `nowMs`, the race cars' first */
+export function weekTrialsAt(nowMs: number): readonly (WeeklyChallenge | SideTrial)[] {
+  return [challengeAt(nowMs), sideTrialAt("classic", nowMs), sideTrialAt("stage", nowMs)].filter((c) => c !== null);
+}
+
+/** One of a week's trials by its board id ("2027-W01", "2027-W01-classic"); null for an id that is none */
+export function weekTrialById(id: string): WeeklyChallenge | SideTrial | null {
+  const side = SIDE_TRIAL_ID_RE.exec(id);
+  if (!side) return challengeById(id);
+  const week = challengeById(side[1]);
+  return week && sideTrialAt(side[2] as SideTrial["kind"], week.startsMs);
+}
+
+/** An id shaped like a side trial's, whichever week it names */
+export const isSideTrialId = (id: string): boolean => SIDE_TRIAL_ID_RE.test(id);
+
+/** Which of a week's trials an id names; null for a permanent trial's, a race's qualifying and anything else */
+export const weekTrialKindOf = (id: string): WeekTrialKind | null => (SIDE_TRIAL_ID_RE.exec(id)?.[2] as SideTrial["kind"] | undefined) ?? (challengeById(id) ? "race" : null);
+
+/** Every time trial open right now: the week's, plus every permanent trial */
+export function activeChallenges(nowMs: number): readonly TimeTrialEvent[] {
+  return [...weekTrialsAt(nowMs), ...PERMANENT_CHALLENGES];
+}
+
+/** Any time trial by id: a permanent trial or one of a week's */
 export function timeTrialEventById(id: string): TimeTrialEvent | null {
-  return permanentChallengeById(id) ?? challengeById(id);
+  return permanentChallengeById(id) ?? weekTrialById(id);
 }
 
 /**
@@ -534,10 +599,13 @@ export function fitsChallenge(lap: { trackId: string; vehicle: string; condition
 
 /** Null when `lap` may go on the board of challenge `eventId` at `nowMs`, else why not (`CHALLENGE_MISS_TEXT`) */
 export function challengeProblem(lap: { trackId: string; vehicle: string; conditions?: LapConditions }, eventId: string, nowMs: number): string | null {
-  const permanent = permanentChallengeById(eventId);
-  const now = permanent ?? challengeAt(nowMs);
-  if (!permanent && eventId !== now.id) return CHALLENGE_MISS_TEXT.ended;
-  const miss = challengeMiss(lap, now);
+  return trialProblem(lap, timeTrialEventById(eventId), nowMs);
+}
+
+/** `challengeProblem` for an event at hand (null: an id that names none) */
+export function trialProblem(lap: { trackId: string; vehicle: string; conditions?: LapConditions }, event: TimeTrialEvent | null, nowMs: number): string | null {
+  if (event === null || !trialOpen(event, nowMs)) return CHALLENGE_MISS_TEXT.ended;
+  const miss = challengeMiss(lap, event);
   return miss === null ? null : CHALLENGE_MISS_TEXT[miss];
 }
 

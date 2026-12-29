@@ -28,7 +28,7 @@ import {
   type StandingRow,
 } from "@/lib/career/career-state";
 import { rivalCode, type CareerRival } from "@/lib/career/rivals";
-import { CarThumb } from "@/components/menu/CarBrowser";
+import { CarThumb } from "@/components/menu/CarThumb";
 import { focusOnHover } from "@/components/menu/useFocusNav";
 import { CountingNumber, MedalBadge, Meter, Segmented, SettingRow, Stepper, Tooltip, Well, cx } from "@/components/ui";
 import { Badge } from "@/components/ui/Badge";
