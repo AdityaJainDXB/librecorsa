@@ -691,13 +691,14 @@ async function main(): Promise<void> {
     const junk = await post(variant(1.03, 'Weekly Hero', { assists: week.assists, realism: week.realism }), 'd'.repeat(43), { event: 'nope' });
     check('challenge: nothing to store and a bad event: refused with the reason', junk.status === 409 && junk.body.error === 'Unknown event', junk.body.error);
 
-    // Permanent Middle Gear Lap Board (Suzuki Liana at Dunsfold, always active alongside the weekly challenge)
+    // Permanent Middle Gear Lap Board (Suzuki Liana at Dunsfold, always active alongside the week's three trials)
     const active = activeChallenges(nowMs);
     check(
-      'middle-gear: two active trials (weekly + permanent Middle Gear Lap Board on Dunsfold / Liana fixed setup)',
-      active.length === 2 && !isPermanentChallenge(active[0]) && isPermanentChallenge(active[1]) &&
-        active[1].id === MIDDLE_GEAR_CHALLENGE_ID && active[1].trackId === 'dunsfold' && active[1].vehicle === 'liana' &&
-        active[1].fixedSetup === true && permanentChallengeById(MIDDLE_GEAR_CHALLENGE_ID)?.id === MIDDLE_GEAR_CHALLENGE_ID,
+      'middle-gear: four active trials (the week\'s three + permanent Middle Gear Lap Board on Dunsfold / Liana fixed setup)',
+      active.length === 4 && active.slice(0, 3).map((a) => a.id).join() === `${week.id},${week.id}-classic,${week.id}-stage` &&
+        !active.slice(0, 3).some(isPermanentChallenge) && isPermanentChallenge(active[3]) &&
+        active[3].id === MIDDLE_GEAR_CHALLENGE_ID && active[3].trackId === 'dunsfold' && active[3].vehicle === 'liana' &&
+        active[3].fixedSetup === true && permanentChallengeById(MIDDLE_GEAR_CHALLENGE_ID)?.id === MIDDLE_GEAR_CHALLENGE_ID,
       active.map((a) => a.id).join(', ')
     );
     const lianaPhys = lapPhysicsVersion('liana', 'dunsfold');
