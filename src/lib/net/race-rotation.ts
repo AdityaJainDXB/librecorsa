@@ -241,9 +241,10 @@ export const RACE_PAIRS_ALL: readonly RacePair[] = [
   { trackId: "vir_north", vehicle: "mx5-cup", lapS: 104.4, ownDriver: true },
   { trackId: "spielberg_south", vehicle: "mclaren-mp4-13", lapS: 42.1, ownDriver: true },
   { trackId: "spielberg_south", vehicle: "fr35-2014", lapS: 44.2, ownDriver: true },
-  // LibreCorsa's own GT3: at the Norisring, where the DTM races its GT3s, and at home (24 Dec 2026)
+  // LibreCorsa's own GT3: at the Norisring, where the DTM races its GT3s (24 Dec 2026)
   { trackId: "norisring", vehicle: "lc-gt3", lapS: 51.1, ownDriver: true },
-  { trackId: "rwanda_official_short", vehicle: "lc-gt3", lapS: 111.0, ownDriver: true },
+  // Mugello: the Ferrari Challenge's, in the 488 (the best lap of seven AI cars in 20 minutes there, 29 Dec 2026)
+  { trackId: "mugello", vehicle: "ferrari-488-gte", lapS: 106.8, ownDriver: true },
   // The Legends Car on a short, tight course (29 Dec 2026)
   { trackId: "sachsenring_short", vehicle: "legends-car", lapS: 43.6, ownDriver: true },
 ];
@@ -284,13 +285,16 @@ export const WEEKLY_PAIRS_WITHOUT_PLAN: ReadonlySet<string> = new Set([
   "chang|mtr-496r",
   "grobnik|mtr-496r",
   "le_mans_82|mtr-496r",
+  "madring|lc26",
   "monaco|liana",
+  "mugello|amg-gt3",
   "norisring|nissan-r33-jgtc",
   "oschersleben|mtr-496r",
   "oschersleben|nissan-r33-jgtc",
   "spielberg_south|liana",
   "spielberg_south|nissan-r32-jtcc",
   "vir|lc-lmdh",
+  "yas_marina_gp|lc26",
 ]);
 
 /** The key of a pair in WEEKLY_PAIRS_WITHOUT_PLAN */

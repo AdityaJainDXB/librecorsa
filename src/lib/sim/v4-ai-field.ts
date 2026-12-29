@@ -15,18 +15,19 @@
  * (clock, timing, flags, damage, its pit bookkeeping, kept with each snapshot) goes back to the same moment.
  */
 import type { BuiltTrackData } from "@/lib/track-data";
-import type { CarTelemetry, DnfReason, PlayerDamageStatus, TireCompound } from "@/types/f1";
+import type { CarTelemetry, DnfReason, PlayerDamageStatus, RacingLineId, TireCompound, TrackSamplePoint } from "@/types/f1";
 import type { CarDamage, TerminalDamageReason } from "./car-damage";
 import type { RaceFuelLap } from "./race-fuel";
 import { AiOpponentField, type AiDriverDef } from "./ai-opponents";
+import type { HazardSpan } from "./ai-racecraft";
 import { aiSkillModifiers } from "./ai-tuning";
 import { LapClock } from "./race-session";
 import { AI_PIT_MOVE_OVER_M, type AiPitOrder } from "./pit/ai-pit";
 import { tyreChangeS, repairS } from "./pit/pit-stop";
-import { aiLineOffsetM } from "./speed-profile";
 import { v4LateralSlackM } from "./v4-cap-limits";
 import { VSC_PACE_SHARE, vscReferenceSpeedMs } from "./vsc";
 import type { FieldCarRestorePose } from "./ai-race";
+import type { PlayersLine } from "./player-lines";
 import type { FieldSim } from "./simulator-car";
 import type { TrackEnvironment } from "./track-environment";
 import type { DrawnPose, V4FieldCar, V4FieldPlayerCar } from "./v4-field-car";
@@ -68,6 +69,10 @@ export interface V4FieldLinkLike {
   setDriver(slot: number, skill: number, aggression: number): void;
   /** Grid place `slot`'s car has V4's driver and no hold on it: the field may stop it and have it put back when stuck */
   recoverable(slot: number): boolean;
+  /** The line V4's drivers were given where it isn't the circuit's own (player-lines.ts); null: it is, or none is given yet */
+  readonly playersPath?: PlayersLine | null;
+  /** How much of the road at lap distance `s` barriers take from each edge (m); null where they take none */
+  roadCutAt?(s: number): { left: number; right: number } | null;
   /** V4 has the circuit's pit lane ("sent"), has none ("lacking"), or has not been asked yet */
   readonly pits: "none" | "sent" | "lacking";
   /** Each grid place's pit state at V4's newest field frame: 0 none, 1 asked, 2 in the lane, 3 in the box, 4 leaving */
@@ -249,6 +254,8 @@ export class V4AiField extends AiOpponentField<FieldSim> {
   /** The pace each V4 driver was last given, by grid place */
   private readonly paceSent: number[] = [];
   private lastPhase = "";
+  /** The link's `playersPath` as of this frame */
+  private path: PlayersLine | null = null;
   /** V4's car-to-car contacts since the field last told race control (grid places a, b and the closing speed) */
   private readonly v4Contacts: number[] = [];
   /** V4's verdict on the player's car as last taken into its record (`damageFigures`); NaN: take the next one */
@@ -534,7 +541,7 @@ export class V4AiField extends AiOpponentField<FieldSim> {
     if (run.boxed) car.stintStartLap = car.clock.lapsDone;
     sim.aiSpeedCapMs = Infinity;
     car.control?.reset();
-    const line = aiLineOffsetM(this.v4Track.getSampleAtDistance(sim.sMeters), sim.racingLineId as never);
+    const line = this.lineM(this.v4Track.getSampleAtDistance(sim.sMeters), sim.racingLineId as never);
     car.biasM = Math.max(-8, Math.min(8, sim.lateralOffsetM - line));
     car.biasVelMs = 0;
     sim.aiLineBiasM = car.biasM;
@@ -559,9 +566,22 @@ export class V4AiField extends AiOpponentField<FieldSim> {
     return new LapClock(lapLengthM, { interpolate: true });
   }
 
+  /**
+   * The line V4's drivers drive: the racecraft places each car beside it, and hands V4 how far off it to go. (No link yet
+   * in the base constructor)
+   */
+  protected override lineM(sample: TrackSamplePoint, line?: RacingLineId): number {
+    return this.path?.offsetM(sample) ?? super.lineM(sample, line);
+  }
+
   /** After the player's step: V4's places and poses, the player's stand-in on V4's car 0, then the field's cars */
   override update(dt: number): void {
     this.link.frame();
+    const path = this.link.playersPath ?? null;
+    if (path !== this.path) {
+      this.path = path;
+      this.lineChanged();
+    }
     this.v4Player.step(dt, NO_INPUT);
     if (this.link.pits === "lacking") this.dropPits();
     super.update(dt);
@@ -810,6 +830,14 @@ export class V4AiField extends AiOpponentField<FieldSim> {
   protected override canRecover(sim: FieldSim): boolean {
     const slot = (sim as { slot?: number }).slot;
     return slot === undefined || ((this.link.carFlags[slot] & V4_OUT_OF_RACE) === 0 && this.link.recoverable(slot));
+  }
+
+  protected override barriersInRoad(s: number): readonly HazardSpan[] {
+    const cut = this.link.roadCutAt?.(s);
+    if (!cut) return [];
+    const half = this.v4Track.getSampleAtDistance(s).width / 2;
+    const span = (m: number, side: number): HazardSpan[] => (m > 0 ? [{ latM: side * (half - m / 2), halfM: m / 2 }] : []);
+    return [...span(cut.left, -1), ...span(cut.right, 1)];
   }
 
   /** The session has left the race: V4's AI cars go with it */

@@ -17,6 +17,7 @@ import {
   challengeProblem,
   CHALLENGE_MISS_TEXT,
   isPermanentChallenge,
+  ONCE_IN_GAME,
   sideTrialAt,
   timeTrialEventById,
   weekTrialById,
@@ -50,6 +51,9 @@ console.log('The calendars');
     if (i + 1 < weeks.length) for (const [k, t] of weekTrialsAt(weeks[i + 1]).entries()) if (k > 0 && clash(t, now[k])) again.push(t.id);
   }
   check('No week has a circuit or a car on two of its trials', same.length === 0, same);
+  // Nor once a circuit it waits for is in the game
+  const later = Object.entries(ONCE_IN_GAME).filter(([monday, [trackId, vehicle]]) => weekTrialsAt(Date.parse(`${monday}T00:00:00Z`)).slice(1).some((t) => clash(t, { trackId, vehicle })));
+  check('Nor will one when the circuit it waits for comes', later.length === 0 && Object.keys(ONCE_IN_GAME).every((d) => weeks.includes(Date.parse(`${d}T00:00:00Z`))), later);
   check('No side trial repeats the week before\'s circuit or car', again.length === 0, again);
 }
 

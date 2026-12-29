@@ -99,6 +99,7 @@ fn lc26_on_pole(f: &[Vec<u8>; 3], cfg: &str) -> SimWorld {
     let g = &td["spawnGrid"][0];
     let p: Vec<f64> = g["position"].as_array().unwrap().iter().map(|x| x.as_f64().unwrap()).collect();
     w.spawn_car(0, CODE, p[0], p[1], p[2], g["yawRad"].as_f64().unwrap(), 0.0).unwrap();
+    w.set_field_car(0, true).unwrap();
     w.enable_ai_driver_on_line(0, 1, &format!(r#"{{"skill":1.0,"aggression":0.5,"gripScale":{PLAN_GRIP}}}"#)).unwrap();
     w.set_car_hold(0, 1, 0).unwrap();
     w.start_race(7, 1);

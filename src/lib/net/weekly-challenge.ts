@@ -12,6 +12,8 @@ import type { AssistPreset, TireCompound, VehicleModelId } from "@/types/f1";
 import { lapPhysicsVersion, type LapConditions } from "@/lib/sim/lap-types";
 import { v4LapS } from "@/lib/sim/v4-lap-times";
 import { CAR_META_BY_ID } from "@/lib/cars/car-names";
+import { CIRCUITS_ON_HOLD } from "@/lib/circuits-on-hold";
+import trackIndex from "../../../public/tracks/index.json";
 import { CLASSIC_TRIALS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from "./trial-calendars";
 import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { TimeOfDayId } from "@/lib/sim/weather";
@@ -186,6 +188,12 @@ const LAP_S = {
   lusail: 90,
   korea: 103,
   hokkaido: 97,
+  // The best lap of seven AI cars in 20 minutes there, less 1.5 % (29 Dec 2026)
+  madring: 97,
+  yas_marina_gp: 91,
+  // The V4 driver's lap alone (29 Dec 2026)
+  mugello: 88,
+  interlagos: 76, // not in the game yet (ONCE_IN_GAME): on its maker's first version
 } as const;
 type Circuit = keyof typeof LAP_S;
 /** Dunsfold is for time trials only: that week's races are here, in the 2026 prototype */
@@ -257,9 +265,9 @@ const weekRules = (week: number): Pick<ChallengeRules, "assists" | "realism"> =>
  * The weeks up to 18 January 2027 (2027-W03) stay as first written, so no running or announced board changes under its
  * drivers (scripts/verify/verify-weekly-challenge.ts holds them to a frozen copy). From 25 January 2027 (2027-W04) the
  * weeks follow the 2027 calendars as published by 10 December 2026: IMSA's (the Rolex 24 at Daytona, the 12 Hours of
- * Sebring, the Six Hours of the Glen, Road America and VIR), F1's (Monaco, Austria, Türkiye, Las Vegas), the WEC's
+ * Sebring, the Six Hours of the Glen, Road America and VIR), F1's (Monaco, Austria, Türkiye, Las Vegas, Qatar), the WEC's
  * (Qatar, Le Mans), DTM's (the Red Bull Ring, Oschersleben, the Norisring, the Sachsenring), SUPER GT's (Okayama), GT World
- * Challenge Asia's (Chang), Formula E's (Jeddah) and NASCAR's (the Glen's short course). Where two fall in one week, the
+ * Challenge Asia's (Chang), Italian GT's (Mugello), Formula E's (Jeddah) and NASCAR's (the Glen's short course). Where two fall in one week, the
  * week takes one: F1's Saudi round (19-21 Mar) shares Sebring's week, so Jeddah's is Formula E's in April; Okayama's
  * Japan Cup and Wanneroo's Supercars (both 6-8 Aug) share Road America's.
  *
@@ -303,14 +311,14 @@ const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, ca
   ["norisring", "lc-gt3"], // 28 Jun: GT3 race weekend, 2-4 Jul
   ["spielberg", "lc26"], // 5 Jul: the grand prix, 9-11 Jul
   ["watkins_glen_short", "euronascar"], // 12 Jul
-  ["hokkaido", "nissan-r33-jgtc"], // 19 Jul
+  ["mugello", "amg-gt3"], // 19 Jul: GT3 race weekend, 23-25 Jul
   ["spielberg_south", "mclaren-mp4-13"], // 26 Jul
   ["road_america", "ligier-jsp4"], // 2 Aug: the sports car endurance race, 5-8 Aug
   ["grobnik", "mtr-496r"], // 9 Aug
   ["vir", "amg-gt3"], // 16 Aug: GT race weekend, 20-22 Aug
   ["spielberg_south", "nissan-r32-jtcc"], // 23 Aug
   ["oschersleben", "mtr-496r"], // 30 Aug
-  ["rwanda_official_short", "lc-gt3"], // 6 Sep
+  ["rwanda_official_short", "lc-gt3"], // 6 Sep (ONCE_IN_GAME: Madrid's grand prix)
   ["watkins_glen_short", "copa-montana"], // 13 Sep: NASCAR's Cup race on the short course, 17-19 Sep, in the stock car
   ["sachsenring", "amg-gt3"], // 20 Sep: GT3 race weekend, 24-26 Sep
   ["istanbul_park", "lc26"], // 27 Sep: the grand prix, 1-3 Oct
@@ -318,17 +326,31 @@ const WEEKS: readonly (readonly [circuit: Circuit | "dunsfold", vehicle: Car, ca
   ["jeddah", "lc25"], // 11 Oct
   ["okayama", "amg-gt3", "bmw-m4-gt3"], // 18 Oct
   ["korea", "amg-gt3"], // 25 Oct
-  ["daytona", "amg-gt3", "bmw-m4-gt3"], // 1 Nov
-  ["spielberg_south", "liana"], // 8 Nov
+  ["spielberg_south", "liana"], // 1 Nov (ONCE_IN_GAME: São Paulo's grand prix)
+  ["daytona", "amg-gt3", "bmw-m4-gt3"], // 8 Nov
   ["las_vegas", "lc25"], // 15 Nov: the grand prix, 18-20 Nov
   ["grobnik", "nissan-r33-jgtc"], // 22 Nov
-  ["watkins_glen", "lc26"], // 29 Nov
-  ["vir", "lc26"], // 6 Dec
+  ["lusail", "lc26"], // 29 Nov: the grand prix, 3-5 Dec
+  ["vir", "lc26"], // 6 Dec (ONCE_IN_GAME: Abu Dhabi's grand prix)
   ["rwanda_official_short", "nissan-r32-jtcc"], // 13 Dec
   ["le_mans_82", "amg-gt3"], // 20 Dec
   ["barbagallo", "lc26"], // 27 Dec
 ];
-export const CHALLENGE_ROTATION: readonly ChallengeRules[] = WEEKS.map(([trackId, vehicle, car], week) => {
+/**
+ * Weeks whose real race is at a circuit that came or comes to the game late, by their Monday: from the build that brings
+ * it in, the week is there, in this car; until then, or while it is on hold, it is WEEKS'. The circuit must come in
+ * under the id written here (verify-race-series.ts looks for another), and before its week begins, or a running board
+ * would change
+ */
+export const ONCE_IN_GAME: Readonly<Record<string, readonly [circuit: Circuit, vehicle: Car]>> = {
+  "2027-09-06": ["madring", "lc26"], // the grand prix, 10-12 Sep
+  "2027-11-01": ["interlagos", "lc26"], // the grand prix, 5-7 Nov
+  "2027-12-06": ["yas_marina_gp", "lc26"], // the grand prix, 10-12 Dec
+};
+const IN_GAME: ReadonlySet<string> = new Set(trackIndex.map((t) => t.id));
+export const CHALLENGE_ROTATION: readonly ChallengeRules[] = WEEKS.map((entry, week) => {
+  const real = ONCE_IN_GAME[new Date(Date.UTC(2026, 10, 9) + week * 7 * 86_400_000).toISOString().slice(0, 10)];
+  const [trackId, vehicle, car]: (typeof WEEKS)[number] = real && IN_GAME.has(real[0]) && !CIRCUITS_ON_HOLD.has(real[0]) ? real : entry;
   const body = car === undefined ? {} : { car };
   const [raceTrack, raceCar, raceBody]: readonly [Circuit, Car, { car?: string }] = trackId === "dunsfold" ? [HOME, "lc26", {}] : [trackId, vehicle, body];
   return { trackId, vehicle, ...body, ...weekRules(week), race: { trackId: raceTrack, vehicle: raceCar, ...raceBody, laps: raceLaps((week < FROZEN_WEEKS ? calendarLapS : challengeRaceLapS)(raceTrack, raceCar)!, 1) } };

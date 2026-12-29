@@ -5,7 +5,7 @@
  *   npx tsx scripts/verify/verify-race-series.ts
  */
 import { CHAMPIONSHIP_RESULTS, championshipPoints, championshipTotal } from '../../src/lib/net/championship';
-import { RACE_PAIRS, RACE_PAIRS_ALL, SLOW_PACE, venueOf } from '../../src/lib/net/race-rotation';
+import { RACE_PAIRS, SLOW_PACE, venueOf, type RacePair } from '../../src/lib/net/race-rotation';
 import { nextRaceSlot, RACE_JOIN_CUTOFF_MS, raceSlot } from '../../src/lib/net/race-schedule';
 import {
   comboSpan,
@@ -22,11 +22,15 @@ import {
   seriesSlotFrom,
   type RaceSeriesId,
 } from '../../src/lib/net/race-series';
-import { CALENDARS, qualifyingChallenge, qualifyingProblem, raceOf, seriesPair, seriesRace } from '../../src/lib/net/series-rotation';
-import { challengeAt, CHALLENGE_MISS_TEXT, challengeCompound } from '../../src/lib/net/weekly-challenge';
+import { canRace, SERIES_PAIRS } from '../../src/lib/net/series-pairs';
+import { CALENDARS, pairsOf, qualifyingChallenge, qualifyingProblem, raceOf, seriesPair, seriesRace } from '../../src/lib/net/series-rotation';
+import { challengeAt, CHALLENGE_MISS_TEXT, challengeCompound, ONCE_IN_GAME } from '../../src/lib/net/weekly-challenge';
 import { lapPhysicsVersion, type LapConditions } from '../../src/lib/sim/lap-types';
 import { CARS_ON_HOLD } from '../../src/lib/cars/cars-on-hold';
 import { CIRCUITS_ON_HOLD } from '../../src/lib/circuits-on-hold';
+import trackIndex from '../../public/tracks/index.json';
+import { raceSeatsOn } from '../../src/lib/net/grid-slots';
+import { RACE_WEEKENDS_2027 } from '../online/race-weekends-2027';
 
 let failed = 0;
 function check(name: string, ok: boolean, detail?: unknown): void {
@@ -37,6 +41,8 @@ function check(name: string, ok: boolean, detail?: unknown): void {
 const MIN = 60_000;
 const DAY = 86_400_000;
 const MONDAY = Date.UTC(2027, 0, 4);
+/** The days of the first calendar, 4 January 2027 to 2 January 2028 */
+const DAYS = 364;
 const at = (h: number, m: number, day = 0) => MONDAY + day * DAY + h * 60 * MIN + m * MIN;
 
 console.log('The clock');
@@ -78,27 +84,56 @@ console.log('Entries that can be held together');
 console.log('The calendars');
 {
   check('Every calendar begins on a Monday, in order', CALENDARS.every((c, i) => new Date(c.fromMs).getUTCDay() === 1 && c.fromMs % DAY === 0 && (i === 0 || c.fromMs > CALENDARS[i - 1].fromMs)));
-  check('A and B run whole weeks', CALENDARS.every((c) => c.a.length % 7 === 0 && c.b.length % 7 === 0));
-  const known = new Set(RACE_PAIRS_ALL.map((p) => `${p.trackId} ${p.car ?? p.vehicle}`));
-  const unknown = CALENDARS.flatMap((c) => [...c.a, ...c.b, ...c.c]).filter(([t, v]) => !known.has(`${t} ${v}`));
-  check('Every entry is a pair of the race list', unknown.length === 0, unknown);
-  const DAYS = 84;
-  const clash = (x: { trackId: string; vehicle: string }, y: { trackId: string; vehicle: string }) => venueOf(x.trackId) === venueOf(y.trackId) || x.vehicle === y.vehicle;
-  const sameDay: string[] = [];
-  const nextDay: string[] = [];
-  const held: string[] = [];
-  for (let d = 0; d < DAYS; d++) {
-    const [a, b, c] = RACE_SERIES_IDS.map((id) => seriesPair(id, MONDAY + d * DAY + 5 * 60 * MIN));
-    const day = new Date(MONDAY + d * DAY).toISOString().slice(0, 10);
-    if (clash(a, b) || clash(a, c) || clash(b, c)) sameDay.push(day);
-    for (const id of ['a', 'b'] as const) if (clash(seriesPair(id, MONDAY + d * DAY), seriesPair(id, MONDAY + (d + 1) * DAY))) nextDay.push(`${id} ${day}`);
-    for (const p of [a, b, c]) if (CARS_ON_HOLD.has(p.vehicle) || CIRCUITS_ON_HOLD.has(p.trackId)) held.push(day);
+  check('A and B run whole weeks, as many as C', CALENDARS.every((c) => c.a.length === c.c.length * 7 && c.b.length === c.c.length * 7));
+  check('The first runs 52 weeks, to the next year\'s first Monday', CALENDARS[0].c.length === DAYS / 7 && MONDAY + DAYS * DAY === Date.UTC(2028, 0, 3));
+  const unknown = CALENDARS.flatMap((c) => [...c.a, ...c.b, ...c.c]).filter((e) => { try { return pairsOf(e).length === 0; } catch { return true; } });
+  check('Every entry names pairs that race', unknown.length === 0, unknown);
+  const clash = (x: RacePair, y: RacePair) => venueOf(x.trackId) === venueOf(y.trackId) || x.vehicle === y.vehicle;
+  const pairsAt = (id: RaceSeriesId, d: number): RacePair[] => pairsOf(CALENDARS[0][id][id === 'c' ? Math.floor(d / 7) % 52 : d % DAYS]);
+  // As the game has the circuits now, and with every pair of every entry: a circuit that comes into the game, or goes on hold, breaks no day
+  const now = (id: RaceSeriesId, d: number): RacePair[] => [seriesPair(id, MONDAY + d * DAY + 5 * 60 * MIN)];
+  for (const [who, pairs] of [['', now], [', whichever circuits are in the game', pairsAt]] as const) {
+    const sameDay: string[] = [];
+    const nextDay: string[] = [];
+    const hit = (xs: RacePair[], ys: RacePair[]) => xs.some((x) => ys.some((y) => clash(x, y)));
+    for (let d = 0; d < DAYS; d++) {
+      const [a, b, c] = RACE_SERIES_IDS.map((id) => pairs(id, d));
+      const day = new Date(MONDAY + d * DAY).toISOString().slice(0, 10);
+      if (hit(a, b) || hit(a, c) || hit(b, c)) sameDay.push(day);
+      for (const id of ['a', 'b'] as const) if (hit(pairs(id, d), pairs(id, d + 1))) nextDay.push(`${id} ${day}`);
+    }
+    check(`No day has a circuit or a car on two of the three races${who}`, sameDay.length === 0, sameDay);
+    check(`No circuit or car of Race A or B is on it again the next day${who}`, nextDay.length === 0, nextDay);
   }
-  check('No day has a circuit or a car on two of the three races', sameDay.length === 0, sameDay);
-  check('No circuit or car of Race A or B is on it again the next day', nextDay.length === 0, nextDay);
-  check('No race is on a car or a circuit on hold', held.length === 0, held);
-  const cars = new Set(Array.from({ length: DAYS }, (_, d) => RACE_SERIES_IDS.map((id) => seriesPair(id, MONDAY + d * DAY).vehicle)).flat());
+  const all = Array.from({ length: DAYS }, (_, d) => RACE_SERIES_IDS.map((id) => now(id, d)[0])).flat();
+  check('No race is on a car or a circuit on hold', all.every((p) => !CARS_ON_HOLD.has(p.vehicle) && !CIRCUITS_ON_HOLD.has(p.trackId)));
+  const cars = new Set(all.map((p) => p.vehicle));
+  const circuits = new Set(all.map((p) => p.trackId));
   check('Every car that races has its days', RACE_PAIRS.every((p) => cars.has(p.vehicle)), [...new Set(RACE_PAIRS.map((p) => p.vehicle))].filter((v) => !cars.has(v)));
+  check('Every circuit that races has its days', RACE_PAIRS.every((p) => circuits.has(p.trackId)), [...new Set(RACE_PAIRS.map((p) => p.trackId))].filter((t) => !circuits.has(t)));
+
+  // The real race weekends
+  const dayOf = (iso: string) => Math.round((Date.parse(`${iso}T00:00:00Z`) - MONDAY) / DAY);
+  const missed: string[] = [];
+  const outside: string[] = [];
+  for (const w of RACE_WEEKENDS_2027) {
+    const [from, to] = w.days.map(dayOf);
+    for (const id of ['a', 'b'] as const) {
+      for (const [date, text] of Object.entries(w[id] ?? {})) {
+        if (CALENDARS[0][id][dayOf(date)] !== text) missed.push(`${w.event} ${id} ${date}`);
+        if (dayOf(date) < from || dayOf(date) > to) outside.push(`${w.event} ${date}`);
+      }
+    }
+    if (w.c && CALENDARS[0].c[Math.floor(from / 7)] !== w.c) missed.push(`${w.event} c`);
+    if (Math.floor(from / 7) !== Math.floor(to / 7)) outside.push(`${w.event} runs over a Monday`);
+  }
+  check(`The ${RACE_WEEKENDS_2027.length} real race weekends are raced on their days`, missed.length === 0, missed);
+  check('Each on a day of its weekend', outside.length === 0, outside);
+  // A circuit that waits for its files races under the id written here: another id for it would leave the stand-in racing
+  const waiting = [...new Set([...SERIES_PAIRS.map((p) => p.trackId), ...Object.values(ONCE_IN_GAME).map(([t]) => t)])].filter((t) => !trackIndex.some((x) => x.id === t));
+  const renamed = trackIndex.filter((t) => waiting.some((w) => t.id.startsWith(w) || w.startsWith(t.id) || t.name.toLowerCase().startsWith(w.replace(/_/g, ' '))));
+  check('A circuit still to come has no other id in the game', renamed.length === 0, renamed.map((t) => t.id));
+  check('Every new pair\'s circuit seats a full grid', SERIES_PAIRS.filter(canRace).every((p) => raceSeatsOn(p.trackId) >= 12), SERIES_PAIRS.filter((p) => canRace(p) && raceSeatsOn(p.trackId) < 12).map((p) => p.trackId));
   const same = (id: RaceSeriesId, t: number, u: number) => JSON.stringify(seriesPair(id, t)) === JSON.stringify(seriesPair(id, u));
   check('A and B keep their car all day and change at midnight UTC', same('a', at(0, 0), at(23, 45)) && !same('a', at(23, 45), at(24, 0)) && same('b', at(0, 10), at(23, 40)) && !same('b', at(23, 40), at(24, 10)));
   check('C keeps its car all week and changes on Monday', same('c', at(0, 20), at(22, 20, 6)) && !same('c', at(22, 20, 6), at(0, 20, 7)));
@@ -108,7 +143,7 @@ console.log('The calendars');
 console.log('The races');
 {
   const race = (id: RaceSeriesId, d = 0) => seriesRace(seriesSlotFrom(id, MONDAY + d * DAY).index)!;
-  const all = Array.from({ length: 84 }, (_, d) => d);
+  const all = Array.from({ length: DAYS }, (_, d) => d);
   const bad = all.filter((d) => race('a', d).laps * race('a', d).lapS * SLOW_PACE > RACE_SERIES.a.busyMin * 60 + 60);
   check('Race A is over before its entry\'s time is up, for a slow driver too', bad.length === 0, bad.map((d) => [race('a', d).trackId, race('a', d).vehicle, race('a', d).laps]));
   check('Race A runs about 8 minutes', all.every((d) => { const r = race('a', d); const min = (r.laps * r.lapS * 1.06) / 60; return min > 5.5 && min < 10.5; }), all.map((d) => (race('a', d).laps * race('a', d).lapS * 1.06) / 60).sort((x, y) => x - y).slice(-3));
