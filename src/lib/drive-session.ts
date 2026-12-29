@@ -128,6 +128,8 @@ import { finalCornerZoneStartS, LEGACY_TRACK_LIMITS, limitsJudged, TrackLimitsMo
 import { stretchTimeS } from "@/lib/sim/course-limits";
 import { RunStartWatch, runStartBoxM } from "@/lib/sim/run-start";
 import { LiveBrakingGuide } from "@/lib/sim/live-braking-guide";
+import { loadPlayerLines, type PlayerLines } from "@/lib/sim/player-lines";
+import { shownGuideOf } from "@/lib/sim/shown-line";
 import { sampleProfile, type BrakingGuide } from "@/lib/sim/speed-profile";
 import { evaluateDynamicBrakingUrgency } from "@/lib/sim/track-occupancy";
 import { opponentLiveryOf, SimVisualFxManager } from "@/lib/sim/visual-fx";
@@ -2703,6 +2705,8 @@ export class DriveSession {
      * V4, or one of its own where no race has one
      */
     let v4DriverLink: V4FieldLink | null = null;
+    /** The cars' lines out of the quickest players' laps (player-lines.ts): what V4's drivers drive, and the line shown */
+    const playerLinesFile = loadPlayerLines(track);
     const pilotRescue = new PilotRescue();
     /** V4's car fell through a gap in the ground: back on the middle of the road, where V4 has no road to put it on */
     const v4Falls = new V4FallWatch();
@@ -2713,7 +2717,7 @@ export class DriveSession {
       for (const p of physics.telemetry.peers ?? []) yield ((((p.trackDistanceM - s + L / 2) % L) + L) % L) - L / 2;
     };
     const v4PlayerDriver = (): V4FieldLink => {
-      if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track);
+      if (v4DriverLink === null || v4DriverLink.over) v4DriverLink = new V4FieldLink(() => v4Play, track, console, playerLinesFile);
       return v4DriverLink;
     };
     /** The driven car's place on the lap: V4's (its pose projected on the circuit) while V4 drives it, else the TS car's */
@@ -3037,7 +3041,7 @@ export class DriveSession {
     const buildV4Field = (car: SimulatorCar): V4AiField => {
       const base = (car as { twin?: SimulatorCar }).twin ?? car;
       if (!(base instanceof F12026CarSim)) throw new Error(`[sim] V4 field: ${carIdNow} is not on the rigid-body engine`);
-      const link = new V4FieldLink(() => v4Play, track);
+      const link = new V4FieldLink(() => v4Play, track, console, playerLinesFile);
       v4DriverLink = link;
       const drivers = driversNow(raceSetupNow().opponents);
       const cars = drivers.map((_, i) => V4FieldCar.of(base, i + 1, link));
@@ -3680,11 +3684,20 @@ export class DriveSession {
     styleLines(settings.racingLineStyle);
     /**
      * The braking guide the player is shown (the line's colours, the HUD's target speed and braking cue): the car's own,
-     * following the grip and mass it has now while the option is on (live-braking-guide.ts). Advisory: nothing that
-     * drives a car reads it (race control measures course cuts on the car's own guide)
+     * along the line shown (shown-line.ts), following the grip and mass it has now while the option is on
+     * (live-braking-guide.ts). Advisory: nothing that drives a car reads it (race control measures course cuts on the
+     * car's own guide)
      */
     const liveGuide = new LiveBrakingGuide();
     let shownGuide: BrakingGuide | null = null;
+    /** The cars' lines out of the quickest players' laps, once their file is in: until then the circuit's own is shown */
+    let playerLines: PlayerLines | null = null;
+    void playerLinesFile.then((lines) => {
+      if (!disposed) playerLines = lines;
+    });
+    /** Touch auto brake's: the same, but always along the circuit's own line. Its own copy only where the line shown is another */
+    const liveOwnGuide = new LiveBrakingGuide();
+    let autoBrakeGuide: BrakingGuide | null = null;
     /** The player's pit stops (pit/pit-stop.ts); a circuit without a pit lane has none */
     // The crew has the compounds of whichever car the player drives now
     const pitStop = new PitStopManager(track.pitLane ?? null, physics.tireCompound, () => carTyreCompounds(vehicleNow));
@@ -9717,8 +9730,8 @@ export class DriveSession {
       // The mouse's buttons as the pedals are keys, with their ramp and their pedal help (mouse-buttons.ts)
       const mouseButtonsLive = driving && !freeCamControl && !renderer.xr.isPresenting;
       const mouseBtn = mouseButtons.frame(mouseButtonUse(settingsNow.mouseSteer, settingsNow.mousePedals), mouseButtonsLive);
-      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the braking guide the player is shown
-      // (last frame's, following the grip), auto accelerate holds the throttle as a held button would, ramp and throttle
+      // The touch controls' driving help (touch-drive-assist.ts): auto brake reads the car's braking guide as it follows
+      // the grip (last frame's), auto accelerate holds the throttle as a held button would, ramp and throttle
       // help included, and lifts for any brake
       const touchHelp = settingsNow.touch;
       const autoBrake = touch
@@ -9726,7 +9739,7 @@ export class DriveSession {
             level: touchHelp.autoBrake,
             speedMs: drivenSpeedMs(),
             sMeters: playerLapS(),
-            envelope: (shownGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
+            envelope: (autoBrakeGuide ?? physics.brakingGuide)?.brakeEnvelopeMs ?? null,
             totalLengthM: track.totalLengthM,
           })
         : 0;
@@ -10994,6 +11007,7 @@ export class DriveSession {
           lane: pitStop.lane,
           box: pitStop.box,
           line: physics.brakingGuide?.line ?? "f1",
+          path: shownGuide?.path ?? null,
           ground: physics.groundQuery,
         });
       }
@@ -11115,7 +11129,11 @@ export class DriveSession {
         // (V4 drives: the page's own car is somewhere else, so its rubber and dirt say nothing. In the dry the guide is
         // the planned car's; on a wet road it allows for V4's own tyres, `HudFrame.guide_grip`)
         const guideGrip = v4Reads() && !(getTrackEnv().weather.waterMm > 0) ? 1 : drivenTel().guideGrip;
-        shownGuide = liveGuide.update(own, { grip: guideGrip, massKg: drivenTel().guideMassKg }, dtSeconds, settingsNow.racingLineStyle.followsGrip);
+        const drawn = own && shownGuideOf(track, own, playerLines?.lineFor(ownNow ? null : vehicleNow, own.line));
+        const reading = { grip: guideGrip, massKg: drivenTel().guideMassKg };
+        const { followsGrip } = settingsNow.racingLineStyle;
+        shownGuide = liveGuide.update(drawn, reading, dtSeconds, followsGrip);
+        autoBrakeGuide = drawn === own ? shownGuide : liveOwnGuide.update(own, reading, dtSeconds, followsGrip);
         if (shownGuide && (shownGuide !== own || v4Reads()) && !replaying) {
           const L = track.totalLengthM;
           const s = playerLapS();

@@ -12,6 +12,9 @@
 //! between the line and an edge, so it runs into the line where the line meets an edge, and a lane's own bends cap
 //! the speed on it. The driver's integrators and lane are its own state,
 //! so the cars can step in parallel and still reach the same bits on any number of threads.
+//!
+//! Under the page's racecraft, which gives a bias off the line and a speed cap, the fence follows the line and counts a
+//! car moving over, and off its line the car drives the speeds of the path it is on ([`crate::beside`]).
 
 use std::sync::Arc;
 
@@ -21,18 +24,21 @@ use lc_sim::brake_hydraulics::abs_wheel_slip;
 use lc_sim::vehicle::state::WheelState;
 use lc_sim::vehicle::{VehicleInputs, VehiclePhysics};
 
+use crate::beside::BesideSpeeds;
 use crate::energy_rules::ErsIntent;
 use crate::js;
 use crate::planner::{DrivePlan, G};
 use crate::spline::{AiTrack, sample_grid};
 use crate::wet_plan::{WaterWatch, rubber_grip};
 
-/// A car's place on the lap for the others to read (`(s, lateral, speed)`).
+/// A car's place on the lap for the others to read (`(s, lateral, speed)`), and how fast it moves across the road (m/s,
+/// + right).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct CarProjection {
     pub s: f64,
     pub lateral_m: f64,
     pub speed_ms: f64,
+    pub across_ms: f64,
 }
 
 /// `AiDriverConfig`.
@@ -145,6 +151,14 @@ const ALONGSIDE_M: f64 = 6.5;
 /// page's racecraft sees to: fenced off a car 5.5 m back in its tow, a car could never turn back to its line, and the
 /// one in the tow was pushed toward the edge off the car it followed.
 const PAGE_ALONGSIDE_M: f64 = 5.0;
+/// ... or it will be within this time (s) at the speeds they have, and is this far across already (m): on another path,
+/// not a car being followed. A car passing on the way into a braking zone, 60 km/h quicker than a queue on the line, drew
+/// up beside it with its line taking it across, and had 1.8 m between them where it was to have 2.8 (this model's own).
+const PAGE_CLOSING_S: f64 = 0.8;
+const PAGE_BESIDE_M: f64 = 1.5;
+/// How long (s) a car alongside is taken to go on moving over toward this one. Two cars whose lines met were 5 m apart and
+/// drew together at 6 m/s, each keeping off where the other was.
+const PAGE_DRIFT_S: f64 = 0.35;
 /// A pass lane must be clear of cars from this far behind (m).
 /// How much wider (m) a car far slower than this one is taken to be: it may be sideways or crossing.
 const SLOW_CAR_EXTRA_M: f64 = 1.8;
@@ -286,6 +300,9 @@ pub struct AiDriverState {
     /// or off the road, slows until it can turn back onto it, as a driver lifts when the car won't make the corner; the
     /// V3 drivers run the plan's speeds, as their digests lock).
     pub slows_for_its_line: bool,
+    /// The speeds its plan leaves it beside its line, which it keeps to while its owner's bias holds it off it (V4;
+    /// `None`: the line's own).
+    pub beside: Option<Arc<BesideSpeeds>>,
     /// Its ABS ([`ai_abs`]) also works the brake its control holds as it was while the driver is startled
     /// ([`Self::held_abs`]; V4: a knock mid-braking held the pedal at 1 with no ABS for the reaction time, all four
     /// wheels locked, and the car slid into a spin; the V3 drivers' control holds the bare pedal, as their digests
@@ -302,6 +319,8 @@ pub struct AiDriverState {
 struct Traffic {
     side_lo: f64,
     side_hi: f64,
+    /// The sides are measured off the plan's line, not the road's middle ([`AiDriverState::page_fence`]).
+    off_line: bool,
     cap_ms: f64,
 }
 
@@ -328,6 +347,7 @@ impl AiDriverState {
             gives_up_closed_passes: false,
             follows_into_its_lane: false,
             slows_for_its_line: false,
+            beside: None,
             abs_when_held: false,
             tyre_grip_ref: 0.0,
             water: WaterWatch::default(),
@@ -419,8 +439,10 @@ impl AiDriverState {
         let edge = js::max(0.0, 0.5 * t.at(&t.width, s) - EDGE_MARGIN_M * (1.0 + reserve));
         // Withdraw the kerb allowance progressively as the bend consumes the spare road.
         let (lo, hi) = Self::road_range(t, s);
+        let (cut_l, cut_r) = (t.at(&t.cut_l, s), t.at(&t.cut_r, s));
         let outer = 0.5 * t.at(&t.width, s) - EDGE_MARGIN_M;
-        (-edge + (lo + outer) * (1.0 - reserve), edge + (hi - outer) * (1.0 - reserve))
+        let (a, b) = (cut_l - edge + (lo - cut_l + outer) * (1.0 - reserve), edge - cut_r + (hi + cut_r - outer) * (1.0 - reserve));
+        if a <= b { (a, b) } else { (lo, hi) }
     }
 
     /// The lateral place (m, + right) of the lane `lane` at `s`.
@@ -515,13 +537,21 @@ impl AiDriverState {
         }
     }
 
-    /// The usable road at `s` (m, + right): the edges less [`EDGE_MARGIN_M`], a kerb's width more.
+    /// The usable road at `s` (m, + right): the edges less [`EDGE_MARGIN_M`], a kerb's width more; short of a barrier that
+    /// stands in it ([`AiTrack::keep_off_barriers`]).
     pub(crate) fn road_range(t: &AiTrack, s: f64) -> (f64, f64) {
         let half = 0.5 * t.at(&t.width, s);
         let i = crate::spline::grid_index(s, t.ds, t.n);
-        let lo = -half + EDGE_MARGIN_M - if t.kerb_l[i] != 0 { KERB_ALLOW_M } else { 0.0 };
-        let hi = half - EDGE_MARGIN_M + if t.kerb_r[i] != 0 { KERB_ALLOW_M } else { 0.0 };
-        if lo <= hi { (lo, hi) } else { (0.0, 0.0) }
+        let (cut_l, cut_r) = (t.at(&t.cut_l, s), t.at(&t.cut_r, s));
+        let lo = -half + EDGE_MARGIN_M + cut_l - if t.kerb_l[i] != 0 && cut_l == 0.0 { KERB_ALLOW_M } else { 0.0 };
+        let hi = half - EDGE_MARGIN_M - cut_r + if t.kerb_r[i] != 0 && cut_r == 0.0 { KERB_ALLOW_M } else { 0.0 };
+        if lo <= hi {
+            (lo, hi)
+        } else {
+            // (too narrow for a car and its margins: its middle)
+            let mid = 0.5 * (cut_l - cut_r);
+            (mid, mid)
+        }
     }
 
     /// `planTargetAt`: where the car aims at lap distance `s`: its lane, out of a car alongside (between two, the
@@ -534,20 +564,54 @@ impl AiDriverState {
         js::clamp(fenced, lo, hi)
     }
 
-    /// The road the cars alongside car `me` (within `along_m` along the lap) leave it: the least and the most lateral it
-    /// may aim for, each a side gap off the nearest car on that side (a car right on top of this one is left to
-    /// contact).
-    fn alongside_fence(t: &AiTrack, me: usize, cars: &[CarProjection], along_m: f64) -> (f64, f64) {
+    /// The road the cars alongside car `me` (within [`ALONGSIDE_M`] along the lap) leave it: the least and the most
+    /// lateral it may aim for, each a side gap off the nearest car on that side (a car right on top of this one is left
+    /// to contact).
+    fn alongside_fence(t: &AiTrack, me: usize, cars: &[CarProjection]) -> (f64, f64) {
         let my = cars[me];
         let (mut side_lo, mut side_hi) = (f64::NEG_INFINITY, f64::INFINITY);
         for (j, o) in cars.iter().enumerate() {
-            if j != me && t.delta_s(my.s, o.s).abs() <= along_m {
+            if j != me && t.delta_s(my.s, o.s).abs() <= ALONGSIDE_M {
                 let d_lat = o.lateral_m - my.lateral_m;
                 if d_lat >= 0.3 {
                     side_hi = js::min(side_hi, o.lateral_m - SIDE_GAP_M);
                 } else if d_lat <= -0.3 {
                     side_lo = js::max(side_lo, o.lateral_m + SIDE_GAP_M);
                 }
+            }
+        }
+        (side_lo, side_hi)
+    }
+
+    /// [`Self::alongside_fence`] under the page's racecraft: the same gaps, measured off the plan's line, so two cars side
+    /// by side run beside each other along it. Where the line crosses the road from one corner to the next, both cross
+    /// with it at an angle: 2.8 m apart across the road, one 4 m behind the other, their corners touched. A car counts as
+    /// alongside [`PAGE_CLOSING_S`] before it is when it is on another path, and where it will be in [`PAGE_DRIFT_S`] when
+    /// it is moving over toward this one.
+    fn page_fence(&self, t: &AiTrack, me: usize, cars: &[CarProjection]) -> (f64, f64) {
+        let plan: &DrivePlan = &self.plan;
+        let off = |o: &CarProjection| o.lateral_m - sample_grid(&plan.n, o.s, plan.ds);
+        let my = cars[me];
+        let my_off = off(&my);
+        let (mut side_lo, mut side_hi) = (f64::NEG_INFINITY, f64::INFINITY);
+        for (j, o) in cars.iter().enumerate() {
+            let ds = t.delta_s(my.s, o.s);
+            // How fast the one behind draws up to the one ahead
+            let closing = if ds > 0.0 { my.speed_ms - o.speed_ms } else { o.speed_ms - my.speed_ms };
+            if j == me || ds.abs() > PAGE_ALONGSIDE_M + PAGE_CLOSING_S * js::max(0.0, closing) {
+                continue;
+            }
+            let o_off = off(o);
+            let d = o_off - my_off;
+            if d.abs() < if ds.abs() > PAGE_ALONGSIDE_M { PAGE_BESIDE_M } else { 0.3 } {
+                continue;
+            }
+            // Toward this car, off the way the line goes (never past it)
+            let drift = (o.across_ms - o.speed_ms * sample_grid(&plan.dnds, o.s, plan.ds)) * PAGE_DRIFT_S;
+            if d > 0.0 {
+                side_hi = js::min(side_hi, o_off + js::clamp(drift, -d, 0.0) - SIDE_GAP_M);
+            } else {
+                side_lo = js::max(side_lo, o_off + js::clamp(drift, 0.0, -d) + SIDE_GAP_M);
             }
         }
         (side_lo, side_hi)
@@ -562,7 +626,7 @@ impl AiDriverState {
         let horizon = 12.0 + speed + (speed * speed) / (2.0 * 0.5 * self.plan.limits.braking(speed, G));
         let mut blocker: Option<(f64, CarProjection)> = None;
         // A car alongside fences its side off; one only a little ahead may be in the lane too, and is followed below
-        let (side_lo, side_hi) = Self::alongside_fence(t, me, cars, ALONGSIDE_M);
+        let (side_lo, side_hi) = Self::alongside_fence(t, me, cars);
         for (j, o) in cars.iter().enumerate() {
             if j == me {
                 continue;
@@ -664,7 +728,7 @@ impl AiDriverState {
         }
         let rate = lateral_speed * dt / js::max(2.0, side_m);
         self.lane += js::clamp(lane_target - self.lane, -rate, rate);
-        Traffic { side_lo, side_hi, cap_ms }
+        Traffic { side_lo, side_hi, off_line: false, cap_ms }
     }
 
     /// `autopilot` on the plan: the inputs for car `me` of `cars` (every car's place, slot order) this fixed step of
@@ -679,8 +743,8 @@ impl AiDriverState {
             // The page's racecraft: on its line with the page's bias, under the page's cap; on V4 out of a car alongside
             self.lane = 0.0;
             self.pass_side = 0.0;
-            let (side_lo, side_hi) = if self.fences_page_racecraft { Self::alongside_fence(t, me, cars, PAGE_ALONGSIDE_M) } else { (f64::NEG_INFINITY, f64::INFINITY) };
-            Traffic { side_lo, side_hi, cap_ms: f64::INFINITY }
+            let (side_lo, side_hi) = if self.fences_page_racecraft { self.page_fence(t, me, cars) } else { (f64::NEG_INFINITY, f64::INFINITY) };
+            Traffic { side_lo, side_hi, off_line: true, cap_ms: f64::INFINITY }
         };
         self.traffic_cap_ms = traffic.cap_ms;
         let plan: &DrivePlan = &self.plan;
@@ -695,13 +759,17 @@ impl AiDriverState {
         let yaw_rate = v.angular_velocity.y;
 
         // ---- Steering: pure pursuit on the plan's path (`planCurvature`), + left
-        let n_now = self.target_at(t, p.s, traffic.side_lo, traffic.side_hi);
+        let target = |s: f64| {
+            let from = if traffic.off_line { sample_grid(&plan.n, s, plan.ds) } else { 0.0 };
+            self.target_at(t, s, from + traffic.side_lo, from + traffic.side_hi)
+        };
+        let n_now = target(p.s);
         let e_far = js::max(0.0, (n_now - p.lateral_m).abs() - 1.0);
         let ld = js::max(js::max(TRACK_LOOK_MIN_M, speed * self.cfg.look_s), ((2.0 * speed * speed * e_far) / TRACK_REJOIN_MS2).sqrt());
         let kc = t.at(&t.kappa, p.s + 0.5 * ld);
         let n_mid = sample_grid(&plan.n, p.s + 0.5 * ld, plan.ds);
         let s_look = t.wrap(p.s + ld / js::max(0.4, 1.0 - kc * n_mid));
-        let n_t = self.target_at(t, s_look, traffic.side_lo, traffic.side_hi);
+        let n_t = target(s_look);
         let (lx, _, lz) = t.world_pos(s_look, n_t);
         let (dx, dz) = (lx - v.position.x, lz - v.position.z);
         let dl = js::hypot(dx, dz);
@@ -822,7 +890,10 @@ impl AiDriverState {
         // ---- Speed: `planSpeedTarget` on the open envelope (a tow runs past the top speed), at this driver's pace
         // In dirty air the downforce lost is grip lost: the speeds it can carry fall with the root of the grip left,
         // the share of its grip that is downforce at this speed read off its own limits
-        let df_lost = 1.0 - v.aero_wake.total_downforce_multiplier;
+        // (V4: of its front axle, which loses the most of it and gives up first. On the whole car's, a queue of 2007 F1 cars
+        // ran up to 2.6 m wide one after another out of a bend at Jeddah that the first of them, in clean air, held)
+        let air = &v.aero_wake;
+        let df_lost = 1.0 - if v.model == PhysicsModel::V4 { js::min(air.front_downforce_multiplier, air.total_downforce_multiplier) } else { air.total_downforce_multiplier };
         // On V4 its speeds fall with the root of its tyres' grip now against as it first drove
         // ([`tyre_condition_grip`]) past the first [`TYRE_GRIP_UNFELT`] of it, and its line guard's limit with all of it.
         // On a wet plan, against its tyres at their best: that is what the plan counts on, and a rain tyre may start
@@ -854,14 +925,18 @@ impl AiDriverState {
         let lead = js::max(3.0, speed * 0.15);
         // The pedals' feed-forward is a share of what a whole pedal does on a dry road, on a wet one too
         let pedals = plan.limits.dry();
-        let v0 = sample_grid(&plan.v_open, p.s + lead, plan.ds) * pace;
-        let v1 = sample_grid(&plan.v_open, p.s + lead + 6.0, plan.ds) * pace;
+        // Held off its line, the speeds of the path it is on there: where the bias takes it, and a car alongside keeps it
+        let held_m = self.line_bias_m + n_now - self.target_at(t, p.s, f64::NEG_INFINITY, f64::INFINITY);
+        let beside = |s: f64| self.beside.as_ref().map_or(1.0, |b| b.at(s, held_m));
+        let (pace0, pace1) = (pace * beside(p.s + lead), pace * beside(p.s + lead + 6.0));
+        let v0 = sample_grid(&plan.v_open, p.s + lead, plan.ds) * pace0;
+        let v1 = sample_grid(&plan.v_open, p.s + lead + 6.0, plan.ds) * pace1;
         let a_ff = (v1 * v1 - v0 * v0) / 12.0;
         let (mut v_target, mut pedal_ff) = if a_ff >= -0.5 && speed < v0 {
             let ay_share = (sample_grid(&plan.kappa, p.s + lead, plan.ds).abs() * speed * speed) / plan.limits.lateral(speed, G);
             if ay_share > 0.3 + 0.07 * alien {
-                let ve0 = sample_grid(&plan.v_expected, p.s + lead, plan.ds) * pace;
-                let ve1 = sample_grid(&plan.v_expected, p.s + lead + 6.0, plan.ds) * pace;
+                let ve0 = sample_grid(&plan.v_expected, p.s + lead, plan.ds) * pace0;
+                let ve1 = sample_grid(&plan.v_expected, p.s + lead + 6.0, plan.ds) * pace1;
                 let a_exp = (ve1 * ve1 - ve0 * ve0) / 12.0;
                 (js::min(v0, ve0), js::clamp(a_exp / js::max(1.0, pedals.traction(speed)), 0.0, 1.0))
             } else {
@@ -1047,7 +1122,7 @@ mod tests {
         let mut driver = AiDriverState::new(Arc::new(plan), AiDriverConfig::default());
         driver.slows_for_its_line = true;
         driver.own_traffic = false;
-        let cars = [CarProjection { s: 0.0, lateral_m: 4.0, speed_ms: 35.0 }];
+        let cars = [CarProjection { s: 0.0, lateral_m: 4.0, speed_ms: 35.0, ..CarProjection::default() }];
         let (x, y, z) = t.world_pos(0.0, 4.0);
         let mut world = SimWorld::on_flat_ground().with_physics_model(PhysicsModel::V4);
         world.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, t.heading_rad(0.0), 35.0).unwrap();
@@ -1090,7 +1165,7 @@ mod tests {
         // 0.5 m outside a line near the left edge (half-width 6.0 m, usable edge -4.9 m),
         // drifting left at 4 m/s: less than ROAD_WIDE_M off-line, so only the near-edge guard acts.
         let lat = -4.9;
-        let cars = [CarProjection { s: 0.0, lateral_m: lat, speed_ms: 45.0 }];
+        let cars = [CarProjection { s: 0.0, lateral_m: lat, speed_ms: 45.0, ..CarProjection::default() }];
         let (x, y, z) = t.world_pos(0.0, lat);
         let mut world = SimWorld::on_flat_ground().with_physics_model(PhysicsModel::V4);
         world.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, t.heading_rad(0.0), 45.0).unwrap();
@@ -1105,9 +1180,50 @@ mod tests {
         // Positive steer turns right, away from the left edge.
         assert!(v4_out.steer > v3_out.steer, "v4 steer {} should exceed v3 {}", v4_out.steer, v3_out.steer);
         // Blocked by a car on the inside: never steer across it.
-        let blocked = [cars[0], CarProjection { s: 4.0, lateral_m: -4.2, speed_ms: 45.0 }];
+        let blocked = [cars[0], CarProjection { s: 4.0, lateral_m: -4.2, speed_ms: 45.0, ..CarProjection::default() }];
         let blocked_out = v4_driver.compute_ai_input(&t, v, 0, &blocked, f64::INFINITY, 0.002);
         assert_eq!(blocked_out.steer, v3_out.steer);
+    }
+
+    #[test]
+    fn a_car_draws_alongside_with_its_gap_already_kept() {
+        use crate::planner::{CarLimits, GgvTable};
+
+        let t = tight_bend();
+        let on = |line: &dyn Fn(f64) -> f64| {
+            let offsets: Vec<f64> = (0..t.n).map(|i| line(i as f64 * t.ds)).collect();
+            let plan = DrivePlan::new(&t, &offsets, CarLimits::new(GgvTable::for_model("amg-gt3").unwrap(), 1.0));
+            AiDriverState::new(Arc::new(plan), AiDriverConfig::default())
+        };
+        let driver = on(&|_| 0.0);
+        let car = |s: f64, lateral_m: f64, speed_ms: f64| CarProjection { s, lateral_m, speed_ms, ..CarProjection::default() };
+        let fence = |cars: &[CarProjection]| driver.page_fence(&t, 0, cars);
+        let near = |got: (f64, f64), want: (f64, f64)| {
+            let same = |a: f64, b: f64| a == b || (a - b).abs() < 1e-6;
+            assert!(same(got.0, want.0) && same(got.1, want.1), "{got:?}, not {want:?}");
+        };
+        let free = (f64::NEG_INFINITY, f64::INFINITY);
+        // 15 m behind a slower car on another path, 14 m/s quicker: its side is fenced off before the two overlap, and the
+        // slower one keeps off the quicker one's side too
+        near(fence(&[car(20.0, 2.0, 60.0), car(35.0, -1.0, 46.0)]), (-1.0 + SIDE_GAP_M, f64::INFINITY));
+        near(fence(&[car(35.0, -1.0, 46.0), car(20.0, 2.0, 60.0)]), (f64::NEG_INFINITY, 2.0 - SIDE_GAP_M));
+        // At the same speed, or further off than it closes in the time, or right behind it: none
+        near(fence(&[car(20.0, 2.0, 46.0), car(35.0, -1.0, 46.0)]), free);
+        near(fence(&[car(20.0, 2.0, 60.0), car(40.0, -1.0, 46.0)]), free);
+        near(fence(&[car(20.0, 0.0, 60.0), car(35.0, -1.0, 46.0)]), free);
+        // Overlapping; the other moving over toward it, or away
+        near(fence(&[car(20.0, 0.5, 46.0), car(24.0, -1.0, 46.0)]), (-1.0 + SIDE_GAP_M, f64::INFINITY));
+        let over = |across_ms: f64| [car(20.0, 2.0, 46.0), CarProjection { across_ms, ..car(24.0, -1.0, 46.0) }];
+        near(fence(&over(4.0)), (-1.0 + 4.0 * PAGE_DRIFT_S + SIDE_GAP_M, f64::INFINITY));
+        near(fence(&over(-4.0)), (-1.0 + SIDE_GAP_M, f64::INFINITY));
+        near(fence(&over(40.0)), (2.0 + SIDE_GAP_M, f64::INFINITY));
+
+        // A line crossing the road, 0.1 m to the right each metre: a car 2 m to its right 4 m further on is 2.4 m further
+        // right across the road, and moving over only as the line does
+        let crossing = on(&|s| if s < 60.0 { 0.1 * s - 3.0 } else { 3.0 });
+        let other = CarProjection { across_ms: 4.0, ..car(24.0, 1.4, 40.0) };
+        let got = crossing.page_fence(&t, 0, &[car(20.0, -1.0, 40.0), other]);
+        assert!(got.0 == f64::NEG_INFINITY && (got.1 - (2.0 - SIDE_GAP_M)).abs() < 0.05, "{got:?}");
     }
 
     #[test]
@@ -1120,7 +1236,7 @@ mod tests {
         let limits = CarLimits::new(GgvTable::for_model("amg-gt3").unwrap(), 1.0);
         let plan = DrivePlan::new(&t, &vec![0.0; t.n], limits);
         let driver = AiDriverState::new(Arc::new(plan), AiDriverConfig::default());
-        let cars = [CarProjection { s: 0.0, lateral_m: 0.0, speed_ms: 20.0 }];
+        let cars = [CarProjection { s: 0.0, lateral_m: 0.0, speed_ms: 20.0, ..CarProjection::default() }];
         let (x, y, z) = t.world_pos(0.0, 0.0);
         let mut world = SimWorld::on_flat_ground().with_physics_model(PhysicsModel::V4);
         world.spawn_car(0, VEHICLE_CODE_AMG_GT3, x, y, z, t.heading_rad(0.0), 20.0).unwrap();
@@ -1150,7 +1266,7 @@ mod tests {
         let t = tight_bend();
         let limits = CarLimits::new(GgvTable::for_model("amg-gt3").unwrap(), 1.0);
         let plan = Arc::new(DrivePlan::new(&t, &vec![0.0; t.n], limits));
-        let cars = [CarProjection { s: 0.0, lateral_m: 0.0, speed_ms: 20.0 }];
+        let cars = [CarProjection { s: 0.0, lateral_m: 0.0, speed_ms: 20.0, ..CarProjection::default() }];
         let (x, y, z) = t.world_pos(0.0, 0.0);
         // How far one step turns a wheel held `steer` over, the rear gripping and the car turning at `yaw` (+ left)
         let moved = |model: PhysicsModel, steer: f64, yaw: f64| {
@@ -1259,8 +1375,8 @@ mod tests {
             driver.pass_side = side;
             driver.lane = 0.0;
             let cars = [
-                CarProjection { s, lateral_m: -side * 3.5, speed_ms: 35.0 },
-                CarProjection { s: t.wrap(s + 9.0), lateral_m: 0.0, speed_ms: 32.0 },
+                CarProjection { s, lateral_m: -side * 3.5, speed_ms: 35.0, ..CarProjection::default() },
+                CarProjection { s: t.wrap(s + 9.0), lateral_m: 0.0, speed_ms: 32.0, ..CarProjection::default() },
             ];
             assert!(driver.traffic(&t, 0, &cars, 35.0, 0.002).cap_ms < 32.0);
             assert_eq!(driver.pass_side, side);
@@ -1316,8 +1432,8 @@ mod tests {
         driver.gives_up_closed_passes = true;
         let start = driver.lane_at(&t, s, driver.lane);
         let cars = [
-            CarProjection { s, lateral_m: start, speed_ms: 30.0 },
-            CarProjection { s: t.wrap(s + 15.0), lateral_m: 0.0, speed_ms: 29.0 },
+            CarProjection { s, lateral_m: start, speed_ms: 30.0, ..CarProjection::default() },
+            CarProjection { s: t.wrap(s + 15.0), lateral_m: 0.0, speed_ms: 29.0, ..CarProjection::default() },
         ];
         let dt = 0.002;
         driver.traffic(&t, 0, &cars, 30.0, dt);

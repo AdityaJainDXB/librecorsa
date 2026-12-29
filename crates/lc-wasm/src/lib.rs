@@ -348,12 +348,14 @@ impl WasmSimWorld {
 
     /// The AI track from the circuit's track data (`SimWorld::load_ai_track_json`): `{metadata: {lengthMeters},
     /// samples: [{p, w, b?, kL?, kR?}]}`, as text. Where each car is on the lap comes from it: the circuit's zones,
-    /// energy sectors and Overtake lines.
+    /// energy sectors and Overtake lines. Returns where the circuit's barriers take part of the AI's road
+    /// (`SimWorld::ai_road_cuts`): `[s, left, right, …]`, m along the lap and m off each edge.
     ///
     /// # Errors
     /// Track data that does not build an AI track.
-    pub fn load_ai_track_json(&mut self, json: &str) -> Result<(), JsValue> {
-        self.world.load_ai_track_json(json).map_err(|e| JsValue::from_str(&e))
+    pub fn load_ai_track_json(&mut self, json: &str) -> Result<Vec<f64>, JsValue> {
+        self.world.load_ai_track_json(json).map_err(|e| JsValue::from_str(&e))?;
+        Ok(self.world.ai_road_cuts())
     }
 
     /// Grid place `car_idx`'s cockpit dials turned while driving (`SimWorld::set_live_controls_json`), as text:
@@ -455,6 +457,15 @@ impl WasmSimWorld {
     /// No AI track, no car there, a line not loaded, or JSON that is not such a driver.
     pub fn enable_ai_driver(&mut self, car_idx: u32, line_id: u32, json: &str) -> Result<(), JsValue> {
         self.world.enable_ai_driver_on_line(car_idx as usize, line_id, json).map_err(|e| JsValue::from_str(&e))
+    }
+
+    /// Grid place `car_idx`'s car driven as one of the field's (`SimWorld::set_field_car`): for a headless tool that
+    /// judges the AI with a car alone at place 0. Before `enable_ai_driver`; no page calls it.
+    ///
+    /// # Errors
+    /// No car there.
+    pub fn set_field_car(&mut self, car_idx: u32, on: bool) -> Result<(), JsValue> {
+        self.world.set_field_car(car_idx as usize, on).map_err(|e| js_err(&e))
     }
 
     /// Changes grid place `car_idx`'s driver live: `{skill?, aggression?, lineOffsetM?, lookS?}`, as text.
