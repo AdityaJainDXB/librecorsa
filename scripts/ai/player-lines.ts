@@ -1,7 +1,8 @@
 /**
  * Makes the racing lines the game shows (src/lib/sim/player-lines.ts) out of the quickest players' laps
  * (scripts/ai/fetch-player-laps.ts): public/racing-lines/<circuit>.json, a line for every car on every circuit with
- * laps to go by. The files hold lines alone, nothing of any one player's lap.
+ * laps to go by. The files hold lines alone, nothing of any one player's lap. Then scripts/ai/player-line-grips.ts, which
+ * finds the cars the AI drives them with: a file made here has none.
  *
  *   NEXT_PUBLIC_HOSTED_CONTENT=1 npx tsx scripts/ai/player-lines.ts [--track spielberg,chang]
  *
