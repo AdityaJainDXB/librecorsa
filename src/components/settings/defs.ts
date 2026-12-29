@@ -1702,12 +1702,15 @@ export const engineeringTelemetry = toggle({
   id: "engineeringTelemetry",
   get label() { return rt("engineeringTelemetry.label"); },
   hint: () => rt("engineeringTelemetry.hint"),
+  hidden: (env) => drawsPhoneHud(env),
   ...hud("engineeringTelemetry"),
 });
 
 export const inputTrace = toggle({
   id: "inputTrace",
   get label() { return rt("inputTrace.label"); },
+  // The Phone HUD draws neither this nor the suspension and aero panel (F1TelemetryHud): no switch that does nothing
+  hidden: (env) => drawsPhoneHud(env),
   ...hud("inputTrace"),
 });
 export const towerGaps = choice("segmented", {
