@@ -106,8 +106,9 @@ const PSI_PER_BAR = pressureIn(1, "psi");
 const PRESSURE_IDS = new Set(["psiFL", "psiFR", "psiRL", "psiRR"]);
 
 /**
- * One setup row: the label, a hint, the slider with the baseline ticked. The hint says what the way the slider has
- * moved does; with the cursor on the row it says both ways. A changed row shows the dot and resets (Delete / pad X).
+ * One setup row: the label, a hint, the slider with the baseline ticked. The hint says what each way does; once the
+ * slider has moved, what that way does, and both again with the cursor on the row. The longer text keeps its height all
+ * the while, so no row below moves as the hint changes. A changed row shows the dot and resets (Delete / pad X).
  */
 const SetupRow: React.FC<{
   q: SetupParam;
@@ -128,7 +129,8 @@ const SetupRow: React.FC<{
   const dir = (base === undefined ? moved : Math.sign(value - base)) * invert;
   const right = invert > 0 ? q.fx.more : q.fx.less;
   const left = invert > 0 ? q.fx.less : q.fx.more;
-  const hint = near ? tx("hintBothWays", { right: plain(right), left: plain(left) }) : dir > 0 ? plain(q.fx.more) : dir < 0 ? plain(q.fx.less) : undefined;
+  const bothWays = tx("hintBothWays", { right: plain(right), left: plain(left) });
+  const hint = near || dir === 0 ? bothWays : plain(dir > 0 ? q.fx.more : q.fx.less);
   const dial = dialKey(q.id);
   const label = dial ? tx(dial) : q.label;
   const changed = !tuner && Math.abs(value - q.base) > 1e-6;
@@ -147,10 +149,18 @@ const SetupRow: React.FC<{
     >
       <SettingRow
         label={label}
-        hint={hint}
+        hint={
+          <span className="grid">
+            <span aria-hidden className="invisible col-start-1 row-start-1">
+              {bothWays}
+            </span>
+            <span className="col-start-1 row-start-1">{hint}</span>
+          </span>
+        }
         disabled={disabled}
         disabledReason={reason}
         changed={changed}
+        holdReset={!q.toggle}
         onReset={changed ? () => change(q.base) : undefined}
         resetLabel={tx("resetRow", { setting: label.toLowerCase(), value: format(q.base) })}
       >
