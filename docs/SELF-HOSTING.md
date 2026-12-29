@@ -102,7 +102,7 @@ Create two gitignored local files for development (use `localhost` for both the 
   RACE_SLOT_S=120
   ```
 
-The open races are Race A, B and C from the day in `RACE_SERIES` (`wrangler.jsonc`; `on` for now). For quick tests, set `RACE_SERIES=off` as well as `RACE_SLOT_S=120`: one race then starts every 2 minutes on the older clock.
+The open races are Race A, B and C, set by `RACE_SERIES` in `wrangler.jsonc` (`on`, or the day they begin). For quick tests, set `RACE_SERIES=off` as well as `RACE_SLOT_S=120`: one race then starts every 2 minutes on the older clock.
 
 Run `npm run verify` to execute all backend verification tests without a Cloudflare account (using an in-memory D1/R2 harness). This covers `verify-room-server.ts`, `verify-race-server.ts`, `verify-race-client.ts`, `verify-leaderboard.ts`, `verify-board-stats.ts`, `verify-usage.ts`, `verify-admin.ts`, and `verify-accounts.ts`.
 

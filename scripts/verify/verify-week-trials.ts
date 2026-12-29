@@ -8,7 +8,7 @@ import { BUILT_IN_CAR_META } from '../../src/lib/cars/car-names';
 import { CARS_ON_HOLD } from '../../src/lib/cars/cars-on-hold';
 import { CIRCUITS_ON_HOLD } from '../../src/lib/circuits-on-hold';
 import { venueOf } from '../../src/lib/net/race-rotation';
-import { CLASSIC_TRIALS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from '../../src/lib/net/trial-calendars';
+import { CLASSIC_TRIALS, SIDE_TRIALS_FIRST_MS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from '../../src/lib/net/trial-calendars';
 import { lapSpread, nextTarget, SPREAD_BARS, targetMs, targetReached } from '../../src/lib/net/trial-targets';
 import {
   activeChallenges,
@@ -59,8 +59,14 @@ console.log('The calendars');
 
 console.log('The weeks');
 {
-  const before = weekTrialsAt(SIDE_TRIALS_FROM_MS - 1);
-  check('Before 2027 a week has its one trial', before.length === 1 && before[0].id === '2026-W53' && sideTrialAt('stage', SIDE_TRIALS_FROM_MS - 1) === null);
+  const before = weekTrialsAt(SIDE_TRIALS_FIRST_MS - 1);
+  check('Before 28 December 2026 a week has its one trial', before.length === 1 && before[0].id === '2026-W52' && sideTrialAt('stage', SIDE_TRIALS_FIRST_MS - 1) === null);
+  // The week they opened in: each calendar's last, one week before its first
+  const first = weekTrialsAt(SIDE_TRIALS_FIRST_MS);
+  const next = weekTrialsAt(SIDE_TRIALS_FROM_MS);
+  check('The last week of 2026 has three', first.map((t) => t.id).join() === '2026-W53,2026-W53-classic,2026-W53-stage' && SIDE_TRIALS_FROM_MS - SIDE_TRIALS_FIRST_MS === WEEK, first);
+  check('Each on its own circuit and in its own car, none on it again the week after', [...first, ...next].every((x, i, all) => all.slice(i + 1).every((y) => venueOf(x.trackId) !== venueOf(y.trackId) && x.vehicle !== y.vehicle)), [first, next]);
+  check('Those are found by their ids', first.every((t) => JSON.stringify(weekTrialById(t.id)) === JSON.stringify(t)) && weekTrialById('2026-W52-stage') === null);
   const ids = weekTrialsAt(SIDE_TRIALS_FROM_MS).map((t) => t.id);
   check('From 2027 it has three', ids.join() === '2027-W01,2027-W01-classic,2027-W01-stage', ids);
   check('The race cars\' trial is the week\'s as it was', weeks.every((ms) => JSON.stringify(weekTrialsAt(ms)[0]) === JSON.stringify(challengeAt(ms))));

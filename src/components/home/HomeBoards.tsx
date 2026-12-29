@@ -71,7 +71,7 @@ export const HomeBoards: React.FC<HomeBoardsProps> = ({ circuits, circuit, onCir
   // A clock set before the first week still shows the week it says
   const so = challengesSoFar(now);
   const weeks = so.length > 0 ? so : [challengeAt(now)];
-  // Every week has its race cars' trial, and from 2027 the Classics and the Special stage beside it
+  // Every week has its race cars' trial, and from the last of 2026 the Classics and the Special stage beside it
   const [current, ...past] = weeks.map((w) => weekTrialsAt(w.startsMs));
   const allEvents: readonly TimeTrialEvent[] = [...current, MIDDLE_GEAR_CHALLENGE, ...past.flat()];
   /** The time trial picked; none, this week (which stays the pick when the week turns) */

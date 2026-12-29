@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchRaceWaiting, type RaceWaiting } from "@/lib/net/race-results";
 import { RACE_JOIN_CUTOFF_MS } from "@/lib/net/race-schedule";
-import { RACE_SERIES_IDS, SERIES_FROM_MS } from "@/lib/net/race-series";
+import { RACE_SERIES_IDS } from "@/lib/net/race-series";
 
 /** How often the open races are asked for while the screen is up and the tab is visible */
 const WAITING_POLL_MS = 30_000;
@@ -11,8 +11,8 @@ const WAITING_POLL_MS = 30_000;
 /** The last answer, kept over the menu's reloads (another circuit loads the whole scene again) */
 let lastAnswer: RaceWaiting | null = null;
 
-/** Whether the races are Race A, B and C, as the server last said, or as their first day says before it has answered */
-export const seriesRacesOn = (nowMs: number = Date.now()): boolean => (lastAnswer ? lastAnswer.series !== undefined : nowMs >= SERIES_FROM_MS);
+/** Whether the races are Race A, B and C, as the server last said; before it has answered, they are */
+export const seriesRacesOn = (): boolean => lastAnswer === null || lastAnswer.series !== undefined;
 
 /** An answer whose three races can all still be entered: one ask that fails doesn't take it off the screen */
 const stillGood = (w: RaceWaiting | null): boolean => {

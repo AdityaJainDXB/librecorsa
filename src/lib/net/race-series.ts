@@ -27,7 +27,7 @@ const WEEK_MS = 7 * DAY_MS;
 /** 1 January 1970 was a Thursday: the Monday of that week is three days before the epoch */
 const FIRST_MONDAY_MS = -3 * DAY_MS;
 
-/** The Monday the three races take over from the one race every quarter of an hour (the server's RACE_SERIES says the same) */
+/** The Monday the races' first calendar begins (series-rotation.ts); a race before it takes a pair from the calendar's end */
 export const SERIES_FROM_MS = Date.UTC(2027, 0, 4);
 
 export interface RaceSeriesSpec {

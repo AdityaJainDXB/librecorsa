@@ -1,6 +1,6 @@
 /**
  * The calendars of the two time trials that run beside the weekly race cars' (weekly-challenge.ts), one entry a week from
- * Monday 4 January 2027 (2027-W01), 52 of each, then round again:
+ * Monday 4 January 2027 (2027-W01), 52 of each, then round again. The week they opened in, 2026-W53, has each one's last:
  *
  * - Classics: classic, touring and road cars, where they raced or could have;
  * - Special stage: the Nordschleife, the hill climbs, the oval and the short layouts, in any car.
@@ -15,6 +15,9 @@
 
 /** The Monday both calendars begin (epoch ms): 4 January 2027, 2027-W01 */
 export const SIDE_TRIALS_FROM_MS = Date.UTC(2027, 0, 4);
+
+/** The Monday of the first week with three trials (epoch ms): 28 December 2026, 2026-W53 */
+export const SIDE_TRIALS_FIRST_MS = Date.UTC(2026, 11, 28);
 
 /** A circuit and a car (an id of car-registry.ts) */
 export type SideTrialEntry = readonly [trackId: string, car: string];

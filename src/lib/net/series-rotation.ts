@@ -38,7 +38,7 @@ const calendarOf = (fromMs: number, weeks: readonly RaceWeek[]): Calendar => ({
   c: weeks.map((w) => w.c),
 });
 
-/** In order of their Mondays; before the first, the first */
+/** In order of their Mondays; before the first, the first counted back from its end (the races opened days before it) */
 export const CALENDARS: readonly Calendar[] = [calendarOf(SERIES_FROM_MS, RACE_YEAR_2027)];
 
 /** An entry's pairs: its own, then the one that stands in while its circuit isn't in the game or is on hold */

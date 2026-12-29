@@ -91,7 +91,7 @@ Three races run round the clock, each with one car and one circuit for everyone:
 | **To enter** | open to anyone | open to anyone | one clean qualifying lap |
 | **Points for a win** | 25 | 50 | 100 |
 
-They start on **Monday 4 January 2027**. Until then one race starts every 15 minutes, on a car and circuit that change each time. The server sets the schedule, so the cards always show the race you will get, and **This week** on the card beside the championship lists the days to come.
+The server sets the schedule, so the cards always show the race you will get, and **This week** on the card beside the championship lists the days to come.
 
 **Real race weekends:** when a series races at one of the game's circuits in 2027, the open races are there too, in the nearest car: Race A on the Saturday and Race B on the Sunday of a sprint weekend, Race C all week for an endurance race. On the other days they go round all the pairs of circuit and car, and no circuit or car is in two of a day's races.
 
@@ -207,8 +207,8 @@ Invalid laps display **Invalid: track limits**, **Invalid: touched a barrier** o
 | Trial | What it is |
 | :-- | :-- |
 | **Race cars** | The weekly challenge as it has run since November 2026: GT3s, prototypes, touring cars and single-seaters |
-| **Classics** | Classic, touring and road cars, most of them where they raced, from 4 January 2027 |
-| **Special stage** | Hill climbs, the Nordschleife, Daytona's oval and short layouts, from 4 January 2027 |
+| **Classics** | Classic, touring and road cars, most of them where they raced |
+| **Special stage** | Hill climbs, the Nordschleife, Daytona's oval and short layouts |
 
 - **Target times:** **Gold** is within **3 %** of the week's fastest lap, **Silver** within **5 %**, **Bronze** within **10 %**. Anyone can reach them. They move with the fastest lap and stand once the week has ended. The scale on each trial shows how many drivers are at each pace, and where you are.
 - **Medals** are apart from the targets: the three fastest of each trial win them when the week ends.

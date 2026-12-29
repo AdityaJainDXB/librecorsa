@@ -14,7 +14,7 @@ import { v4LapS } from "@/lib/sim/v4-lap-times";
 import { CAR_META_BY_ID } from "@/lib/cars/car-names";
 import { CIRCUITS_ON_HOLD } from "@/lib/circuits-on-hold";
 import trackIndex from "../../../public/tracks/index.json";
-import { CLASSIC_TRIALS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from "./trial-calendars";
+import { CLASSIC_TRIALS, SIDE_TRIALS_FIRST_MS, SIDE_TRIALS_FROM_MS, STAGE_TRIALS } from "./trial-calendars";
 import type { SimRealism } from "@/lib/sim/sim-realism";
 import type { TimeOfDayId } from "@/lib/sim/weather";
 
@@ -416,14 +416,14 @@ const SIDE_TRIAL_ID_RE = /^(\d{4}-W\d{2})-(classic|stage)$/;
 
 /**
  * The Classics or Special stage trial at `nowMs`: the same week, assists, setup and time of day as the race cars' trial,
- * on its own circuit and car. Null before the first (SIDE_TRIALS_FROM_MS)
+ * on its own circuit and car. Null before the first (SIDE_TRIALS_FIRST_MS)
  */
 export function sideTrialAt(kind: SideTrial["kind"], nowMs: number): SideTrial | null {
   const { race: _race, trackId: _trackId, vehicle: _vehicle, car: _car, ...week } = challengeAt(nowMs);
+  if (week.startsMs < SIDE_TRIALS_FIRST_MS) return null;
   const n = Math.round((week.startsMs - SIDE_TRIALS_FROM_MS) / WEEK_MS);
-  if (n < 0) return null;
   const list = SIDE_TRIALS[kind];
-  const [trackId, car] = list[n % list.length];
+  const [trackId, car] = list[(n + list.length) % list.length];
   const vehicle = CAR_META_BY_ID[car as keyof typeof CAR_META_BY_ID].physics as VehicleModelId;
   return { ...week, id: `${week.id}-${kind}`, kind, trackId, vehicle, ...(car !== vehicle ? { car } : {}) };
 }
