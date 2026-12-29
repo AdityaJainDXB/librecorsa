@@ -10406,7 +10406,10 @@ export class DriveSession {
         // Online, the last frame's contact pushes, now everything before the step has read the car
         heldContacts.release(physics);
         if (raceInWorker || carStepped) physics.step(carDtS, coolDown.active ? coolDown.inputs() : inputs);
-        aiField?.update(simDtS, nowMs);
+        // (on its own name: an `instanceof` on `aiField` itself widens its type for the rest of the frame)
+        const eased = aiField;
+        if (eased instanceof V4AiField) eased.drawnFrameMs = nowMs;
+        aiField?.update(simDtS);
         // (+=: online, the last frame's tail has added the room's AI cars already)
         if (sessionPerf) frameSimMs += performance.now() - simStartMs;
         startupMonitor?.end("sim");

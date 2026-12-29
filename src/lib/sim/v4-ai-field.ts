@@ -281,6 +281,8 @@ export class V4AiField extends AiOpponentField {
   private startAnswers = 0;
   /** The race's pit stops were dropped (V4 has no pit lane), once */
   private pitsDropped = false;
+  /** The page's time of the drawn frame, set before `update` (drive-session.ts), for the drawn cars' easing; NaN: none */
+  drawnFrameMs = NaN;
   private readonly drawnEase = new V4DrawnEase();
 
   /** The player's car-to-car contact counter in this field (V4's contacts of car 0, and the field's own), as the TS car's */
@@ -567,11 +569,8 @@ export class V4AiField extends AiOpponentField {
     return new LapClock(lapLengthM, { interpolate: true });
   }
 
-  /**
-   * After the player's step: V4's places and poses, the player's stand-in on V4's car 0, then the field's cars. `nowMs`:
-   * the page's time of the drawn frame, for the drawn cars' easing (not given: none)
-   */
-  override update(dt: number, nowMs = NaN): void {
+  /** After the player's step: V4's places and poses, the player's stand-in on V4's car 0, then the field's cars */
+  override update(dt: number): void {
     this.link.frame();
     this.v4Player.step(dt, NO_INPUT);
     if (this.link.pits === "lacking") this.dropPits();
@@ -590,7 +589,7 @@ export class V4AiField extends AiOpponentField {
     this.lastPhase = phase;
     this.retireInV4();
     if (phase === "racing") this.saveSnapshot();
-    this.drawnEase.begin(nowMs);
+    this.drawnEase.begin(this.drawnFrameMs);
     this.placeDrawn();
   }
 

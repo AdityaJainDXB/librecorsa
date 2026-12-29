@@ -234,7 +234,12 @@ interface Peer {
   position: { x: number; y: number; z: number };
 }
 /** The field as the page drives it (the draw's second read and the frame's wall time are not on every build) */
-type DrawnField = V4AiField & { update(dt: number, nowMs?: number): void; redrawLate?(): void };
+type DrawnField = V4AiField & { drawnFrameMs?: number; redrawLate?(): void };
+/** A frame's update, at page time `nowMs` */
+function update(field: DrawnField, dtS: number, nowMs: number): void {
+  field.drawnFrameMs = nowMs;
+  field.update(dtS);
+}
 
 function race(hz: number, worker: Worker) {
   const rig = new Rig();
@@ -248,7 +253,7 @@ function race(hz: number, worker: Worker) {
   const inner = field as unknown as { phase: string; cars: { ai: { slot?: number } | null; peer: Peer }[] };
   const dt = 1 / hz;
   let nowMs = 1000;
-  for (let i = 0; i < hz * 30 && inner.phase !== "racing"; i++) field.update(dt, (nowMs += dt * 1000));
+  for (let i = 0; i < hz * 30 && inner.phase !== "racing"; i++) update(field, dt, (nowMs += dt * 1000));
   rig.streaming = true;
   const peers = [1, 2].map((slot) => inner.cars.find((c) => c.ai?.slot === slot)!.peer);
   const clock = new V4SimClock(0.25);
@@ -265,7 +270,7 @@ function race(hz: number, worker: Worker) {
     rig.run(t + 0.0005);
     rig.poll(t + 0.0005);
     nowMs += (dt + gapS) * 1000;
-    field.update(simDtS, nowMs);
+    update(field, simDtS, nowMs);
     hudSimS = rig.hudSimS;
     rig.run(t + 0.6 * dt);
     rig.poll(t + 0.6 * dt);
@@ -367,7 +372,7 @@ function measure(hz: number, worker: Worker): Measure[] {
   const at = r.peers[0].position.x;
   const z = r.peers[0].position.z;
   r.rig.send(1 / 120);
-  r.field.update(0, 1000 + 1e7);
+  update(r.field, 0, 1000 + 1e7);
   check("2. update(0): the drawn car is carried on", Math.hypot(r.peers[0].position.x - at, r.peers[0].position.z - z) > 0.4);
   check("2. ...the race's clock, distances and cars stand", state() === before);
 }

@@ -98,8 +98,8 @@ export interface AiRace {
   /** The race rules for the player's overtaking aids apply */
   readonly raceRulesActive: boolean;
   detectionEarnedFor(sim: SimulatorCar): boolean;
-  /** Once per frame, after the player's step. `nowMs`: the page's time of the drawn frame, where the race eases what it draws */
-  update(dt: number, nowMs?: number): void;
+  /** Once per frame, after the player's step */
+  update(dt: number): void;
   status(): RaceStatus;
   /** Render / HUD states of the AI cars (the player is drawn by the caller) */
   peers(): InterpolatedPeerState[];
