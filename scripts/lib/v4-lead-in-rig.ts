@@ -86,6 +86,9 @@ function readState(img: Uint8Array): CarState {
   };
 }
 
+/** The car's pedals and steering as the page's telemetry names them */
+const pedalsOf = (s: CarState | null) => s && { throttle: s.throttle, brake: s.brake, steering: s.steer };
+
 const ST_CAPS = detectWasmCapabilities({ crossOriginIsolated: false, SharedArrayBuffer, Atomics, validate: (b) => WebAssembly.validate(b), hardwareConcurrency: 8 });
 
 export interface RigOptions {
@@ -210,11 +213,11 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
   const frame = async (dtS: number, inputs: Partial<ControlInputs> = {}, dtSim = dtS): Promise<boolean> => {
     const driven = drive.driving;
     const go = leadIn.update(driven ? drive.elapsedS(play) : play.carPoseLive ? dtS : 0);
-    if (go && driven) drive.go(tel);
+    if (go && driven) drive.go(pedalsOf(tel));
     const held = leadIn.active && (drive.phase === "arming" || (drive.phase === "off" && play.carPoseLive));
     const carDtS = held ? 0 : go && !driven ? leadIn.driverDtS : dtSim;
     syncAids();
-    const sent = drive.inputs(inputs, tel, leadIn.driverShare) ?? (leadIn.active ? {} : inputs);
+    const sent = drive.inputs(inputs, pedalsOf(tel), leadIn.driverShare) ?? (leadIn.active ? {} : inputs);
     play.frame(sent, carDtS, (clockMs += 1000 * dtS));
     if (!drive.driving || play.spawnSettled) {
       link.drivePlayer(

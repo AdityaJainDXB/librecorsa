@@ -94,6 +94,8 @@ async function phases(): Promise<void> {
     steps += 500;
     const first = d.elapsedS(v4);
     check("by the sim's time, not the frames'", Math.abs(first - 1) < 1e-9 && d.elapsedS(v4) === 0);
+    const sent = d.inputs({ throttle: 1, analogSteer: 0.5 }, { throttle: 0.6, brake: 0.2, steering: -0.3 }, 0);
+    check("the AI's own pedals and steering are what the sim is sent", sent?.throttle === 0.6 && sent.brake === 0.2 && sent.analogSteer === -0.3 && sent.steerRim === true);
     spawns++;
     check("a car spawned anew mid-count starts it over", d.frame(v4, driver, DT) === "restart");
     refuses = true;
