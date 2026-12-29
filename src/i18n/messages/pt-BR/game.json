@@ -126,6 +126,7 @@
     "physicsNew": "Física {version} (nova)",
     "physicsOlderLaps": "Física {version} · Voltas anteriores",
     "oldTrackLimits": "Limites de pista antigos",
+    "oldLayout": "Layout antigo",
     "renameUnreachable": "Não foi possível acessar o ranking online. Tente de novo em instantes",
     "renameFailed": "Não foi possível alterar o nome (HTTP {status})",
     "errors": {

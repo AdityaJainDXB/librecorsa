@@ -6,7 +6,7 @@
  */
 import trackIndex from "../../public/tracks/index.json";
 import { text as tx } from "@/lib/text";
-import { withBasePath } from "@/lib/base-path";
+import { fetchTrackData } from "@/lib/model-builds";
 import { trackListed } from "@/lib/hosted-content";
 import { DEFAULT_TRACK_ID, setActiveTrack, type RawTrackJson } from "@/lib/track-data";
 import { TIME_OF_DAY_PRESETS, type TimeOfDayId } from "@/lib/sim/weather";
@@ -415,7 +415,7 @@ export async function activateTrack(id: string, opts?: { remember?: boolean }): 
   const gen = ++activateGen;
   const info = getTrackInfo(id);
   if (!info.dataUrl) throw new Error(`Circuit "${id}" has no track data`);
-  const res = await fetch(withBasePath(info.dataUrl));
+  const res = await fetchTrackData(info.dataUrl);
   if (!res.ok) throw new Error(`Track data ${info.dataUrl}: HTTP ${res.status}`);
   const json = (await res.json()) as RawTrackJson;
   if (gen !== activateGen) throw new Error(`Circuit "${id}" was superseded by a later choice`);

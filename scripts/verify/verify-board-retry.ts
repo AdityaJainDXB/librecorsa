@@ -496,7 +496,8 @@ async function main(): Promise<void> {
     const resets = CIRCUIT_BOARD_RESETS as Record<string, { physics: number; oldBoard: string; why: string }[]>;
     const waiting = onAnother('semi_pro', 'casual', 'wet');
     lb.saveBoardMiss(waiting, lb.BOARD_UNREACHABLE, 'auto');
-    resets[waiting.trackId] = [{ physics: PHYSICS_VERSION, oldBoard: 'Old kerbs', why: 'a check' }];
+    const shipped = resets[waiting.trackId];
+    resets[waiting.trackId] = [...(shipped ?? []), { physics: PHYSICS_VERSION, oldBoard: 'Old kerbs', why: 'a check' }];
     try {
       skew += 4_000;
       await readOnlineConfig({ fresh: true });
@@ -509,7 +510,8 @@ async function main(): Promise<void> {
         `${hits.post - before} upload(s), ${why.error}`
       );
     } finally {
-      delete resets[waiting.trackId];
+      if (shipped) resets[waiting.trackId] = shipped;
+      else delete resets[waiting.trackId];
     }
   }
   {
