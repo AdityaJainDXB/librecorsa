@@ -230,9 +230,16 @@ async function realChecks(): Promise<void> {
         airDensity27: () => null,
       },
     });
+    // Down the centre line at 70 % of the speed the lap has there, looking 50 m ahead: a hairpin lies between the
+    // detection point and the zone, and flat out from 55 m/s the car ran wide of RISE 0.5's into the barrier
+    const pace = (s: number): number => {
+      let kmh = Infinity;
+      for (let d = 0; d <= 50; d += 5) kmh = Math.min(kmh, at(s + d).optimalSpeedKmh);
+      return (0.7 * kmh) / 3.6;
+    };
     const p = at(from);
     const yaw = Math.atan2(p.tangent.x, p.tangent.z);
-    Object.assign(s.car, { position: { x: p.position.x, y: 0, z: p.position.z }, quaternion: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, speedMs: 55 });
+    Object.assign(s.car, { position: { x: p.position.x, y: 0, z: p.position.z }, quaternion: { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }, speedMs: Math.min(55, pace(from)) });
     await s.configure();
 
     const image = new Uint8Array(SAB_TOTAL_BYTES);
@@ -241,9 +248,12 @@ async function realChecks(): Promise<void> {
     let opened = false;
     let pressedAt = -100;
     let q = 0;
-    for (let k = 0; k < 160 && !opened; k++) {
+    let last = { x: p.position.x, z: p.position.z };
+    for (let k = 0; k < 600 && !opened; k++) {
       // Steered along the centre line
       let steer = 0;
+      let throttle = 1;
+      let brake = 0;
       if (k > 0) {
         const x = dv.getFloat64(SAB_POSES_OFFSET, true);
         const z = dv.getFloat64(SAB_POSES_OFFSET + 16, true);
@@ -256,13 +266,18 @@ async function realChecks(): Promise<void> {
         const ahead = at(here + 30).position;
         const off = Math.atan2(ahead.x - x, ahead.z - z) - Math.atan2(2 * (qx * qz + qw * qy), 1 - 2 * (qx * qx + qy * qy));
         steer = Math.max(-1, Math.min(1, -2.4 * Math.atan2(Math.sin(off), Math.cos(off))));
+        const over = Math.hypot(x - last.x, z - last.z) / 0.05 - pace(here);
+        last = { x, z };
+        throttle = over < 0 ? 1 : 0;
+        brake = over > 2 ? 0.6 : 0;
       }
       const press = (q & AERO_QUEUE_FLAG.AVAILABLE) !== 0 && k - pressedAt > 20;
       if (press) pressedAt = k;
       image.fill(0, SAB_CMD_OFFSET, SAB_CMD_OFFSET + InputCommand.size);
       dv.setUint32(SAB_CMD_OFFSET + InputCommand.f.seq.offset, k + 1, true);
       dv.setFloat64(SAB_CMD_OFFSET + InputCommand.f.frame_dt_s.offset, 0.05, true);
-      dv.setFloat32(SAB_CMD_OFFSET + InputCommand.f.throttle.offset, 1, true);
+      dv.setFloat32(SAB_CMD_OFFSET + InputCommand.f.throttle.offset, throttle, true);
+      dv.setFloat32(SAB_CMD_OFFSET + InputCommand.f.brake.offset, brake, true);
       dv.setFloat32(SAB_CMD_OFFSET + InputCommand.f.steer.offset, steer, true);
       if (press) dv.setUint32(SAB_CMD_OFFSET + InputCommand.f.flags.offset, INPUT_FLAG.TOGGLE_AERO, true);
       drive.world!.step_500hz(image, 25);
