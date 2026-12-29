@@ -13,6 +13,7 @@ import {
   RACE_MINUTE_OPTIONS,
   RACE_START_LABELS,
   raceOpponentCap,
+  type AiCars,
   type AiGridOrder,
   type PlayerGridSlot,
   type RaceAggression,
@@ -30,7 +31,10 @@ import {
 } from "@/lib/sim/race-rules";
 import { QUALIFYING_MINUTES, type QualifyingMinutes } from "@/lib/sim/qualifying";
 import { shownKg } from "@/lib/sim/race-fuel";
+import { quickRaceCars } from "@/lib/sim/race-field-cars";
 import { v4RaceFuelShort } from "@/lib/sim/v4-race-fuel";
+import { carById, type CarId } from "@/lib/cars/car-registry";
+import { hasClassmates } from "@/lib/cars/race-groups";
 import { activeGridCap, v4FieldRequested } from "@/lib/sim/v4-realism";
 import { mobileClassGpu } from "@/lib/vr/headset";
 import { useUnits } from "@/lib/settings/ui-prefs";
@@ -73,8 +77,11 @@ export interface RaceRulesProps {
   qualifyingFirst?: number;
   /** Circuit length in metres, for the race distance under Laps */
   trackLengthM?: number;
-  /** The player's car, the whole field's in a V4 race: its vehicle model and name, for whether Fuel use fits its tank. `own`: on physics of its own */
-  car?: { vehicle: VehicleModelId; title: string; own?: boolean };
+  /**
+   * The player's car, the field's too unless it races the cars of its class: its vehicle model and name, for whether Fuel
+   * use fits its tank. `own`: on physics of its own
+   */
+  car?: { id: CarId; vehicle: VehicleModelId; title: string; own?: boolean };
   /** Automatic gearbox disables manual clutch starts */
   autoGearbox?: boolean;
   /**
@@ -86,6 +93,10 @@ export interface RaceRulesProps {
   extraFieldRows?: React.ReactNode;
   className?: string;
 }
+
+type FuelShort = NonNullable<ReturnType<typeof v4RaceFuelShort>> & { title: string };
+/** Of two cars whose tanks are too small for a race, the one that gets less far */
+const shorter = (a: FuelShort | null, b: FuelShort): FuelShort | null => (a && a.lapsPossible <= b.lapsPossible ? a : b);
 
 /** "26.7 km" in the player's units */
 export function useRaceDistance(laps: number, trackLengthM: number | undefined): string | null {
@@ -137,9 +148,21 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
   };
   // A distance longer than a tank runs without Fuel use (no fuel goes in during a race): said here, where it can be
   // changed. V4's own cars only: a TS race, and one in a car with physics of its own, says it on its grid
-  const fuelShort = car && !car.own && v4Races() ? v4RaceFuelShort(setup, car.vehicle, trackLengthM) : null;
   const opponentCap = currentOpponentCap();
   const effectiveOpponents = Math.min(setup.opponents, opponentCap);
+  /** The cars in the field, the player's first */
+  const fieldCars = car ? [...new Set([car.id, ...quickRaceCars(car.id, setup.aiCars, effectiveOpponents)])] : [];
+  // With several cars in the field, the one that gets the least far on its tank decides (`fillRaceFuel`)
+  const fuelShort =
+    car && !car.own && v4Races()
+      ? fieldCars
+          .flatMap((id) => {
+            const { physics, title } = id === car.id ? { physics: car.vehicle, title: car.title } : carById(id);
+            const short = v4RaceFuelShort(setup, physics, trackLengthM);
+            return short ? [{ ...short, title }] : [];
+          })
+          .reduce<ReturnType<typeof shorter>>(shorter, null)
+      : null;
   const opponentOptions = opponentCounts(opponentCap).map((n) => ({ id: String(n), label: tx("opponents", { count: n }) }));
   // Pause with the switch at hand (not online, not on a hill climb): one row says whether there is a field and how big
   const canSwitch = pause && onToggleAiOpponents !== undefined;
@@ -343,12 +366,12 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
           ) : undefined
         }
       >
-        {fuelShort && car
+        {fuelShort
           ? tx("fuelTooLong", {
               need: shownKg(fuelShort.needKg, "up"),
               tank: shownKg(fuelShort.tankKg, "down"),
               laps: fuelShort.lapsPossible,
-              car: car.title,
+              car: fuelShort.title,
             })
           : null}
       </StatusBanner>
@@ -374,6 +397,21 @@ export const RaceRules: React.FC<RaceRulesProps> = ({
               className="w-32"
             />
           </SettingRow>
+          {car && hasClassmates(car.id) ? (
+            <SettingRow
+              label={tx("aiCars")}
+              hint={racing ? tx("restartRace") : setup.aiCars === "class" ? tx("aiCarsHint", { cars: fieldCars.slice(1).map((id) => carById(id).title).join(", ") }) : undefined}
+            >
+              <Segmented<AiCars>
+                options={[
+                  { id: "same", label: tx("aiCarsSame") },
+                  { id: "class", label: tx("aiCarsClass") },
+                ]}
+                value={setup.aiCars}
+                onChange={(aiCars) => onChange({ aiCars })}
+              />
+            </SettingRow>
+          ) : null}
           {onChangeAiSkill ? (
             <SettingRow label={tx("aiLevel")}>
               <Slider

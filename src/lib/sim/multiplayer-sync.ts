@@ -86,6 +86,7 @@ import {
   type RoomSessionInfo,
   type VehicleRule,
 } from '@/lib/net/wire';
+import type { CarId } from '@/lib/cars/car-registry';
 import { roomAiRoster } from '@/lib/sim/room-ai-roster';
 import { getOrCreateDriverKey } from '@/lib/net/driver-key';
 import { carPhysicsVersion } from '@/lib/sim/lap-types';
@@ -135,6 +136,8 @@ export interface InterpolatedPeerState {
   customLivery?: CustomLiveryColors;
   /** Car model to render (undefined: the AMR / F1Physics2026 car, as the AI field drives) */
   vehicle?: VehicleModelId;
+  /** An AI race's car: the very car to draw and hear, where two share a `vehicle`. Never on the wire: absent, the model's own car */
+  carId?: CarId;
   /** Sender's circuit, when it reports one */
   trackId?: string;
   position: THREE.Vector3;

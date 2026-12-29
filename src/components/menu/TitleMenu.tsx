@@ -164,6 +164,8 @@ export interface TitleMenuProps extends PauseMenuProps {
   onDrive: () => void;
   /** Starts the AI race (from the race setup panel's Start race) */
   onRaceAi: () => void;
+  /** The race setup has opened: what its race needs can be fetched ahead (the same function until the session changes) */
+  onRaceSetupOpen?: () => void;
   /** Out on a free-roam map, loaded first when it isn't the one loaded; the circuit picked stays the player's next one */
   onFreeRoam?: (trackId: string) => void;
   onControls: () => void;
@@ -1031,7 +1033,7 @@ const InputHint: React.FC<{ pad: PadState | undefined }> = ({ pad }) => {
  * (rail, panel, sliders), LB / RB switch panels and Ⓑ steps back out.
  */
 export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
-  const { firstRun, onDrive, onRaceAi, onControls, trackId = DEFAULT_TRACK_ID, onSelectTrack } = props;
+  const { firstRun, onDrive, onRaceAi, onRaceSetupOpen, onControls, trackId = DEFAULT_TRACK_ID, onSelectTrack } = props;
   const track = getTrackInfo(trackId);
   // Back from Controls or a circuit load: the panel the player was on (read once; a StrictMode re-run must see it too)
   const [resume] = useState(() => (props.initialPanel ? null : peekResume(trackId)));
@@ -1501,6 +1503,9 @@ export const TitleMenu: React.FC<TitleMenuProps> = (props) => {
   };
   // Menu / Start is the screen's main action: the race on the race setup, Drive on the title screen
   const raceOpen = panel === "race" && Boolean(props.onChangeRaceSetup);
+  useEffect(() => {
+    if (raceOpen) onRaceSetupOpen?.();
+  }, [raceOpen, onRaceSetupOpen]);
   useFocusNav(rootRef, {
     enabled: !showroomOpen,
     onBack: back,
