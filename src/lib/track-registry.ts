@@ -82,6 +82,12 @@ export const CIRCUIT_QUALITY_META: Record<CircuitQuality, CircuitQualityMeta> = 
   },
 };
 
+/** What a circuit marked `community` is called and what that means, beside its grade (the badge is CommunityBadge) */
+export const CIRCUIT_COMMUNITY_META = {
+  get filterLabel() { return tx("game.circuitCommunity.filter"); },
+  get description() { return tx("game.circuitCommunity.detail"); },
+};
+
 /** The mod package a circuit or car comes from (src/lib/mods) */
 export interface ModOrigin {
   /** `author.name` */
@@ -110,6 +116,11 @@ export interface TrackInfo {
   type?: CircuitType;
   /** Where its model comes from (index.json) */
   quality: CircuitQuality;
+  /**
+   * One of the players built it for LibreCorsa and sent it in (a pull request), which its cards say beside the grade.
+   * Not for a circuit released for another sim and ported here: its modder is credited, with no badge.
+   */
+  community?: boolean;
   /**
    * The time of day a session starts at here until the player picks one: "night" for a circuit raced under lights.
    * Read through `trackDefaultTimeOfDay`, which checks it.
@@ -214,6 +225,9 @@ export const circuitType = (t: TrackInfo): CircuitType =>
 /** Who made a circuit's model, for the circuit browser's Modder filter: its credited author, else LibreCorsa itself */
 export const LIBRECORSA_MODDER = "LibreCorsa";
 export const circuitModder = (t: Pick<TrackInfo, "credit">): string => t.credit?.author ?? LIBRECORSA_MODDER;
+
+/** A venue one of the players built for LibreCorsa (`community`) */
+export const isCommunityVenue = (v: { layouts: readonly Pick<TrackInfo, "community">[] }): boolean => v.layouts.some((l) => l.community === true);
 
 /** One venue in the circuit browser: its layouts (Daytona's oval and road course) share a card */
 export interface CircuitVenue {
