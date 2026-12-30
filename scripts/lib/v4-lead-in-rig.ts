@@ -12,7 +12,7 @@ import { MessageChannel } from "node:worker_threads";
 import "three/webgpu";
 import * as THREE from "three";
 import { LeadIn } from "../../src/lib/sim/lead-in";
-import { headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "../../src/lib/sim/lead-in-drive";
+import { cornerSpeedMs, headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "../../src/lib/sim/lead-in-drive";
 import { DEFAULT_PLAYER_SETTINGS } from "../../src/lib/settings/player-settings";
 import { CarPoseFrame, HudFrame, MAX_GRID_CARS, SAB_HUD_OFFSET, SAB_POSES_OFFSET, SimSharedHeader } from "../../src/lib/sim/transport/abi";
 import { detectWasmCapabilities } from "../../src/lib/sim/transport/wasm-loader";
@@ -235,18 +235,21 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
   };
 
   /** The countdown for the car just put down rolling, as drive-session.ts's `startLeadIn` */
-  const startLeadIn = () => {
+  const startLeadIn = (corner = false) => {
     const startS = car.sMeters;
     const speedMs = Math.abs(car.telemetry.speedMs);
     const today = { x: car.worldPosition.x, z: car.worldPosition.z, yawRad: headingOf(car.worldQuaternion), speedMs, s: startS };
+    let aiMs = speedMs;
     if (drawn) place = null;
     else {
-      place = leadInPlace(c.track, { vehicleId: vehicle, racingLineId: line }, startS, speedMs);
+      const driven = { vehicleId: vehicle, racingLineId: line };
+      aiMs = corner ? cornerSpeedMs(c.track, driven, startS, speedMs) : speedMs;
+      place = leadInPlace(c.track, driven, startS, aiMs);
       car.restorePose!({ ...place, keepLap: true });
     }
     play.respawn();
     leadIn.start();
-    if (!drawn) drive.start(speedMs);
+    if (!drawn) drive.start(aiMs);
     return { today, place };
   };
   /** A flying lap's put-down (`putDownFlying`) */
@@ -263,7 +266,7 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
     drive.stop();
     autopilot = false;
     car.teleportToTurn(turn);
-    return startLeadIn();
+    return startLeadIn(true);
   };
 
   return {

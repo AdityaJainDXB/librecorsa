@@ -189,6 +189,22 @@ async function onV4(): Promise<void> {
   check("a turned wheel unwinds to a centred stick without a step", turned > 0.02 && unwind < 0.2 * turned, `${turned.toFixed(3)} at GO, ${unwind.toFixed(4)} a frame`);
 }
 
+/** Spielberg's turn 5: its practice starts in a hard bend whose line runs out to the road's edge */
+async function cornerPractice(): Promise<void> {
+  console.log("A practised corner");
+  const circuit = existsSync(path.resolve(loadGlueFiles.wasm)) ? loadCircuit("spielberg") : null;
+  if (!circuit) return void console.log("  SKIP  needs public/wasm (scripts/build-wasm.sh) and Spielberg (npm run fetch-dev-content)");
+  circuit.activate();
+  const rig = await startLeadInRig(circuit, "lc26");
+  const flying = rig.putDown().today.speedMs;
+  check("the flying lap's run-up still ends at its start speed", rig.drive.capMs === flying, `${(flying * 3.6).toFixed(1)} km/h`);
+  let startMs = 0;
+  const run = await attempt(rig, () => DT, 0, () => (startMs = rig.putCorner(5).today.speedMs));
+  check("the corner's ends slower than its start speed", rig.drive.capMs < startMs, `${(rig.drive.capMs * 3.6).toFixed(0)} of ${(startMs * 3.6).toFixed(0)} km/h`);
+  check("... every wheel inside the track at GO", run.go.offM <= 0, `${run.go.offM.toFixed(2)} m past`);
+  await rig.close();
+}
+
 function session(): void {
   console.log("drive-session.ts");
   const src = readFileSync(path.resolve("src/lib/drive-session.ts"), "utf8");
@@ -203,6 +219,7 @@ async function main(): Promise<void> {
   handOver();
   await phases();
   await onV4();
+  await cornerPractice();
   session();
   if (failures.length) {
     console.error(`\n${failures.length} failed: ${failures.join("; ")}`);

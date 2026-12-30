@@ -165,7 +165,7 @@ import { followedCarOvertakingRules } from "@/lib/sim/replay-focus-rules";
 import { damageStatusOf, PlayerDamageFeed, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M, repairPlayerDamage } from "@/lib/sim/player-damage";
 import { COOL_DOWN_CAP_MS, CoolDown } from "@/lib/sim/cool-down";
 import { LeadIn, leadInBackM, leadInRunUp, leadInShown } from "@/lib/sim/lead-in";
-import { headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "@/lib/sim/lead-in-drive";
+import { cornerSpeedMs, headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "@/lib/sim/lead-in-drive";
 import { LeadInPose } from "@/lib/render/lead-in-pose";
 import { PodiumDirector, type PodiumView } from "@/lib/render/podium-shot";
 import { racingLineShown } from "@/lib/render/racing-line-shown";
@@ -1647,9 +1647,10 @@ export class DriveSession {
     const leadDrive = new LeadInDrive();
     /**
      * The driven run-up: where the car is put down for it, where the flying lap would have it (a run-up the AI cannot
-     * drive goes back there), and whether it crosses the line, so a lap starts with the AI driving
+     * drive goes back there), the speed the AI drives to, and whether it crosses the line, so a lap starts with the AI
+     * driving
      */
-    type DrivenRunUp = { place: LeadInPlace; start: { x: number; z: number; yawRad: number; speedMs: number; s: number }; crossesLine: boolean };
+    type DrivenRunUp = { place: LeadInPlace; start: { x: number; z: number; yawRad: number; speedMs: number; s: number }; capMs: number; crossesLine: boolean };
     let leadRunUp: DrivenRunUp | null = null;
     const leadInPose = new LeadInPose();
     /** How far back the car is drawn by the countdown left (`leadInRunUp`) */
@@ -1701,23 +1702,26 @@ export class DriveSession {
       physics.restorePose!({ ...run.place, keepLap: true });
       leadRunUp = run;
       leadIn.start();
-      leadDrive.start(run.start.speedMs);
+      leadDrive.start(run.capMs);
       cameraRig.reset();
       wheelFfb.stop();
     };
-    /** The countdown for the car just put down rolling */
-    const startLeadIn = () => {
+    /** The countdown for the car just put down rolling; `corner`: for a corner practised, not a flying lap */
+    const startLeadIn = (corner = false) => {
       endLeadIn();
       const speedMs = Math.abs(physics.telemetry.speedMs);
       // (a point-to-point road's flying lap is a standing start)
       if (!(speedMs > 0)) return;
       const startS = physics.sMeters;
       if (v4Requested && physics.restorePose && v4Play?.failed == null) {
-        const place = leadInPlace(track, { vehicleId: vehicleNow, racingLineId: physics.racingLineId }, startS, speedMs);
+        const driven = { vehicleId: vehicleNow, racingLineId: physics.racingLineId };
+        // (a corner's run-up is slower where the AI would otherwise leave the road with it)
+        const capMs = corner ? cornerSpeedMs(track, driven, startS, speedMs) : speedMs;
+        const place = leadInPlace(track, driven, startS, capMs);
         if (leadInWanted(place.backM)) {
           const at = physics.worldPosition;
           const start = { x: at.x, z: at.z, yawRad: headingOf(physics.worldQuaternion), speedMs, s: startS };
-          startDrivenRunUp({ place, start, crossesLine: place.backM > startS });
+          startDrivenRunUp({ place, start, capMs, crossesLine: place.backM > startS });
           return;
         }
       }
@@ -5709,7 +5713,7 @@ export class DriveSession {
       // Corner practice leaves the race: the field would otherwise lose track of the player's distance
       if (raceNow().kind === "ai") this.setRace({ kind: "practice" });
       physics.teleportToTurn(turnNumber);
-      startLeadIn();
+      startLeadIn(true);
     };
     /** A room's qualifying placed the car in this box (`placeForQualifying`): the crew's box until the session ends */
     let qualifyingBox: { slot: number; count: number } | null = null;

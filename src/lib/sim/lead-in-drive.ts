@@ -97,6 +97,44 @@ export function leadInPlace(
 export const headingOf = (q: { x: number; y: number; z: number; w: number }): number =>
   Math.atan2(2 * (q.x * q.z + q.w * q.y), 1 - 2 * (q.x * q.x + q.y * q.y));
 
+/** A racing line further out than this share of the road's half width runs off it, onto the kerb */
+const WIDE_LINE_SHARE = 1.05;
+/** ... a bend the car takes harder than this (m/s² across it) is one it takes at its limit */
+const HARD_BEND_MS2 = 30;
+/** ... and the share of a practised corner's start speed its run-up is driven at after both */
+const WIDE_START_SHARE = 0.93;
+/** How far back from the start the line, and the bend, are looked for (m) */
+const WIDE_LINE_BACK_M = 60;
+const HARD_BEND_BACK_M = 150;
+
+/**
+ * The speed (m/s) a practised corner's run-up is driven to, `startSpeedMs` being the corner's own start. Where the car
+ * comes out of a bend taken at its limit with the line running off the road, V4's AI, put down in it, runs wider than its
+ * line and would hand the car over with a wheel past the track limit: it is driven slower there. A flying lap's start is
+ * never changed
+ */
+export function cornerSpeedMs(
+  track: BuiltTrackData,
+  car: { vehicleId?: VehicleModelId; racingLineId?: RacingLineId },
+  startS: number,
+  startSpeedMs: number
+): number {
+  const L = track.totalLengthM;
+  const line = car.racingLineId ?? "f1";
+  const wrap = (s: number) => ((s % L) + L) % L;
+  const pace = ownPaceFor(track, car.vehicleId, line);
+  let hard = false;
+  let wide = false;
+  for (let back = 0; back <= HARD_BEND_BACK_M && !(hard && wide); back += 2) {
+    const at = wrap(startS - back);
+    const sample: TrackSamplePoint = track.getSampleAtDistance(at);
+    const ms = pace ? ownSpeedAt(pace, at) : sample.optimalSpeedKmh / 3.6;
+    hard ||= ms * ms * Math.abs(sample.curvature ?? 0) > HARD_BEND_MS2;
+    wide ||= back <= WIDE_LINE_BACK_M && Math.abs(aiLineOffsetM(sample, line)) > (WIDE_LINE_SHARE * sample.width) / 2;
+  }
+  return hard && wide ? WIDE_START_SHARE * startSpeedMs : startSpeedMs;
+}
+
 /** The pedals (0..1) and steering (−1..1, + right) a car is driven by */
 export interface LeadInPedals {
   throttle: number;
@@ -157,7 +195,7 @@ export type LeadInPhase = "off" | "arming" | "counting" | "handover";
 
 export class LeadInDrive {
   phase: LeadInPhase = "off";
-  /** The AI goes no faster than this (m/s): the speed the flying lap starts at */
+  /** The AI goes no faster than this (m/s): the speed the run-up ends at */
   capMs = Number.NaN;
   private waitedS = 0;
   private fromStep = Number.NaN;
