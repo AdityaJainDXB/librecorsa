@@ -165,6 +165,7 @@ import { followedCarOvertakingRules } from "@/lib/sim/replay-focus-rules";
 import { damageStatusOf, PlayerDamageFeed, PLAYER_HALF_LENGTH_M, PLAYER_HALF_WIDTH_M, repairPlayerDamage } from "@/lib/sim/player-damage";
 import { COOL_DOWN_CAP_MS, CoolDown } from "@/lib/sim/cool-down";
 import { LeadIn, leadInBackM, leadInRunUp, leadInShown } from "@/lib/sim/lead-in";
+import { cornerSpeedMs, headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "@/lib/sim/lead-in-drive";
 import { LeadInPose } from "@/lib/render/lead-in-pose";
 import { PodiumDirector, type PodiumView } from "@/lib/render/podium-shot";
 import { racingLineShown } from "@/lib/render/racing-line-shown";
@@ -1638,10 +1639,19 @@ export class DriveSession {
     // polish:B the cool-down lap after the player's flag: the autopilot has the car, the player's inputs are ignored
     const coolDown = new CoolDown();
     /**
-     * A flying lap's lead-in (lead-in.ts): the car is held where the flying lap puts it down while it is drawn coming
-     * there and the HUD counts 3, 2, 1, GO, the player's inputs ignored and a wheel's force feedback limp, then faded in
+     * A flying lap's lead-in (lead-in.ts): the car comes to where the flying lap starts while the HUD counts 3, 2, 1,
+     * GO, the player's inputs ignored and a wheel's force feedback limp, then faded in. On V4 it is driven there by V4's
+     * AI (lead-in-drive.ts); where that cannot be, it is held there and only drawn coming
      */
     const leadIn = new LeadIn();
+    const leadDrive = new LeadInDrive();
+    /**
+     * The driven run-up: where the car is put down for it, where the flying lap would have it (a run-up the AI cannot
+     * drive goes back there), the speed the AI drives to, and whether it crosses the line, so a lap starts with the AI
+     * driving
+     */
+    type DrivenRunUp = { place: LeadInPlace; start: { x: number; z: number; yawRad: number; speedMs: number; s: number }; capMs: number; crossesLine: boolean };
+    let leadRunUp: DrivenRunUp | null = null;
     const leadInPose = new LeadInPose();
     /** How far back the car is drawn by the countdown left (`leadInRunUp`) */
     let leadInTable: Float64Array = new Float64Array(1);
@@ -1651,19 +1661,21 @@ export class DriveSession {
     let leadInOnV4 = false;
     const leadInAt: TrackProjectionResult = { sample: createTrackSampleBuffer(), s: 0, lateralOffset: 0, distSq: 0 };
     /**
-     * The lead-in holds the car once V4 has the one put down. Until then the frames run as without a countdown, which
-     * drives the new car a few metres, braking: GO's car is the flying start's own, so are its times
+     * A driven lead-in holds the car until V4's AI has it, so its run-up is the same every time. A drawn one holds it
+     * once V4 has the one put down: until then the frames run as without a countdown, which drives the new car a few
+     * metres, braking, so GO's car is the flying start's own, and so are its times
      */
-    const leadHolds = (): boolean => leadIn.active && (v4Play === null || v4Play.carPoseLive);
+    const leadHolds = (): boolean => leadIn.active && (leadDrive.phase === "arming" || (leadDrive.phase === "off" && (v4Play === null || v4Play.carPoseLive)));
     /**
      * No lead-in in an online room (the others would see the car held on the road), or on a point-to-point road from
      * nearer its start than the car is drawn coming from (`backM`)
      */
     const leadInWanted = (backM: number): boolean =>
       !(track.pointToPoint && backM >= physics.sMeters) && !isInOnlineRoom(multiplayerSync.status, peersOnTrack);
-    /** The car is the driver's now: GO, or anything that moved it */
+    /** The countdown and its driven run-up are over: the car was moved, or the drive left practice */
     const endLeadIn = () => {
       leadIn.reset();
+      leadDrive.stop();
       leadInShown.set(null);
     };
     /**
@@ -1674,13 +1686,8 @@ export class DriveSession {
       physics.resetToStartGrid(true, 0, undefined, false, fair);
       startLeadIn();
     };
-    /** The countdown for the car just put down rolling */
-    const startLeadIn = () => {
-      endLeadIn();
-      const speedMs = Math.abs(physics.telemetry.speedMs);
-      const runUp = leadInRunUp(track, physics.sMeters, speedMs);
-      // (a point-to-point road's flying lap is a standing start)
-      if (!(speedMs > 0) || !leadInWanted(runUp[runUp.length - 1])) return;
+    /** The countdown and the car's run-up drawn, the car held where it is */
+    const startDrawnRunUp = (runUp: Float64Array) => {
       leadIn.start();
       leadInTable = runUp;
       leadInPose.begin(track, physics.sMeters, physics.racingLineId ?? "f1");
@@ -1688,6 +1695,46 @@ export class DriveSession {
       cameraRig.reset();
       // (the wheel limp from here, whatever the last frame's force was)
       wheelFfb.stop();
+    };
+    /** The car put down behind the flying lap's start, and the countdown with V4's AI to drive it there */
+    const startDrivenRunUp = (run: DrivenRunUp) => {
+      // (the car's placement is followed by `endLeadIn`: the countdown is started after it)
+      physics.restorePose!({ ...run.place, keepLap: true });
+      leadRunUp = run;
+      leadIn.start();
+      leadDrive.start(run.capMs);
+      cameraRig.reset();
+      wheelFfb.stop();
+    };
+    /** The countdown for the car just put down rolling; `corner`: for a corner practised, not a flying lap */
+    const startLeadIn = (corner = false) => {
+      endLeadIn();
+      const speedMs = Math.abs(physics.telemetry.speedMs);
+      // (a point-to-point road's flying lap is a standing start)
+      if (!(speedMs > 0)) return;
+      const startS = physics.sMeters;
+      if (v4Requested && physics.restorePose && v4Play?.failed == null) {
+        const driven = { vehicleId: vehicleNow, racingLineId: physics.racingLineId };
+        // (a corner's run-up is slower where the AI would otherwise leave the road with it)
+        const capMs = corner ? cornerSpeedMs(track, driven, startS, speedMs) : speedMs;
+        const place = leadInPlace(track, driven, startS, capMs);
+        if (leadInWanted(place.backM)) {
+          const at = physics.worldPosition;
+          const start = { x: at.x, z: at.z, yawRad: headingOf(physics.worldQuaternion), speedMs, s: startS };
+          startDrivenRunUp({ place, start, capMs, crossesLine: place.backM > startS });
+          return;
+        }
+      }
+      const runUp = leadInRunUp(track, startS, speedMs);
+      if (leadInWanted(runUp[runUp.length - 1])) startDrawnRunUp(runUp);
+    };
+    /** The AI cannot drive this car or circuit: the car back at the flying lap's start, its run-up only drawn */
+    const fallBackToDrawnRunUp = () => {
+      const run = leadRunUp;
+      endLeadIn();
+      if (run === null || !physics.restorePose) return;
+      physics.restorePose({ ...run.start, keepLap: true });
+      startDrawnRunUp(leadInRunUp(track, run.start.s, run.start.speedMs));
     };
     /** The boost latch, for the frame loop and the HUD at once */
     const setLatch = (boostLatch: boolean) => this.publish({ boostLatch });
@@ -2875,7 +2922,7 @@ export class DriveSession {
      * preset, TC / ABS dials, steering assist or gearbox and clutch automation changed. With no clutch bound the clutch
      * is automatic, as on the TS car (`inputs.clutchBound === false`)
      */
-    const v4Aids = { at: -Infinity, vehicle: "", own: null as CarSimProfile | null, preset: "", tc: -1, tc2: -1, tcSlip: -1, abs: -1, pad: null as unknown, kb: null as unknown, padAssist: false, shift: false, clutch: false };
+    const v4Aids = { at: -Infinity, vehicle: "", own: null as CarSimProfile | null, preset: "", tc: -1, tc2: -1, tcSlip: -1, abs: -1, pad: null as unknown, kb: null as unknown, padAssist: false, shift: false, clutch: false, ai: false };
     /** The dials last given V4 (`serializeLiveControlsJson`) */
     let v4LiveJson = "";
     /** V4 has been sent a brake bias, which it keeps from there on */
@@ -2895,15 +2942,19 @@ export class DriveSession {
     };
     const syncV4DriverAids = (nowMs: number, clutchBound: boolean) => {
       if (!v4Play) return;
-      // A clutch bound or unbound counts at once (a start may hang on it), the rest twice a second
-      if (nowMs - v4Aids.at < 500 && (physics.autoClutch || physics.autoGearbox || !clutchBound) === v4Aids.clutch) return;
+      // A lead-in's AI changes gear through the car's automatic box, whatever the player's: theirs again from GO
+      const ai = leadDrive.driving;
+      // A clutch bound or unbound counts at once (a start may hang on it), as does the AI taking or leaving the car; the
+      // rest twice a second
+      if (nowMs - v4Aids.at < 500 && (ai || physics.autoClutch || physics.autoGearbox || !clutchBound) === v4Aids.clutch && ai === v4Aids.ai) return;
       v4Aids.at = nowMs;
       const st = physics.getLiveTunerState?.();
       if (!st) return;
       syncV4LiveControls(st);
-      const shift = physics.autoGearbox;
-      const clutch = physics.autoClutch || physics.autoGearbox || !clutchBound;
+      const shift = ai || physics.autoGearbox;
+      const clutch = ai || physics.autoClutch || physics.autoGearbox || !clutchBound;
       const a = v4Aids;
+      a.ai = ai;
       if (
         a.vehicle === vehicleNow &&
         a.own === ownNow &&
@@ -5662,7 +5713,7 @@ export class DriveSession {
       // Corner practice leaves the race: the field would otherwise lose track of the player's distance
       if (raceNow().kind === "ai") this.setRace({ kind: "practice" });
       physics.teleportToTurn(turnNumber);
-      startLeadIn();
+      startLeadIn(true);
     };
     /** A room's qualifying placed the car in this box (`placeForQualifying`): the crew's box until the session ends */
     let qualifyingBox: { slot: number; count: number } | null = null;
@@ -10151,10 +10202,19 @@ export class DriveSession {
         },
         driving ? dtSeconds : 0
       );
-      // A flying lap's lead-in: the car is held until GO, then it is the driver's (it ends with the run, and outside
-      // practice). Counted in driving time, and only once the car is there to be seen: a pause, a menu or a replay waits
+      // A flying lap's lead-in: the car is the driver's from GO (it ends with the run, and outside practice). Driven, it
+      // is counted in the sim's own time, so GO is where the AI's run-up ends; drawn, in driving time once the car is
+      // there to be seen. A pause, a menu or a replay waits either way
       if (leadIn.active && raceNow().kind !== "practice") endLeadIn();
-      const leadGo = leadIn.update(driving && v4Reads() ? dtSeconds : 0);
+      // (the AI has the car: not the autopilot's, which would mark the lap as its own)
+      if (leadIn.active) physics.aiAutopilot = false;
+      const leadDriven = leadDrive.driving;
+      const leadGo = leadIn.update(!driving ? 0 : leadDriven ? leadDrive.elapsedS(v4Play) : v4Reads() ? dtSeconds : 0);
+      if (leadGo && leadDriven) {
+        leadDrive.go(v4CarTel);
+        // (the AI drove up to this frame, so the whole of it is the driver's)
+        leadIn.driverDtS = dtSeconds;
+      }
       const leadHeld = leadHolds();
       /** What the car is stepped by: nothing while it is held, on the GO frame what is left of the frame after GO */
       const carDtS = leadHeld ? 0 : leadGo ? leadIn.driverDtS : dtSeconds;
@@ -10378,14 +10438,16 @@ export class DriveSession {
           const lobbyTrack = multiplayerSync.lobby?.settings.trackId;
           const roomQuali = !mpRace && !aiField && !quali && (!lobbyTrack || lobbyTrack === trackId) && multiplayerSync.activeQualifying !== null;
           const alone = raceNow().kind === "practice" && !quali && !roomQuali && (freeRoam || !isInOnlineRoom(multiplayerSync.status, peersOnTrack));
-          v4DamageLevel = aiField ? aiField.damageLevel : mpRace ? (mpRace.start.rules?.damage ?? "off") : alone ? soloDamageLevel() : "off";
+          // (nothing the run-up's AI does counts against the player, its hits included)
+          v4DamageLevel = aiField ? aiField.damageLevel : mpRace ? (mpRace.start.rules?.damage ?? "off") : alone && !leadDrive.driving ? soloDamageLevel() : "off";
         }
         // V4's command goes out first, as soon as the frame's inputs are known: the worker steps it while the page does
         // the rest of the frame, and the draw takes its pose late (v4-draw-wait.ts)
         if (v4Play && driving) {
           syncV4DriverAids(nowMs, inputs.clutchBound !== false);
+          const leadInputs = coolDown.active ? null : leadDrive.inputs(inputs, v4CarTel, leadIn.driverShare);
           const v4Inputs = v4GridHold.inputsFor(
-            coolDown.active ? coolDown.inputs() : leadIn.active ? LEAD_IN_INPUTS : inputs,
+            coolDown.active ? coolDown.inputs() : (leadInputs ?? (leadIn.active ? LEAD_IN_INPUTS : inputs)),
             gridHeld ? "held" : carStepped || leadHeld ? "free" : "frozen",
             v4CarTel ? v4CarTel.speedKmh / 3.6 : 0,
             v4CarTel ? v4CarTel.gear !== 0 : false
@@ -10402,18 +10464,27 @@ export class DriveSession {
             const profile = ownNow ?? vehicleModelSpec(vehicleNow).simProfile;
             v4Steering.update(v4Inputs, carDtS, Math.abs(drivenSpeedMs()), physics.maxSteerAngleRad * (180 / Math.PI), assistSettings.keyboard, profile?.keyboardSteer);
           }
-          // The autopilot, and the cool-down with it, is V4's driver (nothing is asked of V4 until one is first wanted)
-          if (physics.aiAutopilot || v4DriverLink !== null) {
-            v4PlayerDriver().drivePlayer(
-              physics.aiAutopilot ? { vehicle: vehicleNow, line: physics.racingLineId ?? "f1", coolDownCapMs: coolDown.active ? COOL_DOWN_CAP_MS : null } : null,
-              v4Play.stats.spawns
-            );
+          // The autopilot, the cool-down with it and a lead-in's run-up are V4's driver (nothing is asked of V4 until one
+          // is first wanted)
+          if (physics.aiAutopilot || leadDrive.driving || v4DriverLink !== null) {
+            // (not for a lead-in until the car it put down is there: the driver goes on that one)
+            if (!leadDrive.driving || v4Play.spawnSettled) {
+              const line = physics.racingLineId ?? "f1";
+              v4PlayerDriver().drivePlayer(
+                leadDrive.driving
+                  ? { vehicle: vehicleNow, line, coolDownCapMs: null, capMs: leadDrive.capMs }
+                  : physics.aiAutopilot
+                    ? { vehicle: vehicleNow, line, coolDownCapMs: coolDown.active ? COOL_DOWN_CAP_MS : null }
+                    : null,
+                v4Play.stats.spawns
+              );
+            }
             // Standing with that driver at the wheel, past its own try to rejoin: back on the road, on its line
             // (a dry car is not stuck: it is out of the race's fuel, and putting it back would not get it going)
             const outOfFuel = aiFieldOf(raceNow())?.fuelUse === true && drivenTel().fuelKg <= 0;
             if (
               pilotRescue.step(dtSeconds, {
-                driven: v4Reads() && v4DriverLink!.drivesPlayer(v4Play.stats.spawns) && carStepped && !gridHeld && !playerPitLane() && !(drivenTel().race?.damage?.terminal ?? false) && !outOfFuel,
+                driven: v4Reads() && !leadIn.active && v4DriverLink?.drivesPlayer(v4Play.stats.spawns) === true && carStepped && !gridHeld && !playerPitLane() && !(drivenTel().race?.damage?.terminal ?? false) && !outOfFuel,
                 speedMs: drivenSpeedMs(),
                 others: pilotOthers(),
               })
@@ -10427,6 +10498,14 @@ export class DriveSession {
               console.info(`[sim] V4: the car stood ${PILOT_STUCK_S} s on its own driver; put back on the road at ${Math.round(s)} m`);
             }
           }
+          // The run-up's AI has the car: the sim counts its steps from here. A car spawned anew mid-count (a setup
+          // changed) starts over, one the AI cannot have gets the drawn run-up
+          const run = leadDrive.frame(v4Play, v4DriverLink, dtSeconds);
+          if (run === "restart" && leadRunUp) {
+            const again = leadRunUp;
+            endLeadIn();
+            startDrivenRunUp(again);
+          } else if (run === "failed") fallBackToDrawnRunUp();
           // Fallen through the ground: V4 has put it back at the edge of the hole it fell through, so on to the middle of
           // the road where it was before the fall, stopped, on the tyres it has. Not in a race against AI cars (V4 knows
           // their road and has it there already), nor on the grid, in the pit lane or after the flag
@@ -10956,6 +11035,12 @@ export class DriveSession {
           // the next state judged)
           const judged = driving && !leadIn.active && tailStateAheadMs() >= 0;
           if (!judged) trackLimitsWaitS = driving ? trackLimitsWaitS + simDtS : 0;
+          // (none of a lead-in's time is the player's: no limits time waits for GO, and the barrier time is judged from
+          // GO's own, as after a hand-over)
+          if (leadIn.active) {
+            trackLimitsWaitS = 0;
+            wallJudgedFromV4 = false;
+          }
           if (judged) {
             // V4's car while it is the one driven (its telemetry, place on the lap, pose and barrier time); the race's
             // standing stays the AI race's, which ranks the TS car
@@ -11141,12 +11226,19 @@ export class DriveSession {
         soloDamageLevel() !== "off";
       // (and every frame, the menus' too: a spawn before the drive takes it; the same as worked out before V4's command)
       v4DamageLevel = aiField ? aiField.damageLevel : mpRace ? (mpRace.start.rules?.damage ?? "off") : soloDamageOn() ? soloDamageLevel() : "off";
+      if (leadDrive.driving) v4DamageLevel = "off";
       // Laps: summary card, personal best (saved, and raced as the ghost) — practice only. While V4 drives the drawn car
       // they are V4's (its lap clock and the pose it published, of the last frame drawn): the TS car under V4 is a shadow on the same
       // inputs, off V4's line, and its laps are not the ones driven. No lap is recorded unless V4 drove it, and it is
       // marked so (`sim: "v4"`), which a board asks of every lap (`lapGoesOnBoards`). The first time V4 draws the car the
       // recorder starts over and V4's clock is on an out lap. While it draws none (the frames after a replay, or a car put
       // back) nothing is recorded: never the TS car's laps
+      // A lap that started while the run-up's AI drove (a corner practised just past the line) is not the player's
+      if (leadRunUp?.crossesLine && leadDrive.phase !== "off") {
+        v4Lap?.invalidate();
+        lapRecorder.invalidateCurrentLap();
+        physics.invalidateLap?.();
+      }
       const v4Laps = v4DrewCar && v4CarTel !== null && v4Lap !== null && v4LapAt.has;
       const lapsRun = driving && !freeRoam && !aiField && !mpRace && !quali && (v4DrewCar || !v4Requested);
       if (lapsRun && v4DrewCar && !lapsFromV4) {
@@ -12147,8 +12239,8 @@ export class DriveSession {
         v4Play?.setHudDriving(v4Drives);
         const v4Drawn = v4Play !== null && v4Drives && v4Play.drawnPose(v4Pos, v4Quat);
         if (v4Drawn) renderCarPos.copy(v4Pos);
-        // A flying lap's lead-in: the car is drawn further back along the line, coming to where it is held
-        const leadDrawn = leadIn.active && v4Drives;
+        // A drawn lead-in: the car is drawn further back along the line, coming to where it is held
+        const leadDrawn = leadIn.active && leadDrive.phase === "off" && v4Drives;
         if (leadDrawn) {
           leadInQuat.copy(v4Drawn ? v4Quat : physics.worldQuaternion);
           if (!v4Drawn) renderCarPos.copy(physics.worldPosition);
@@ -13489,7 +13581,7 @@ export class DriveSession {
           startupMonitor?.begin();
           // V4's pose read again last thing before the draw: the car (and a view riding on it) turned and moved onto it
           // (not while a lead-in draws the car further back than V4 holds it: it would be pulled up to the start)
-          if (v4DrewCar && v4LateNudge && v4Play && !leadIn.active) {
+          if (v4DrewCar && v4LateNudge && v4Play && !(leadIn.active && leadDrive.phase === "off")) {
             if (v4WaitOn) {
               const pressure = cpuPressure();
               v4DrawWait.plan(displayRate, !touchGraphics && governor.level === 0 && pressure !== "serious" && pressure !== "critical");

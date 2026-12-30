@@ -277,6 +277,12 @@ export const FIELD_CALLS: ReadonlySet<string> = new Set([
   "battery_shares",
 ]);
 
+/**
+ * The `fieldCall` this worker answers itself (lead-in-drive.ts): `hand_back_after(n)` takes the AI driver off the
+ * player's car after exactly `n` more steps, wherever in a command that falls, and answers the step it counts from
+ */
+export const HAND_BACK_CALL = "hand_back_after";
+
 function carIndex(v: unknown): number {
   const i = num(v, "carIdx");
   if (i !== (i | 0) || i < 0 || i >= MAX_GRID_CARS) throw new RequestError("bad-request", `carIdx ${i}`);
@@ -304,6 +310,8 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
   let autoStep = false;
   let carryS = 0;
   let lastCmdSeq = 0;
+  /** The steps left until the player's car's AI driver comes off (`HAND_BACK_CALL`); 0: none is to */
+  let handBackIn = 0;
   let dead: RequestError | null = null;
   let disposed = false;
   let queue: Promise<void> = Promise.resolve();
@@ -413,6 +421,20 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
     return tick;
   }
 
+  /** `ran` steps have run: with the last of those asked for, the player's car is the player's again */
+  function handBack(ran: number): void {
+    if (handBackIn <= 0) return;
+    handBackIn -= ran;
+    if (handBackIn > 0) return;
+    handBackIn = 0;
+    const w = world as unknown as { disable_ai_driver?: (car: number) => void };
+    try {
+      w.disable_ai_driver?.(0);
+    } catch {
+      // No car there any more: nothing to hand back
+    }
+  }
+
   /** Shared mode: the newest command into the image (all waiting ones are folded into it) */
   function takeCommand(): boolean {
     if (!sab || !sabU8 || sab.pendingCommands() === 0) return false;
@@ -435,9 +457,12 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
     carryS = Math.max(0, carryS - steps * FIXED_DT_S);
     const t0 = now();
     for (let left = steps; left > 0; ) {
-      const n = left > MAX_PIECE_STEPS ? PIECE_STEPS : left;
+      let n = left > MAX_PIECE_STEPS ? PIECE_STEPS : left;
+      // (a piece ends where the AI driver comes off)
+      if (handBackIn > 0 && handBackIn < n) n = handBackIn;
       run(n, left === steps, left > n);
       left -= n;
+      handBack(n);
     }
     const over = Math.min(now() - t0 - steps * FIXED_DT_S * 1000, SLOW_COMMAND_COUNT_MS);
     lagMs = Math.min(Math.max(lagMs + over, 0), SLOW_AFTER_MS);
@@ -596,6 +621,8 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
         const code = vehicleCode(m.vehicleCode);
         const [x, y, z, yaw, speed] = [num(m.x, "x"), num(m.y, "y"), num(m.z, "z"), num(m.yawRad, "yawRad"), num(m.speedMs, "speedMs")];
         call(() => w.spawn_car(car, code, x, y, z, yaw, speed));
+        // (a new car has no driver to take off)
+        if (car === 0) handBackIn = 0;
         return {};
       }
       case "fieldCall": {
@@ -603,6 +630,13 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
         // build has them (an older build answers `applied: false`, and the field runs without what it lacks)
         const w = need() as unknown as Record<string, unknown>;
         const name = typeof m.name === "string" ? m.name : "";
+        if (name === HAND_BACK_CALL) {
+          const n = Array.isArray(m.args) ? (m.args as unknown[])[0] : undefined;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1) throw new RequestError("bad-request", `${name}: steps ${String(n)}`);
+          if (typeof w.disable_ai_driver !== "function") return { applied: false };
+          handBackIn = n;
+          return { applied: true, result: Math.round(imageDv.getFloat64(SAB_HUD_OFFSET + HudFrame.f.sim_time_s.offset, true) / FIXED_DT_S) };
+        }
         if (!FIELD_CALLS.has(name)) throw new RequestError("bad-request", `no field call ${name}`);
         const args = Array.isArray(m.args) ? (m.args as unknown[]) : [];
         for (const a of args) {
@@ -614,6 +648,8 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
         call(() => {
           result = (fn as (...a: unknown[]) => unknown).apply(w, args);
         });
+        // (the page took the driver off itself, or the world went back in time)
+        if ((name === "disable_ai_driver" && args[0] === 0) || name === "snapshot_restore") handBackIn = 0;
         // (a run of numbers, `ai_plan_limits` or `tyre_radii_m`, goes as one: copied out of the wasm memory it may sit in)
         return { applied: true, result: typeof result === "number" || typeof result === "string" ? result : result instanceof Float32Array || result instanceof Float64Array ? result.slice() : null };
       }
@@ -638,7 +674,15 @@ export function createWasmWorkerCore(port: WorkerPortLike, deps: WasmWorkerDeps 
         const steps = num(m.steps, "steps");
         if (steps !== (steps | 0) || steps < 1 || steps > MAX_STEPS_PER_CALL) throw new RequestError("bad-request", `steps ${steps}`);
         takeCommand();
-        return { tickSeq: run(steps) };
+        // (in two parts where the AI driver comes off part way)
+        const first = handBackIn > 0 && handBackIn < steps ? handBackIn : steps;
+        let tickSeq = run(first, true, first < steps);
+        handBack(first);
+        if (first < steps) {
+          tickSeq = run(steps - first, false, false);
+          handBack(steps - first);
+        }
+        return { tickSeq };
       }
       case "v4Coverage": {
         const w = need();

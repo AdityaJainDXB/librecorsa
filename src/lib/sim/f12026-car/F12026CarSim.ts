@@ -3420,14 +3420,14 @@ export class F12026CarSim implements SimulatorCar {
   }
 
   /** Back on the ground at a recorded pose, rolling at its speed, with the tyres as they are now */
-  public restorePose(pose: { x: number; z: number; yawRad: number; speedMs: number; s?: number; lapCount?: number; outLap?: boolean; pitLane?: boolean }): void {
-    this.timesPutBack++;
+  public restorePose(pose: { x: number; z: number; yawRad: number; speedMs: number; s?: number; lapCount?: number; outLap?: boolean; pitLane?: boolean; keepLap?: boolean }): void {
+    if (!pose.keepLap) this.timesPutBack++;
     // Put back: the lap under way can't count. Restore recorded outLap state when supplied (so rewinding from lap 1
     // back onto the out-lap does not count the out-lap as a lap), otherwise preserve the current out-lap flag.
     if (pose.outLap !== undefined) this.lineCrossingStartsLap = pose.outLap;
     this.shortStartLap = false;
     this.atRestOnLine = false;
-    this.invalidateLap();
+    if (!pose.keepLap) this.invalidateLap();
     if (pose.lapCount !== undefined && Number.isFinite(pose.lapCount)) {
       this.telemetry.lapCount = Math.max(0, Math.floor(pose.lapCount));
     }
