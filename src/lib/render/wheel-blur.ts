@@ -106,7 +106,7 @@ function pictured(node: THREE.Object3D): boolean {
 export function attachWheelBlur(
   spin: THREE.Object3D,
   wheelName: string,
-  opts: { isLeft: boolean; tyreRadiusM: number; ownMaterials: boolean; colour?: readonly [number, number, number] }
+  opts: { isLeft: boolean; tyreRadiusM: number; ownMaterials: boolean; colour?: readonly [number, number, number]; ownBlur?: boolean }
 ): WheelBlur | null {
   let blurNode = spin.getObjectByName(`${wheelName}_RIMBLUR`) ?? null;
   // The model's blurred rim never draws at rest, nor at all with the blur off
@@ -118,7 +118,7 @@ export function attachWheelBlur(
   const hides = blurNode?.userData?.hides as string[] | undefined;
   const hidden = Array.isArray(hides) && hides.length > 0 ? new Set(hides) : null;
   // A flat disc is not this rim spinning: worked out from the rim instead, over the same parts
-  if (blurNode && !pictured(blurNode)) {
+  if (blurNode && (opts.ownBlur === false || !pictured(blurNode))) {
     blurNode.removeFromParent();
     blurNode = null;
   }
