@@ -296,7 +296,7 @@ export const CircuitBrowser: React.FC<{
           v.region,
           ...v.layouts.flatMap((l) => {
             const q = circuitQualityMeta(l);
-            return [l.layout, CIRCUIT_TYPE_LABELS[circuitType(l)], circuitModder(l), q.badge, q.filterLabel, l.community ? CIRCUIT_COMMUNITY_META.filterLabel : ""];
+            return [l.layout, CIRCUIT_TYPE_LABELS[circuitType(l)], circuitModder(l), q.badge, q.filterLabel, l.community ? `${CIRCUIT_COMMUNITY_META.filterLabel} ${l.community}` : ""];
           }),
         ].join(" ")
       }
@@ -355,7 +355,7 @@ export const CircuitBrowser: React.FC<{
           badges: (
             <>
               <TrackQualityBadge track={t} size="sm" />
-              {t.community ? <CommunityBadge size="sm" /> : null}
+              {t.community ? <CommunityBadge maker={t.community} size="sm" /> : null}
               {circuitType(t) === "hillclimb" ? (
                 <Badge size="sm" icon="trackHillClimb">
                   {tx("hillClimb")}
@@ -401,7 +401,7 @@ export const CircuitBrowser: React.FC<{
               </p>
               <span className="mt-1 flex flex-wrap gap-1.5">
                 <TrackQualityBadge track={t} size="sm" />
-                {t.community ? <CommunityBadge size="sm" /> : null}
+                {t.community ? <CommunityBadge maker={t.community} size="sm" /> : null}
                 {[...typesOf(v)].map((ty) => (
                   <Badge key={ty} size="sm" icon={ty === "hillclimb" ? "trackHillClimb" : ty === "freeroam" ? "freeRoam" : "trackCircuit"}>
                     {CIRCUIT_TYPE_LABELS[ty]}
