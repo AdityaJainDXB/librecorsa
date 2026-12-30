@@ -292,10 +292,24 @@ const BEHIND_INSET_M = 0.01;
  * are and show through the spokes; averaged in with them, they would close the rim into a plate.
  */
 export function behindRim(parts: readonly RimPart[], isLeft: boolean): Set<RimPart> {
-  const found = new Set<RimPart>();
+  if (parts.length < 2) return new Set();
+  const key = [isLeft ? "L" : "R", ...parts.map(partKey)].join(";");
+  let made = behinds.get(parts[0].mesh.geometry);
+  if (!made) behinds.set(parts[0].mesh.geometry, (made = new Map()));
+  let at = made.get(key);
+  if (!at) made.set(key, (at = findBehind(parts, isLeft)));
+  return new Set(at.map((i) => parts[i]));
+}
+
+const partKey = (part: RimPart) => `${part.mesh.geometry.uuid}|${part.toSpin.elements.map((v) => Math.round(v * 1000)).join(",")}`;
+/** Which parts lie behind, as places in the list: told once per model's wheel, as its looks are */
+const behinds = new WeakMap<THREE.BufferGeometry, Map<string, number[]>>();
+
+function findBehind(parts: readonly RimPart[], isLeft: boolean): number[] {
+  const found: number[] = [];
   const s = isLeft ? 1 : -1;
   const radius = rimReach(parts);
-  if (parts.length < 2 || !(radius > 0.05)) return found;
+  if (!(radius > 0.05)) return found;
   const v = new THREE.Vector3();
   // Each part's reach, and how far out along the axle its outer band comes (a disc's hat stands proud of its ring)
   const extent = parts.map((part) => {
@@ -332,9 +346,9 @@ export function behindRim(parts: readonly RimPart[], isLeft: boolean): Set<RimPa
         if (depth[row * GRID + col] !== -Infinity) covered++;
       }
     }
-    if (total && covered >= BEHIND_ROUND * total) found.add(part);
+    if (total && covered >= BEHIND_ROUND * total) found.push(k);
   });
-  return found.size === parts.length ? new Set() : found;
+  return found.length === parts.length ? [] : found;
 }
 
 function buildRim(parts: readonly RimPart[], options: RimOptions): RimLook | null {
@@ -536,11 +550,7 @@ export function rimLook(parts: readonly RimPart[], options: RimOptions): RimLook
     options.colour?.join(",") ?? "",
     ...parts.map((part) => {
       const materials = (Array.isArray(part.mesh.material) ? part.mesh.material : [part.mesh.material]) as THREE.MeshStandardMaterial[];
-      return [
-        part.mesh.geometry.uuid,
-        part.toSpin.elements.map((v) => Math.round(v * 1000)).join(","),
-        ...materials.map((m) => `${m.color?.getHex()}/${m.map?.source.uuid ?? ""}/${m.map?.source.version ?? ""}`),
-      ].join("|");
+      return [partKey(part), ...materials.map((m) => `${m.color?.getHex()}/${m.map?.source.uuid ?? ""}/${m.map?.source.version ?? ""}`)].join("|");
     }),
   ].join(";");
   let made = looks.get(parts[0].mesh.geometry);
