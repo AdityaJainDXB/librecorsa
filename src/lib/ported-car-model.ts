@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { disposeTree } from "@/lib/render/dispose-tree";
 import { placeholderMaterial } from "@/lib/render/placeholder-material";
-import { attachWheelBlur, disposeWheelBlur } from "@/lib/render/wheel-blur";
+import { attachWheelBlur, disposeWheelBlur, recolourWheelBlur } from "@/lib/render/wheel-blur";
 import { clone as cloneSkinned } from "three/examples/jsm/utils/SkeletonUtils.js";
 import { createGltfLoader } from "@/lib/render/gltf-loader";
 import { carTextureBudget, decodeImageAt } from "@/lib/render/car-texture-budget";
@@ -887,7 +887,11 @@ export function createPortedCarRig(options: PortedCarOptions): SimCarRig {
         })
       );
     }
-    return Promise.all(pending).then(() => undefined);
+    return Promise.all(pending).then(() => {
+      // A livery can repaint the rims: their blur is worked out from what is on them now
+      if (disposed || skin !== wearing) return;
+      for (const c of corners) if (c.blur) recolourWheelBlur(c.blur);
+    });
   };
 
   // The body it wears: the livery's own when it brings one (a season's team cars under one entry), else the car's
