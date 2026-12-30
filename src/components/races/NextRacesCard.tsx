@@ -96,10 +96,12 @@ const StartList: React.FC<Names & { rows: readonly SeriesStart[]; time: (ms: num
       {rows.map((r) => (
         <li key={r.fromMs} className="flex items-baseline gap-3 text-lc-ui">
           <span className="lc-mono shrink-0 text-lc-fog">{time(r.fromMs)}</span>
-          <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2.5">
+          <span className="flex min-w-0 flex-1 flex-col">
             <Clipped text={trackName(r.trackId)} className="truncate" />
-            <Clipped text={carTitle(r)} className="truncate text-lc-slate" />
-            {r.timeOfDay ? <span className="text-lc-fog">{rx("timeOfDay", { time: r.timeOfDay })}</span> : null}
+            <span className="flex min-w-0 items-baseline gap-2.5">
+              <Clipped text={carTitle(r)} className="min-w-0 truncate text-lc-slate" />
+              {r.timeOfDay ? <span className="shrink-0 text-lc-fog">{rx("timeOfDay", { time: r.timeOfDay })}</span> : null}
+            </span>
           </span>
         </li>
       ))}
