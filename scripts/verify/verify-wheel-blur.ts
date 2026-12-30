@@ -88,7 +88,9 @@ function opacityAt(disc: THREE.Mesh, r: number): number {
   const position = disc.geometry.getAttribute("position");
   const colour = disc.geometry.getAttribute("color");
   const spoke: [number, number][] = [];
-  for (let i = 0; i < position.count; i++) if (Math.abs(position.getZ(i)) < 1e-7 && position.getY(i) >= 0) spoke.push([position.getY(i), colour.getW(i)]);
+  const normal = disc.geometry.getAttribute("normal");
+  // (the face's own vertices: the barrel's face straight across the axle)
+  for (let i = 0; i < position.count; i++) if (Math.abs(position.getZ(i)) < 1e-7 && position.getY(i) >= 0 && normal.getX(i) !== 0) spoke.push([position.getY(i), colour.getW(i)]);
   spoke.sort((a, b) => a[0] - b[0]);
   for (let i = 1; i < spoke.length; i++) {
     const [ra, a] = spoke[i - 1];
@@ -168,6 +170,9 @@ const colourAt = (mesh: THREE.Mesh, r: number): THREE.Vector3 => {
   const lipColour = colourAt(rim, 0.225);
   const spokeColour = colourAt(rim, 0.14);
   check("The lip is the lip's colour, the spokes theirs", lipColour.y > 4 * lipColour.x && spokeColour.x > 4 * spokeColour.y);
+  const across = rim.geometry.getAttribute("normal");
+  const barrel = Array.from({ length: across.count }, (_, i) => i).filter((i) => across.getX(i) === 0);
+  check("An open rim has a barrel behind it, so the car isn't seen through", barrel.length > 0 && barrel.every((i) => rim.geometry.getAttribute("color").getW(i) === 1), `${barrel.length} vertices`);
   check("The brake disc it doesn't name stays as it is", disc.parent === spin && disc.visible && spokeColour.z < 0.1, `blue ${spokeColour.z.toFixed(3)}`);
   check(
     "The rim doesn't glow and takes one draw",
@@ -326,6 +331,8 @@ async function main(): Promise<void> {
         worked++;
         faults.push(...workedFaults(spin, solid, disc).map((f) => `${wheel}: ${f}`));
       }
+      // The LC LMDh's spokes are filed with its body: they turn with the wheels
+      if (car.id === "lc-lmdh") faults.push(...wheels.filter((w) => !meshesUnder(w).some((m) => (m.material as THREE.Material).name === "metal_002")).map((w) => `${w.name}: the spokes stand still`));
       // A blurred rim the port gave the model keeps every one of its parts (none left outside its group)
       if (car.modelUrl) faults.push(...(await emptiedBlurs(url)));
       check(`${label}: a rim on all four wheels at speed, solid where its own is, in its colours`, wheels.length === 4 && !faults.length, faults.slice(0, 4).join("; ") || `${worked} worked out, ${wheels.length - worked} the model's own`);
