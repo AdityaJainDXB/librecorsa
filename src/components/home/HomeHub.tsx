@@ -602,7 +602,7 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                     <span className="lc-body">{layout.layout}</span>
                     <span className="lc-mono text-lc-ui-sm text-lc-fog">{lengthOf(layout)}</span>
                     <CircuitQualityTag layout={layout} text={data.qualityText} size="sm" className={styles.grade} />
-                    {venue.community ? <CommunityBadge size="sm" className={styles.grade} /> : null}
+                    {venue.community ? <CommunityBadge maker={venue.community} size="sm" className={styles.grade} /> : null}
                     {venue.permissionBy ? <span className="lc-hint">{tx("includedWithPermission", { author: venue.permissionBy })}</span> : null}
                   </span>
                   {layout.outline ? (
@@ -873,13 +873,13 @@ export const HomeHub: React.FC<{ data: HomeData }> = ({ data: built }) => {
                           media={
                             <OutlineThumb
                               outline={shown.outline}
-                              className={cx("p-4 pt-10", multi ? "pb-10" : undefined, on ? "text-lc-chalk" : "text-lc-slate")}
+                              className={cx("p-4", v.community ? "pt-14" : "pt-10", multi ? "pb-10" : undefined, on ? "text-lc-chalk" : "text-lc-slate")}
                             />
                           }
                           overlay={
                             <>
                               <CircuitQualityTag layout={shown} text={data.qualityText} size="sm" />
-                              {v.community ? <CommunityBadge size="sm" /> : null}
+                              {v.community ? <CommunityBadge maker={v.community} size="sm" /> : null}
                             </>
                           }
                           title={v.name}

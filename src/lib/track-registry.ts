@@ -117,10 +117,11 @@ export interface TrackInfo {
   /** Where its model comes from (index.json) */
   quality: CircuitQuality;
   /**
-   * One of the players built it for LibreCorsa and sent it in (a pull request), which its cards say beside the grade.
+   * The driver name of the player who built it for LibreCorsa and sent it in (a pull request), which its cards say
+   * beside the grade.
    * Not for a circuit released for another sim and ported here: its modder is credited, with no badge.
    */
-  community?: boolean;
+  community?: string;
   /**
    * The time of day a session starts at here until the player picks one: "night" for a circuit raced under lights.
    * Read through `trackDefaultTimeOfDay`, which checks it.
@@ -226,8 +227,9 @@ export const circuitType = (t: TrackInfo): CircuitType =>
 export const LIBRECORSA_MODDER = "LibreCorsa";
 export const circuitModder = (t: Pick<TrackInfo, "credit">): string => t.credit?.author ?? LIBRECORSA_MODDER;
 
-/** A venue one of the players built for LibreCorsa (`community`) */
-export const isCommunityVenue = (v: { layouts: readonly Pick<TrackInfo, "community">[] }): boolean => v.layouts.some((l) => l.community === true);
+/** The driver name of the player who built a venue for LibreCorsa (`community`), or null for any other venue */
+export const communityMakerOf = (v: { layouts: readonly Pick<TrackInfo, "community">[] }): string | null => v.layouts.find((l) => l.community)?.community ?? null;
+export const isCommunityVenue = (v: { layouts: readonly Pick<TrackInfo, "community">[] }): boolean => communityMakerOf(v) !== null;
 
 /** One venue in the circuit browser: its layouts (Daytona's oval and road course) share a card */
 export interface CircuitVenue {

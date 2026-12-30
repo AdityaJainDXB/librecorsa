@@ -320,7 +320,7 @@ def update_index(tid, cfg, data):
     else:
         # The Community badge is set by hand: a rebuild keeps it
         if idx[at].get('community'):
-            entry['community'] = True
+            entry['community'] = idx[at]['community']
         idx[at] = entry
     with open(path, 'w', encoding='utf-8') as f:
         json.dump(idx, f, indent=2, ensure_ascii=False)
