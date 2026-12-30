@@ -5,7 +5,7 @@
  * verify-lead-in-drive.ts and scripts/physics/v4-lead-in.ts. `drawn: true` is the run-up of before: the car put down at
  * the flying lap's start and held there through the count.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { MessageChannel } from "node:worker_threads";
@@ -13,6 +13,8 @@ import "three/webgpu";
 import * as THREE from "three";
 import { LeadIn } from "../../src/lib/sim/lead-in";
 import { cornerSpeedMs, headingOf, LeadInDrive, leadInPlace, type LeadInPlace } from "../../src/lib/sim/lead-in-drive";
+import { readPlayerLines } from "../../src/lib/sim/player-lines";
+import { PLAYER_LINE_CIRCUITS } from "../../src/lib/sim/player-lines-circuits";
 import { DEFAULT_PLAYER_SETTINGS } from "../../src/lib/settings/player-settings";
 import { CarPoseFrame, HudFrame, MAX_GRID_CARS, SAB_HUD_OFFSET, SAB_POSES_OFFSET, SimSharedHeader } from "../../src/lib/sim/transport/abi";
 import { detectWasmCapabilities } from "../../src/lib/sim/transport/wasm-loader";
@@ -89,6 +91,12 @@ function readState(img: Uint8Array): CarState {
 /** The car's pedals and steering as the page's telemetry names them */
 const pedalsOf = (s: CarState | null) => s && { throttle: s.throttle, brake: s.brake, steering: s.steer };
 
+/** The players' lines the page fetches for a circuit (`loadPlayerLines`): V4's AI drives one where it is better on it */
+function playerLinesOf(c: Circuit) {
+  const file = path.resolve("public/racing-lines", `${c.id}.json`);
+  return PLAYER_LINE_CIRCUITS.has(c.id) && existsSync(file) ? readPlayerLines(JSON.parse(readFileSync(file, "utf8")), c.track) : null;
+}
+
 const ST_CAPS = detectWasmCapabilities({ crossOriginIsolated: false, SharedArrayBuffer, Atomics, validate: (b) => WebAssembly.validate(b), hardwareConcurrency: 8 });
 
 export interface RigOptions {
@@ -101,6 +109,8 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
   const drawn = opts.drawn === true;
   const { car, start } = startOf(c, vehicle, true);
   const { chassis, env } = start.session!;
+  // In practice, as a player mostly has it: the session holds no energy limit (`sessionCar` takes a qualifying one)
+  car.setEnergySession?.(false);
   const line = car.racingLineId ?? "f1";
   car.autoGearbox = opts.manualGears !== true;
   env.update(1 / 60, [car]);
@@ -185,7 +195,7 @@ export async function startLeadInRig(c: Circuit, vehicle: VehicleModelId, opts: 
     },
   });
   if (!play) throw new Error(`V4 did not start: ${warnings.join("; ")}`);
-  const link = new V4FieldLink(() => play, c.track, log);
+  const link = new V4FieldLink(() => play, c.track, log, Promise.resolve(playerLinesOf(c)));
 
   const leadIn = new LeadIn();
   const drive = new LeadInDrive();
