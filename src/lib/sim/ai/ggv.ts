@@ -277,10 +277,10 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
   },
   'amg-gt63-safety-car': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.45, 1.55, 1.7, 1.85, 2.05, 2.25, 2.5, 2.75],
-    brakeG: [1.4, 1.55, 1.7, 1.9, 2.1, 2.3, 2.55, 2.8],
-    accelG: [1.2, 1.2, 1.15, 1.0, 0.82, 0.66, 0.52, 0.4],
-    lockKappa: Math.tan((540 / 11.5) * (Math.PI / 180)) / 2.75,
+    latG: [1.16, 1.17, 1.18, 1.18, 1.18, 1.17, 1.15, 1.15],
+    brakeG: [1.04, 1.13, 1.23, 1.28, 1.28, 1.31, 1.35, 1.39],
+    accelG: [0.85, 0.60, 0.45, 0.34, 0.25, 0.17, 0.09, 0.02],
+    lockKappa: Math.tan((383 / 13.2) * (Math.PI / 180)) / 2.7,
   },
   // Measured 2026-11-18. The body lifts, so its grip falls with speed; first gear runs to ≈ 170 km/h, so the traction row
   // drops at 45 m/s where second takes over; past its ≈ 300 km/h top speed (83 m/s) it is the drag it can't beat
