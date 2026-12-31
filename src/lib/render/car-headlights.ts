@@ -887,6 +887,17 @@ const CAR_PROFILE_OVERRIDES: Partial<Record<CarId, Partial<HeadlightProfile>>> =
     rearFlareSizeM: 0.17,
     measured: true,
   },
+  "amg-gt63-safety-car": {
+    halfWidthM: 0.74,
+    heightM: 0.72,
+    frontZM: 2.24,
+    rearHalfWidthM: 0.66,
+    rearHeightM: 0.92,
+    rearZM: -2.22,
+    flareSizeM: 0.22,
+    rearFlareSizeM: 0.18,
+    measured: true,
+  },
   "chaparral-2d": {
     halfWidthM: 0.58,
     heightM: 0.50,
