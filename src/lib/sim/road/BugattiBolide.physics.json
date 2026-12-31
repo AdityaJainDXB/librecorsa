@@ -169,20 +169,20 @@
     }
    },
    "clutch": {
-    "maxTorqueNm": 2700,
+    "maxTorqueNm": 18000,
     "biteRpm": 3550.0,
     "lockRpm": 4450.0
    },
    "awd": {
     "centre": {
      "rampNmPerRadS": 1800.0,
-     "maxTorqueNm": 7000.0,
+     "maxTorqueNm": 18000,
      "overrunTorqueNm": 400
     }
    },
    "brakes": {
-    "maxTorqueNm": 14000.0,
-    "front_bias": 0.58,
+    "maxTorqueNm": 18000,
+    "front_bias": 0.56,
     "discMaterial": "carbon-ceramic",
     "discGeometry": {
      "front": {
