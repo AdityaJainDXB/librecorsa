@@ -277,10 +277,10 @@ export const GGV_TABLES: Record<VehicleModelId, GgvTable> = {
   },
   'koenigsegg-agera-rs': {
     speedsMs: [15, 25, 35, 45, 55, 65, 75, 85],
-    latG: [1.45, 1.55, 1.7, 1.85, 2.05, 2.25, 2.5, 2.75],
-    brakeG: [1.4, 1.55, 1.7, 1.9, 2.1, 2.3, 2.55, 2.8],
-    accelG: [1.2, 1.2, 1.15, 1.0, 0.82, 0.66, 0.52, 0.4],
-    lockKappa: Math.tan((540 / 11.5) * (Math.PI / 180)) / 2.75,
+    latG: [1.04, 1.08, 1.12, 1.15, 1.21, 1.29, 1.37, 1.46],
+    brakeG: [1.12, 1.27, 1.33, 1.46, 1.55, 1.65, 1.71, 1.93],
+    accelG: [0.80, 0.55, 0.63, 0.81, 0.50, 0.55, 0.42, 0.35],
+    lockKappa: Math.tan((486 / 15.2) * (Math.PI / 180)) / 2.662,
   },
   // Measured 2026-11-18. The body lifts, so its grip falls with speed; first gear runs to ≈ 170 km/h, so the traction row
   // drops at 45 m/s where second takes over; past its ≈ 300 km/h top speed (83 m/s) it is the drag it can't beat
