@@ -378,7 +378,7 @@ pub const GGV4_BUGATTI_BOLIDE: GgvTable = GgvTable {
     brake_g: &[1.660, 1.789, 2.145, 2.378, 2.582, 2.783, 3.033, 3.296],
     accel_g: &[1.334, 1.212, 0.902, 0.764, 0.665, 0.479, 0.329, 0.274],
     compression_gain: 1.0,
-    lock_road_deg: 540.0 / 11.5,
+    lock_road_deg: 270.0 / 11.5,
     wheelbase_m: 2.75,
 };
 
